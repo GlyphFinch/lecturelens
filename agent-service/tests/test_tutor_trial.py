@@ -93,7 +93,9 @@ def test_cancel_before_dispatch_keeps_question_out_of_next_trial_request(trial):
 def test_normal_sessions_share_three_slots_and_keep_private_evidence(trial):
     lab, _, _, requests = trial
     first = session(lab)
+    assert command(lab, "LIST")["trial_calls_left"] == 3
     result = run(first, text="Why is breadth-first search layered?")
+    assert command(first, "GET")["trial_calls_left"] == 2
     assert result["answer"] == ANSWER.split("\n", 1)[1]
     assert result["model_calls"] == 1 and result["citations"][0]["evidence_id"] == "e1"
     assert "checkpoint" not in result and "provider_content" not in result
@@ -103,6 +105,7 @@ def test_normal_sessions_share_three_slots_and_keep_private_evidence(trial):
             command(lab, "LIST", **change)
     for index in (2, 3):
         assert run(session(lab), text=f"Explain another BFS example {index}")["outcome"] == "answered"
+    assert command(lab, "LIST")["trial_calls_left"] == 0
     assert run(session(lab))["error_code"] == "TUTOR_FLASH_COST_BUDGET"
     assert len(requests) == 3
     request = json.loads(requests[0])

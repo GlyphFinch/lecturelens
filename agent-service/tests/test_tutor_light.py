@@ -576,4 +576,26 @@ def test_short_source_names_are_unique_per_turn_and_round_trip_through_the_autho
     assert lab[2].provider.requests[0]["current_evidence"][0]["evidence_id"] == "e1"
     stale = run(lab, key="again")
     assert stale["error_code"] == "TUTOR_CITATION_MISMATCH"
+    assert source_id not in lab[2].provider.requests[-1]["dialogue"][0]["answer"]
+    assert command(lab, "GET")["turns"][0]["answer"] == first["answer"]
     assert stale["answer"] is None
+
+
+def test_followup_reloads_previous_position_once_without_moving_current_focus(lab):
+    command(lab, "TURN", client_turn_id="focus", text="这里是什么？", anchor_ms=1000)
+    lab[2].execute(lab[0].candidates()[0])
+    followup = run(lab, key="follow", text="那条件变了呢？")
+    assert followup["status"] == "completed" and followup.get("anchor_ms") is None
+    data = lab[2].provider.requests[-1]
+    assert data["previous_focus"] == {"at_ms": 1000, "evidence_id": "e1"}
+    assert "playback_focus" not in data
+    run(lab, key="change", text="关于下一章")
+    assert "previous_focus" not in lab[2].provider.requests[-1]
+    assert "playback_focus" not in lab[2].provider.requests[-1]
+
+
+def test_followup_does_not_inherit_failed_anchors(lab):
+    command(lab, "TURN", client_turn_id="missing", text="Explain here", anchor_ms=2000)
+    lab[2].execute(lab[0].candidates()[0])
+    assert run(lab, key="next")["status"] == "completed"
+    assert "previous_focus" not in lab[2].provider.requests[-1]

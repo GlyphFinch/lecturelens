@@ -82,7 +82,15 @@ class TrialTutorRuntime(FlashTutorRuntime):
 
     def command(self, command):
         mode = "mock-http" if self.provider.offline else "deepseek-flash"
-        return super().command(command) | {"provider_mode": mode}
+        result = super().command(command)
+        # A trial is shared by all conversations. A new session cannot
+        # reset its cap. Slot reservations count even before publication.
+        with self.store.connect() as conn:
+            used = conn.execute("SELECT count(*) AS used FROM tutor_flash_call").fetchone()["used"]
+        return result | {
+            "provider_mode": mode,
+            "trial_calls_left": max(0, self.store.grant.request_limit - used),
+        }
 
     def prepare(self, session, turn, history):
         state = super().prepare(session, turn, history)

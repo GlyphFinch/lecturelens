@@ -12,7 +12,7 @@ import httpx
 from lecturelens_agent.study.store import StudyError
 
 from .contracts import ABSTENTION
-from .light import GROUNDING, LESSON_GUIDE, REPLY_LIMITS, STEP_FIRST, TEACHING, Reply
+from .light import GROUNDING, LESSON_GUIDE, LESSON_GUIDE_V3, REPLY_LIMITS, STEP_FIRST, TEACHING, Reply
 
 MODEL = "deepseek-flash"
 MODEL_VERSION = "DeepSeek-V4.1-Flash-1017"
@@ -51,7 +51,7 @@ PRODUCT_TEXT_SYSTEM_V1 = STEP_FIRST + TEXT_SYSTEM.replace(
     "If the retrieved excerpts are insufficient",
 )
 
-TEXT_CONTRACT_VERSION = "tutor-text-v3"
+TEXT_CONTRACT_VERSION = "tutor-text-v4"
 FULL_REFUSAL = "insufficient_evidence"
 ANSWERED = "answered"
 SOCRATIC_PROMPT = "socratic_prompt"
@@ -74,14 +74,13 @@ Write code, Markdown and line breaks directly in the teaching text. Apply the gu
 )
 
 
-PRODUCT_TEXT_SYSTEM = (
-    f"""Tutor response contract {TEXT_CONTRACT_VERSION}. Use plain text.
+_TEXT_HEADER = """Tutor response contract {version}. Use plain text.
 Full refusal takes precedence. If the excerpts cannot support any requested teaching, output only insufficient_evidence.
 Otherwise put answered (socratic=false) or socratic_prompt (socratic=true) alone on the first line.
 Begin teaching on the next line. A Socratic question must include ? or ？.
 """
-    + LESSON_GUIDE
-)
+PRODUCT_TEXT_SYSTEM_V3 = _TEXT_HEADER.format(version="tutor-text-v3") + LESSON_GUIDE_V3
+PRODUCT_TEXT_SYSTEM = _TEXT_HEADER.format(version=TEXT_CONTRACT_VERSION) + LESSON_GUIDE
 
 
 def digest(data):
@@ -93,7 +92,12 @@ def payload(messages, *, text_reply=False):
     prompt = system["content"]
     if not text_reply:
         prompt = prompt + JSON_INSTRUCTION
-    elif prompt not in (PRODUCT_TEXT_SYSTEM_V1, PRODUCT_TEXT_SYSTEM_V2, PRODUCT_TEXT_SYSTEM):
+    elif prompt not in (
+        PRODUCT_TEXT_SYSTEM_V1,
+        PRODUCT_TEXT_SYSTEM_V2,
+        PRODUCT_TEXT_SYSTEM_V3,
+        PRODUCT_TEXT_SYSTEM,
+    ):
         prompt = TEXT_SYSTEM
     return json.dumps(
         {
