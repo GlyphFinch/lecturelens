@@ -229,6 +229,9 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
     await page.getByRole('button', { name: '播放', exact: true }).click();
     await expect.poll(() => clock(page)).toBeGreaterThan(64000);
     await page.getByRole('button', { name: '暂停', exact: true }).click();
+    await page.locator('.lesson-transcript').getByRole('button', { name: '原文', exact: true }).click();
+    await expect(page.locator('.lesson-transcript article[data-current=true] p')).toHaveCount(1);
+    await expect(page.locator('.lesson-transcript article[data-current=true]')).toContainText(/middle/i);
     await page.getByRole('button', { name: '双语', exact: true }).click();
     await expect(page.locator('.lesson-transcript article[data-current=true]')).toContainText(/middle/i);
     await page.getByRole('button', { name: '中文', exact: true }).click();

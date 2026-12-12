@@ -920,7 +920,7 @@ async function confirmRetryTask() {
           </div>
           <CourseLessonNav v-if="followLayout && narrowScreen" mobile :active="activeWorkspace" @change="switchWorkspace" />
           </div>
-          <CourseLessonReader v-if="followLayout" v-show="(!narrowScreen || activeWorkspace === 'content') && !reviewingEvidence"
+          <CourseLessonReader v-if="followLayout" :demo-translations="isDemoMode && !demo" v-show="(!narrowScreen || activeWorkspace === 'content') && !reviewingEvidence"
             :key="taskId" :task-id="taskId" :result="result" :position="positionMs" :mobile="narrowScreen"
             :visible="!narrowScreen || activeWorkspace === 'content'" :loading="taskResultStore.loading"
             :error="taskResultStore.errorMessage" @seek="lessonSeek" @ask="askAt" @retry="taskResultStore.load(taskId)" />

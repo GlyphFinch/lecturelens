@@ -299,6 +299,10 @@ test('turns a Tutor question into one exercise, saves, compares, revises and res
   });
   await page.goto(`${base}/tasks/${taskId}?view=tutor`);
   const editor = page.getByRole('textbox', { name: '就本课提问' });
+  const transcript = page.locator('.lesson-transcript');
+  await expect(transcript).toContainText('原文 · 演示模式不翻译');
+  await expect(transcript).toContainText(/binary search/i);
+  await expect(transcript).not.toContainText('本地演示翻译');
   const question = '为什么要排除已经比较过的中点？';
   await expect(editor).toBeEnabled();
   await editor.fill(question);

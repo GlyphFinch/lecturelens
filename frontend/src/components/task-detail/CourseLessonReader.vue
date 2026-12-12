@@ -6,9 +6,9 @@ import { formatMillisToClock } from "../../utils/time";
 import { createTimeIndex } from "../../utils/timeIndex";
 
 const props = defineProps<{ taskId: string; result: TaskResultResponse | null; position: number;
-  loading: boolean; error: string; mobile: boolean; visible: boolean }>();
+  demoTranslations?: boolean; loading: boolean; error: string; mobile: boolean; visible: boolean }>();
 const emit = defineEmits<{ seek: [milliseconds: number]; ask: [milliseconds: number]; retry: [] }>();
-const bilingual = ref(false);
+const preference = ref<"original" | "zh" | "both">("zh");
 const chaptersOpen = ref(false);
 const following = ref(true);
 const list = ref<HTMLElement>();
@@ -20,6 +20,9 @@ const rows = computed(() => {
     return { ...row, translation: aligned ? translation.translatedText : undefined };
   });
 });
+// The local mock returns alignment placeholders, not translations of the lecture.
+const translated = computed(() => !props.demoTranslations && rows.value.some(row => row.translation));
+const language = computed(() => translated.value ? preference.value : "original");
 const index = computed(() => createTimeIndex(rows.value, row => row.startMillis, row => row.endMillis));
 const current = computed(() => index.value(props.position));
 const clock = (time: number) => formatMillisToClock(time).replace(/^00:/, "");
@@ -29,7 +32,7 @@ async function showCurrent() {
   const selected = list.value?.querySelector<HTMLElement>('[data-current="true"]');
   if (selected && list.value) list.value.scrollTop = selected.offsetTop;
 }
-watch([current, () => props.visible], showCurrent, { flush: "post" });
+watch([current, language, () => props.visible], showCurrent, { flush: "post" });
 function seek(milliseconds: number) {
   following.value = true;
   emit("seek", milliseconds);
@@ -41,9 +44,11 @@ function seek(milliseconds: number) {
     <section class="lesson-transcript" aria-labelledby="lesson-transcript-title">
       <header>
         <h2 id="lesson-transcript-title">字幕</h2>
-        <div class="language" aria-label="字幕语言">
-          <button type="button" :aria-pressed="!bilingual" @click="bilingual = false">中文</button>
-          <button type="button" :aria-pressed="bilingual" @click="bilingual = true">双语</button>
+        <small v-if="demoTranslations">原文 · 演示模式不翻译</small>
+        <div v-else-if="translated" class="language" role="group" aria-label="字幕语言">
+          <button type="button" :aria-pressed="language === 'original'" @click="preference = 'original'">原文</button>
+          <button type="button" :aria-pressed="language === 'zh'" @click="preference = 'zh'">中文</button>
+          <button type="button" :aria-pressed="language === 'both'" @click="preference = 'both'">双语</button>
         </div>
       </header>
       <el-skeleton v-if="loading && !rows.length" :rows="3" animated aria-label="正在加载字幕" />
@@ -57,8 +62,8 @@ function seek(milliseconds: number) {
             <button type="button" class="timestamp" :aria-label="`回看 ${clock(row.startMillis)}`"
               @click="seek(row.startMillis)">{{ clock(row.startMillis) }}</button>
             <div>
-              <p v-if="row.translation">{{ row.translation }}</p>
-              <p v-if="bilingual || !row.translation" class="transcript-original" :lang="row.language || undefined">{{ row.sourceText }}</p>
+              <p v-if="language !== 'original' && row.translation">{{ row.translation }}</p>
+              <p v-if="language !== 'zh' || !row.translation" class="transcript-original" :class="{ secondary: language === 'both' && row.translation }" :lang="row.language || undefined">{{ row.sourceText }}</p>
               <button v-if="row === current" type="button" class="ask" @click="emit('ask', row.startMillis)">✧ 问这一段</button>
             </div>
           </article>
@@ -87,7 +92,7 @@ button { color: var(--color-brand); font: inherit; cursor: pointer; border: 0; b
 article { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 8px; border-bottom: 1px solid var(--color-border); padding: 9px 10px; border-inline-start: 3px solid transparent; }
 article[data-current="true"] { border: 0; border-inline-start: 3px solid var(--color-brand); border-radius: 10px; background: var(--color-brand-soft); }
 p { margin: 0; line-height: 1.6; font-size: 14px; overflow-wrap: anywhere; }
-.transcript-original { color: var(--color-ink-soft); }
+small, .transcript-original.secondary { color: var(--color-ink-soft); }
 .timestamp { align-self: start; justify-self: start; padding: 0; font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .ask, .resume { padding: 4px 0; font-size: 13px; }
 .chapters-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 1px solid var(--color-border); border-radius: 7px; padding: 10px 12px; min-height: 44px; font-weight: 650; }
