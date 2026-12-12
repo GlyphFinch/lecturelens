@@ -179,3 +179,18 @@ def test_concurrent_cold_checkpoint_setup(setup):
         with store.connect() as conn:
             for schema in schemas:
                 conn.execute("drop schema " + schema + " cascade")
+
+
+def test_only_expanded_search_accepts_more_than_one_page():
+    from pydantic import ValidationError
+
+    from lecturelens_agent.study.evidence_contract import NEIGHBORS, READ_PAGE, CourseResult
+
+    scope = dict(owner_id=42, course_id="course", revision=1)
+    data = test_study.Authority().read(scope, "SEARCH", evidence_ids=[f"e{i}" for i in range(READ_PAGE + 1)])
+    with pytest.raises(ValidationError):
+        CourseResult.model_validate(data)
+    assert (
+        len(CourseResult.model_validate(data, context={"tutor_strategy": NEIGHBORS}).evidence)
+        == READ_PAGE + 1
+    )

@@ -19,7 +19,7 @@ from .store import BudgetExceeded
 # A decision must fit both the pre-dispatch reservation and the provider response cap.
 DECISION_OUTPUT_TOKENS = 900
 # Room for a worked derivation and evidence links, reserved before each call.
-EXERCISE_OUTPUT_TOKENS = 4096
+EXERCISE_OUTPUT_TOKENS = 8192
 
 
 def bailian_nonthinking(url, model):
@@ -550,9 +550,9 @@ class ChatProvider:
         return self._request(messages, schemas, timeout, 900)
 
     def exercise(self, messages, schemas, timeout, *, review=False):
-        return self._request(messages, schemas, timeout, EXERCISE_OUTPUT_TOKENS)
+        return self._request(messages, schemas, timeout, EXERCISE_OUTPUT_TOKENS, exercise=True)
 
-    def _request(self, messages, schemas, timeout, max_tokens):
+    def _request(self, messages, schemas, timeout, max_tokens, *, exercise=False):
         deadline = time.monotonic() + timeout
         payload = {
             "model": self.model,
@@ -573,7 +573,13 @@ class ChatProvider:
                 else "auto"
             )
         if deepseek_nonthinking(self.url, self.model):
-            payload["thinking"] = {"type": "disabled"}
+            if exercise:
+                # The two independent calls need no reasoning history. Auto tool mode
+                # allows reasoning, but a text-only response still cannot publish.
+                payload.update(thinking={"type": "enabled"}, reasoning_effort="low", tool_choice="auto")
+                del payload["temperature"]
+            else:
+                payload["thinking"] = {"type": "disabled"}
         headers = {"Authorization": "Bearer " + self.key} if self.key else {}
         try:
             with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False) as client:

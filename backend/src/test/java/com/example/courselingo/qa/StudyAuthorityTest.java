@@ -102,6 +102,13 @@ class StudyAuthorityTest {
             null,null,null,null,null,null,StudyEvidenceAuthority.TutorStrategy.HYBRID_8_NEIGHBORS);
         assertThat(ids(authority.execute(request))).containsExactly("e2","e1","e3");
 
+        var practice=new StudyEvidenceAuthority.Request(42L,"task",1,"SEARCH","source",
+            null,null,null,null,null,null,StudyEvidenceAuthority.TutorStrategy.HYBRID_8_NEIGHBORS);
+        assertThat(ids(authority.execute(practice))).containsExactly("e2","e1","e3");
+        var window=new StudyEvidenceAuthority.Request(42L,"task",1,"SEARCH","source",
+            0L,1000L,null,null,null,null,StudyEvidenceAuthority.TutorStrategy.HYBRID_8_NEIGHBORS);
+        assertThatThrownBy(()->authority.execute(window)).isInstanceOf(BusinessException.class);
+
         when(dense.retrieve("task",42L,all,"source",null,null,8)).thenAnswer(call->{
             jdbc.update("UPDATE analysis_task SET content_revision=2");
             return List.of(translation,original);

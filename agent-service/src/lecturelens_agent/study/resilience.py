@@ -97,7 +97,7 @@ def execute_read(read_once, span, scope, action="CHECK", **arguments):
             guard(span)
             check_scope_response(inject_scope(scope, {}), result)
             try:
-                CourseResult.model_validate(result)
+                CourseResult.model_validate(result, context=arguments)
             except ValidationError:
                 raise StudyError("MCP_MALFORMED_RESPONSE", 503) from None
             if any(result[k] != scope[k] for k in ("owner_id", "course_id", "revision")):

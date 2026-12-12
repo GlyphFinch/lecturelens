@@ -138,7 +138,7 @@ class McpEvidenceAuthority:
                 409 if code in {"COURSE_UNAVAILABLE_OR_CHANGED", "EVIDENCE_SCOPE_MISMATCH"} else 503,
             )
         data = response.structuredContent
-        CourseResult.model_validate(data)
+        CourseResult.model_validate(data, context=arguments)
         if (
             len(response.content) != 1
             or not isinstance(response.content[0], types.TextContent)

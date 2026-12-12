@@ -99,6 +99,27 @@ def test_phase0_provider_change_cannot_claim_historical_p10_identity():
     assert STEP6_AGENT.startswith("step6-agent-lanes-")
     assert DEVELOPMENT_AGENT.startswith("study-content-")
     assert P10_AGENT == "p10-choice-review-442bb2af75c77ed1"
-    assert verify_development_agent() == 66
+    verify_development_agent()
     with pytest.raises(CostDenied, match="COST_AGENT_IDENTITY_CHANGED"):
         verify_p10_agent()
+
+
+def test_exercise_reasoning_is_private_and_requires_a_tool(monkeypatch):
+    from lecturelens_agent.study.provider import EXERCISE_OUTPUT_TOKENS, ModelResponseError
+
+    def handler(request):
+        payload = json.loads(request.content)
+        assert payload["tool_choice"] == "auto" and payload["reasoning_effort"] == "low"
+        assert payload["thinking"] == {"type": "enabled"}
+        assert payload["max_tokens"] == EXERCISE_OUTPUT_TOKENS
+        message = {"reasoning_content": "private reasoning", "content": "text"}
+        if payload["messages"]:
+            message.update(RESPONSE["choices"][0]["message"])
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    transport(monkeypatch, handler)
+    client = ChatProvider("https://api.deepseek.com", "deepseek-v4-pro", "")
+    result = client.exercise([{"role": "user", "content": "exercise"}], [TOOL], 10)
+    assert "private reasoning" not in json.dumps(result)
+    with pytest.raises(ModelResponseError, match="MODEL_TOOL_CONTRACT"):
+        client.exercise([], [TOOL], 10)

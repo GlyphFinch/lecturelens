@@ -14,7 +14,7 @@ import { practiceContinuationPlan } from "./practiceContinuation";
 import PracticeResultsPanel from "./PracticeResultsPanel.vue";
 import PracticeChoiceForm from "./PracticeChoiceForm.vue";
 import ChoiceReviewPanel from "./ChoiceReviewPanel.vue";
-import type { ChoiceReviewItem } from "../../api/study";
+import type { ChoiceReviewItem, PracticeFormat } from "../../api/study";
 import PracticeAnswerForm from "./PracticeAnswerForm.vue";
 import PracticeFeedbackPanel from "./PracticeFeedbackPanel.vue";
 import { toUserFriendlyError } from "../../utils/errorMessage";
@@ -47,7 +47,13 @@ const attempts = ref<StudyAttempt[]>([]);
 const sessions = ref<NonNullable<StudyResponse['sessions']>>([]);
 const recentRuns = ref<NonNullable<StudyResponse['runs']>>([]);
 const approvalRequired = ref(false);
-const practiceFormat = ref<"open" | "choice">("open");
+const practiceFormat = ref<PracticeFormat>(props.lesson && !props.demoPractice ? "single" : "open");
+const single = computed(() => run.value?.practice_format === "single");
+const tutorRequest = ref<string>();
+function fromTutor(question = "") {
+  if (!props.demoPractice) tutorRequest.value = question;
+}
+defineExpose({ fromTutor });
 watch(practiceFormat, value => { if (value === "choice") approvalRequired.value = false; });
 const approval = ref<StudyResponse["approval"]>(null);
 const feedbackEnabled = ref(false);
@@ -153,6 +159,17 @@ async function editGoal() {
   await nextTick();
   goalEditor.value?.querySelector("textarea")?.focus();
 }
+// A cached panel can contain a draft or still be restoring the last run.
+watch([tutorRequest, loading], ([question, restoring]) => {
+  if (restoring || question === undefined) return;
+  tutorRequest.value = undefined;
+  if (active.value || submitting.value) return;
+  if (!goal.value.trim() || goal.value === run.value?.goal) {
+    practiceFormat.value = "single";
+    goal.value = question.length <= 1000 ? question : "";
+  }
+  void editGoal();
+}, { flush: "post" });
 const historyElement = ref<HTMLDetailsElement>();
 const historyLoaded = ref(false);
 async function loadRunHistory() {
@@ -213,8 +230,8 @@ async function studyCommand(task: string, command: StudyCommand) {
 }
 const active = computed(() => run.value !== null && ["queued", "running", "awaiting_approval"].includes(run.value.status));
 const canStart = computed(() => props.learningScope !== null && enabled.value && ready.value && !active.value && !submitting.value && goal.value.trim().length > 0);
-const stateText = computed(() => artifact.value?.kind === "insufficient_evidence" ? "课程证据不足" : ({ awaiting_approval: "等待发布审批", queued: "等待开始", running: "正在学习课程内容", succeeded: "解释与练习已完成", failed: "本次执行未完成", cancelled: "已取消", budget_exceeded: "本次执行已达到时间或调用上限" })[run.value?.status ?? "queued"]);
-const toolText: Record<string, string> = { search_course_evidence: "查找课程证据", read_evidence_window: "补读片段上下文", check_python_example: "核算例题", create_practice_set: "生成解释与练习", create_python_practice: "生成代码练习", create_interval_practice: "生成区间练习", create_sequence_practice: "生成排序步骤练习", report_insufficient_evidence: "确认课程证据不足" };
+const stateText = computed(() => artifact.value?.kind === "insufficient_evidence" ? "课程证据不足" : ({ awaiting_approval: "等待发布审批", queued: "等待开始", running: "正在学习课程内容", succeeded: single.value ? "单题练习已生成" : "解释与练习已完成", failed: "本次执行未完成", cancelled: "已取消", budget_exceeded: "本次执行已达到时间或调用上限" })[run.value?.status ?? "queued"]);
+const toolText: Record<string, string> = { create_single_exercise: "设计题目并独立求解", search_course_evidence: "查找课程证据", read_evidence_window: "补读片段上下文", check_python_example: "核算例题", create_practice_set: "生成解释与练习", create_python_practice: "生成代码练习", create_interval_practice: "生成区间练习", create_sequence_practice: "生成排序步骤练习", report_insufficient_evidence: "确认课程证据不足" };
 
 // Reload on learnability changes only: a learnable course finishing in the background keeps the open session.
 watch([() => props.taskId, () => Boolean(props.status), learnable], () => { void load(); }, { immediate: true });
@@ -338,7 +355,7 @@ async function start() {
     const response = await studyCommand(task, {
       operation: "START", session_id: sessionId.value, request_key: requestKey, goal: text,
       ...(approvalRequired.value ? { approval_required: true } : {}),
-      ...(practiceFormat.value === "choice" ? { practice_format: "choice" as const } : {}),
+      ...(practiceFormat.value === "open" ? {} : { practice_format: practiceFormat.value }),
       ...(selectedScope ? { learning_scope: selectedScope } : {}),
     });
     if (current !== version) return;
@@ -426,8 +443,9 @@ async function reveal() {
           </li>
         </ol></details>
         <p v-if="run.error_code === 'COURSE_UNAVAILABLE_OR_CHANGED'">课程已更新或不可用，请检查课程后开启新会话。</p>
-        <div v-else-if="run.error_code === 'MODEL_TOOL_CONTRACT' || run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">
-          <p v-if="run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">修改后的草稿仍未通过复核，没有发布练习。可以把目标缩小到一个具体步骤。</p>
+        <div v-else-if="run.error_code === 'SINGLE_EXERCISE_REJECTED' || run.error_code === 'MODEL_TOOL_CONTRACT' || run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">
+          <p v-if="run.error_code === 'SINGLE_EXERCISE_REJECTED'">根据引用片段无法确认题目有可靠解答，已停止出题。请选中讲解方法和条件的片段，或调整学习目标。</p>
+          <p v-else-if="run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">修改后的草稿仍未通过复核，没有发布练习。可以把目标缩小到一个具体步骤。</p>
           <p v-else>模型返回的操作无法执行，已停止本次任务，没有发布练习。</p>
           <div class="actions recovery-actions">
             <el-button v-if="!demoPractice" type="primary" @click="editGoal">编辑学习目标</el-button>
@@ -441,7 +459,7 @@ async function reveal() {
       <StudyApprovalPanel v-if="run?.status === 'awaiting_approval' && approval" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :approval="approval" @decided="async () => { await refresh(version, taskId); if (active) connect(version, taskId); }" />
       <article v-if="artifact" class="study-artifact">
         <h3 v-if="!compact || !artifact.questions.length">{{ artifact.title }}</h3><p v-if="artifact.human_edited">说明经课程所有者人工修改。</p>
-        <details v-if="!demoPractice" class="artifact-explanation" :open="!artifact.questions.length"><summary>阅读课程解释</summary><p class="explanation">{{ artifact.explanation }}</p>
+        <details v-if="!demoPractice && (!single || !artifact.questions.length)" class="artifact-explanation" :open="!artifact.questions.length"><summary>阅读课程解释</summary><p class="explanation">{{ artifact.explanation }}</p>
         <details v-if="artifact.citations.length"><summary>查看课程证据</summary>
           <div v-for="citation in artifact.citations" :key="citation.evidence_id" class="citation">
             <el-button text @click="$emit('seek', citation.start_ms, { evidenceId: citation.evidence_id, revision: sourceRevision })">{{ formatMillisRange(citation.start_ms, citation.end_ms) }} · 回看片段起点</el-button>
@@ -449,26 +467,49 @@ async function reveal() {
           </div>
         </details></details>
         <template v-if="artifact.questions.length">
-          <section v-if="run && !demoPractice" class="practice-continuation" aria-label="继续本次练习" :aria-busy="progressLoading">
+          <section v-if="run && !demoPractice && !single" class="practice-continuation" aria-label="继续本次练习" :aria-busy="progressLoading">
             <div><strong>继续本次练习</strong><p v-if="progressLoading" role="status">正在核对已保存进度…</p><template v-else-if="progressRows"><p v-if="continuation">{{ continuation.reason }}</p><p v-else>{{ artifact.questions.some(q => q.kind === 'choice') ? '已保存作答已有判分或核对记录，可回看练习结果。' : '本次作答均已保存并有核对记录，可回看练习结果。' }}</p></template><p class="continuation-boundary">{{ artifact.questions.some(q => q.kind === 'choice') ? '继续入口依据已保存进度提示；选择题判分不代表掌握程度。' : '依据已保存记录提示，不代表答案正确。未保存文字仍保留在本页。' }}</p><p v-if="progressError" role="status">{{ progressError }}</p></div>
             <div class="continuation-actions"><el-button v-if="continuation" class="continue-practice" type="primary" :disabled="progressLoading" @click="continuePractice">{{ continuation.label }}</el-button><el-button v-else-if="progressRows && !progressLoading" @click="toggleResults">回看练习结果</el-button><button v-if="continuationPlan.revisionHintIndex !== null" class="practice-revision-hint" type="button" :disabled="progressLoading" @click="chooseQuestion(continuationPlan.revisionHintIndex)">另有 {{ continuationPlan.revisionHintCount }} 道题有订正建议</button><button class="refresh-practice-progress" type="button" :disabled="progressLoading" @click="refreshProgress">刷新学习进度</button></div>
           </section>
-          <div v-if="!demoPractice || resultsOpen" class="practice-toolbar"><el-button @click="toggleResults">{{ resultsOpen ? '返回当前题' : '练习结果' }}</el-button><p class="practice-guidance" title="仅统计已保存的作答记录，不代表掌握程度">已保存 {{ attempts.length }}/{{ artifact.questions.length }} 题</p>
+          <div v-if="!single && (!demoPractice || resultsOpen)" class="practice-toolbar"><el-button @click="toggleResults">{{ resultsOpen ? '返回当前题' : '练习结果' }}</el-button><p class="practice-guidance" title="仅统计已保存的作答记录，不代表掌握程度">已保存 {{ attempts.length }}/{{ artifact.questions.length }} 题</p>
           <nav class="question-nav" aria-label="练习题目">
             <button v-for="(_question, index) in artifact.questions" :key="index" type="button" :aria-current="questionIndex === index ? 'step' : undefined" @click="chooseQuestion(index)">第 {{ index + 1 }} 题<span v-if="questionDrafts[index]"> · 有未保存修改</span><span v-else-if="attempts.find(a => a.question_index === index)"> · 已保存</span></button>
           </nav></div>
         </template>
         <div v-if="resultsOpen && run && artifact" ref="resultsElement" tabindex="-1"><PracticeResultsPanel :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact="artifact" @open="openResult" @observed-attempts="observeAttempts" @access-failure="$emit('accessFailure')" @seek="seekResult" /></div>
         <div v-for="(question, index) in artifact.questions" v-show="!resultsOpen && questionIndex === index" :key="index" :ref="el => { if (el) questionElements.set(index, el as HTMLElement); else questionElements.delete(index); }" class="practice-question" :class="{ 'is-current': questionIndex === index }">
-          <header v-if="lesson" class="practice-lesson-question">
+          <section v-if="single" class="single-task" aria-label="随堂练习">
+            <h3>随堂练习</h3>
+            <p v-if="artifact.human_edited">{{ artifact.explanation }}</p>
+            <p class="question-text">{{ question.question }}</p>
+          </section>
+          <header v-else-if="lesson" class="practice-lesson-question">
             <div><span>第 {{ index + 1 }} 题</span><span>{{ index + 1 }} / {{ artifact.questions.length }} 题</span></div>
             <h3>{{ question.question }}</h3>
           </header>
           <p v-else class="question-text"><strong>{{ index + 1 }}.</strong> {{ question.question }}</p>
           <component :is="question.kind === 'choice' ? PracticeChoiceForm : PracticeAnswerForm" v-bind="question.kind === 'choice' ? { question, sourceRevision, lesson, demoPractice } : {}" :ref="el => { if (el) answerForms.set(index, el as unknown as { showHistory: () => Promise<void> }); else answerForms.delete(index); }" v-if="run" :key="`${artifact.artifact_id}:${index}`" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact-id="artifact.artifact_id" :question-index="index" :attempt="attempts.find(a => a.question_index === index)" @draft-change="questionDrafts[index] = $event" @access-failure="$emit('accessFailure')" @saved="savedAttempt" @seek="(milliseconds: number, context: EvidenceSeekContext) => $emit('seek', milliseconds, context)" />
           <PracticeFeedbackPanel :ref="el => { if (el) feedbackPanels.set(index, el as unknown as { showFeedback: (row: StudyFeedbackRun) => Promise<void> }); else feedbackPanels.delete(index); }" v-if="question.kind !== 'choice' && run && (feedbackEnabled || feedbackRuns.some(f => f.question_index === index))" :key="`feedback:${artifact.artifact_id}:${index}`" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact-id="artifact.artifact_id" :question-index="index" :source-revision="sourceRevision" :enabled="feedbackEnabled" :answer-dirty="questionDrafts[index]" @draft-change="feedbackDrafts[index] = $event" :approval-required="approvalRequired" :attempt="attempts.find(a => a.question_index === index)" :initial="feedbackRuns.find(f => f.question_index === index)" :history="feedbackRuns.filter(f => f.question_index === index)" @progress-change="refreshProgress" @revise="chooseQuestion(index)" @access-failure="$emit('accessFailure')" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" />
-          <p v-else-if="question.kind !== 'choice' && !feedbackEnabled">证据反馈尚未启用，已保存作答和修改记录仍可查看。</p>
-          <div v-if="question.kind !== 'choice' && answers?.[index]" class="answer"><p>参考答案：{{ answers[index]?.answer }}</p><p>自查要点：{{ answers[index]?.rubric }}</p></div>
+          <p v-else-if="!single && question.kind !== 'choice' && !feedbackEnabled">证据反馈尚未启用，已保存作答和修改记录仍可查看。</p>
+          <template v-if="single">
+            <div v-if="answers?.[index]" class="answer single-key" role="region" aria-label="解题步骤">
+              <strong>解题思路</strong><p>{{ answers[index]?.rubric }}</p>
+              <ol><li v-for="(step, n) in answers[index]?.answer_points" :key="n">{{ step }}</li></ol>
+              <button type="button" @click="answers = null; chooseQuestion(index)">收起步骤，重新作答</button>
+            </div>
+            <el-button v-else :loading="revealing" @click="reveal">{{ attempts.length ? '对照解题步骤' : '先看参考解答' }}</el-button>
+            <details class="single-evidence" :open="Boolean(answers)">
+              <summary>回看课程原文 · {{ artifact.citations.length }} 个片段</summary>
+              <div v-for="citation in artifact.citations" :key="citation.evidence_id" class="citation">
+                <button type="button" @click="$emit('seek', citation.start_ms, { evidenceId: citation.evidence_id, revision: sourceRevision })">
+                  <span v-if="artifact.source_labels?.[citation.evidence_id]">{{ artifact.source_labels[citation.evidence_id] }} · </span>
+                  {{ formatMillisRange(citation.start_ms, citation.end_ms) }} · 回放
+                </button>
+                <p>{{ citation.text }}</p>
+              </div>
+            </details>
+          </template>
+          <div v-else-if="question.kind !== 'choice' && answers?.[index]" class="answer"><p>参考答案：{{ answers[index]?.answer }}</p><p>自查要点：{{ answers[index]?.rubric }}</p></div>
         </div>
         <button v-if="exampleSource && !resultsOpen" class="practice-example" type="button" @click="$emit('seek', exampleSource.start_ms, { evidenceId: exampleSource.evidence_id, revision: sourceRevision })">回看例题 {{ exampleTime }}</button>
         <div v-if="artifact.questions.length > 1" class="actions">
@@ -476,19 +517,20 @@ async function reveal() {
           <el-button :disabled="questionIndex === artifact.questions.length - 1" @click="chooseQuestion(questionIndex + 1)">下一题</el-button>
           <el-button v-if="!resultsOpen && questionIndex === artifact.questions.length - 1" @click="toggleResults">查看练习结果</el-button>
         </div>
-        <el-button v-if="artifact.questions.some(question => question.kind !== 'choice') && !answers" :loading="revealing" @click="reveal">查看参考答案与自查要点</el-button>
+        <el-button v-if="!single && artifact.questions.some(question => question.kind !== 'choice') && !answers" :loading="revealing" @click="reveal">查看参考答案与自查要点</el-button>
       </article>
       <details v-if="!demoPractice" ref="goalEditor" class="new-study-goal" :open="!run || newGoalOpen" @toggle="newGoalOpen = ($event.target as HTMLDetailsElement).open">
-        <summary>{{ run ? '开始新的解释与练习' : '开始一次解释与练习' }}</summary>
-        <p>每组包含一道概念题和一道应用题。点击“解释并出题”才会开始生成，未保存的输入只保留在本页。</p>
+        <summary>{{ practiceFormat === 'single' ? (run ? '再做一道练习' : '随堂练习') : (run ? '开始新的解释与练习' : '开始一次解释与练习') }}</summary>
+        <p v-if="practiceFormat === 'single'">写下想练习的问题。先独立作答，再对照解题步骤，回看课程原文。</p>
+        <p v-else-if="practiceFormat === 'open'">每组包含一道概念题和一道应用题。点击“解释并出题”才会开始生成，未保存的输入只保留在本页。</p>
       <div v-if="recruiterDemoEnabled && taskId === recruiterDemo.taskId" class="sample-goals"><p>Sample Course · 无需上传。先选一个目标，再执行；完成后可作答、查看反馈和 Trace。</p><el-button v-for="sample in demoGoals" :key="sample.label" :disabled="Boolean(active || submitting)" @click="goal = sample.goal">{{ sample.label }}</el-button><RouterLink to="/demo">演示说明与课程来源</RouterLink></div>
-      <el-input v-model="goal" type="textarea" :rows="3" maxlength="1000" placeholder="例如：解释算法为什么需要停止条件，并结合课程给我两道题。" aria-label="学习目标" />
-      <label class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting)"><option value="open">开放题 · 文本作答</option><option value="choice">原文辨认与开放题</option></select></label>
+      <el-input v-model="goal" type="textarea" :rows="3" maxlength="1000" :placeholder="practiceFormat === 'single' ? '例如，给我一个新例子，练习判断下一步该怎么做。' : '例如，解释算法为什么需要停止条件，并结合课程给我两道题。'" aria-label="学习目标" />
+      <label class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting)"><option value="single">单题 · 分步解答</option><option value="open">两题 · 概念与应用（实验）</option><option value="choice">原文辨认与开放题（仅演示）</option></select></label>
       <p v-if="practiceFormat === 'choice'">选择题提交后显示结果；开放题提供反馈。</p>
       <label class="practice-approval"><input v-model="approvalRequired" type="checkbox" :disabled="Boolean(active) || practiceFormat === 'choice'" />发布前由我审批</label>
 
       <div class="actions">
-        <el-button type="primary" :disabled="!canStart" :loading="submitting" @click="start">解释并出题</el-button>
+        <el-button type="primary" :disabled="!canStart" :loading="submitting" @click="start">{{ practiceFormat === 'single' ? '出一道题' : '解释并出题' }}</el-button>
         <el-button v-if="!active" :disabled="submitting" @click="openHistory(true)">新会话</el-button>
       </div>
       </details>
@@ -566,6 +608,13 @@ header h2, header p { margin: 0; } header { display: grid; gap: 8px; } header p,
   .agent-panel--compact .question-nav button { min-height: 38px; }
 }
 
+.single-task { display: grid; gap: 12px; line-height: 1.75; min-width: 0; }
+.single-task h3 { font-size: 15px; color: var(--color-brand); }
+.single-task .question-text { font-size: 17px; }
+.single-key ol { margin: 0; padding-left: 1.6em; }
+.single-key li { padding: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.single-key button, .single-evidence button { justify-self: start; padding: 6px 0; border: 0; background: transparent; font: inherit; color: var(--color-brand); cursor: pointer; }
+.single-evidence { padding: 10px 0; line-height: 1.6; overflow-wrap: anywhere; }
 .agent-panel--lesson { background: transparent; }
 .agent-panel--lesson.has-practice .study-artifact { border: 0; margin-top: 0; padding-top: 0; }
 .agent-panel--lesson .practice-question.is-current { border: 0; padding: 0; background: transparent; }

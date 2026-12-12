@@ -8,12 +8,12 @@ from pydantic import Field, StringConstraints
 
 from ..contracts import Contract
 from .errors import StudyError
+from .evidence_contract import NEIGHBORS, READ_PAGE
 from .telemetry import traced_node
 
 # One Java READ page keeps the complete citation set available to follow-up feedback.
-PAGE = 8
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-Sources = Annotated[list[Text], Field(min_length=1, max_length=PAGE)]
+Sources = Annotated[list[Text], Field(min_length=1, max_length=READ_PAGE)]
 
 
 class Problem(Contract):
@@ -106,6 +106,7 @@ def compose(run, rows, call):
         "title": "随堂练习",
         "explanation": "先独立作答，再对照解题步骤。展开课程引用可回看原文。",
         "citations": citations,
+        "source_labels": {indexed[label]["evidence_id"]: label for label in problem.sources},
         "evidence_ids": ids,
         "questions": [
             {
@@ -126,8 +127,8 @@ def graph(runtime, run, token, saver, state_type, guard, model_call):
 
     def read(ids):
         rows = []
-        for i in range(0, len(ids), PAGE):
-            rows.extend(runtime.authority.read(run, "READ", evidence_ids=ids[i : i + PAGE])["evidence"])
+        for i in range(0, len(ids), READ_PAGE):
+            rows.extend(runtime.authority.read(run, "READ", evidence_ids=ids[i : i + READ_PAGE])["evidence"])
         if sorted(r["evidence_id"] for r in rows) != sorted(ids):
             raise StudyError("EVIDENCE_SCOPE_MISMATCH")
         return sorted(rows, key=lambda r: (r["start_ms"], r["end_ms"], r["evidence_id"]))
@@ -146,7 +147,9 @@ def graph(runtime, run, token, saver, state_type, guard, model_call):
             if not ids:
                 # Java limits search queries to 500 UTF-16 units. The full goal goes to both models.
                 query = run["goal"].strip().encode("utf-16-le")[:1000].decode("utf-16-le", "ignore")
-                hits = runtime.authority.read(run, "SEARCH", query=query)["evidence"]
+                hits = runtime.authority.read(run, "SEARCH", query=query, tutor_strategy=NEIGHBORS)[
+                    "evidence"
+                ]
                 ids = [r["evidence_id"] for r in hits]
             rows = read(ids)
             guard()

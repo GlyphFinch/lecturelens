@@ -61,7 +61,7 @@ def create_server(java_url):
                 proof["signature"],
                 abandon_on_cancel=True,
             )
-            CourseResult.model_validate(result)
+            CourseResult.model_validate(result, context=payload)
         except StudyError as error:
             return error_result(error.code)
         except httpx.TimeoutException:

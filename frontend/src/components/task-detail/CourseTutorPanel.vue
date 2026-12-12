@@ -13,7 +13,7 @@ import CourseSourceCard from "./CourseSourceCard.vue";
 const props = defineProps<{ taskId: string; canNote?: boolean; lesson?: boolean; suggestionsVisible?: boolean;
   playbackMs?: number; courseTitle?: string; demoCourse?: { followups: string[]; questions: string[]; topics: Array<{ question: string; title: string }> } }>();
 const emit = defineEmits<{ seek: [milliseconds: number, context: EvidenceSeekContext]; note: [milliseconds: number, context: EvidenceSeekContext, question?: string];
-  replay: [milliseconds: number, context: EvidenceSeekContext]; practice: []; lessonNote: []; courseQa: []; accessFailure: [] }>();
+  replay: [milliseconds: number, context: EvidenceSeekContext]; practice: [question?: string]; lessonNote: []; courseQa: []; accessFailure: [] }>();
 const view = ref<TutorView | null>(null);
 const sessions = ref<TutorSession[]>([]);
 const providerMode = ref<TutorProviderMode>();
@@ -42,7 +42,9 @@ const editor = ref<HTMLTextAreaElement>();
 const selectedSource = ref<{ turn: string; citation: Citation }>();
 const topicBySession = ref<Record<string, string>>({});
 const namedSessions = computed(() => sessions.value.filter(session => topicBySession.value[session.session_id]));
-const latestQuestion = computed(() => view.value?.turns.find(turn => turn.status === "completed")?.learner_text);
+const latestQuestion = computed(() => view.value?.turns
+  .filter(turn => turn.status === "completed")
+  .sort((a, b) => b.ordinal - a.ordinal)[0]?.learner_text);
 const followups = computed(() => props.demoCourse?.followups ?? (latestQuestion.value ? [
   "能用课程里的另一个例子解释刚才的问题吗？",
   "刚才讲到的方法在什么情况下不适用？",
@@ -279,7 +281,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       </li>
     </ol>
     <div v-if="view?.turns.some(turn => turn.status === 'completed')" class="lesson-actions">
-      <button type="button" class="practice-shortcut" @click="emit('practice')">做一道练习</button>
+      <button type="button" class="practice-shortcut" @click="emit('practice', latestQuestion)">做一道练习</button>
       <button v-if="canNote" type="button" @click="emit('lessonNote')">写播放笔记</button>
     </div>
     <div v-if="(suggestionsVisible || demoCourse?.questions.length) && !loading && !blocked && !exhausted && !trialEnded && !activeTurn" class="followups">

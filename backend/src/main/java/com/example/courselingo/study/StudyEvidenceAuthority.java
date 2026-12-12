@@ -56,6 +56,15 @@ public class StudyEvidenceAuthority {
                             || (request.start_ms()!=null && (request.start_ms()<0 || request.end_ms()<request.start_ms()))) {
                         throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
                     }
+                    if (request.tutor_strategy()!=null) {
+                        // The expanded search is only for whole-course exercises. Never discard
+                        // an explicit time filter or let nearby speech broaden selected segments.
+                        if (request.tutor_strategy()!=TutorStrategy.HYBRID_8_NEIGHBORS
+                            || request.start_ms()!=null || (scope!=null && !"course".equals(scope.kind())))
+                            throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+                        selected=tutorSearch(request,all);
+                        break;
+                    }
                     var hits=retrieval.retrieve(request.course_id(),request.owner_id(),all,request.query(),request.start_ms(),request.end_ms(),4);
                     selected=searchContext(all,hits,request.start_ms(),request.end_ms());
                 }

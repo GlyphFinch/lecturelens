@@ -287,3 +287,49 @@ test('keeps long course lists navigable across pages and batch mode', async ({ p
   await expect(page.getByText('已选择 0 项')).toBeVisible();
   await expectFit(page);
 });
+
+test('turns a Tutor question into one exercise, saves, compares, revises and resumes', async ({ page }) => {
+  const { base, taskId } = await openMock(page);
+  const button = name => page.getByRole('button', { name, exact: true });
+  const commands = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && /\/study\/(?:scoped-)?command$/.test(request.url())) {
+      commands.push(request.postDataJSON().operation);
+    }
+  });
+  await page.goto(`${base}/tasks/${taskId}?view=tutor`);
+  const editor = page.getByRole('textbox', { name: '就本课提问' });
+  const question = '为什么要排除已经比较过的中点？';
+  await expect(editor).toBeEnabled();
+  await editor.fill(question);
+  await button('发送').click();
+  await expect(page.locator('.tutor--lesson .messages > li').last()).toContainText(question);
+  await expect(page.locator('.tutor--lesson .messages > li').last().locator('button.citation').first()).toBeVisible();
+  await button('做一道练习').click();
+  await expect(page.getByRole('textbox', { name: '学习目标' })).toHaveValue(question);
+  await expect(page.getByLabel('练习形式')).toHaveValue('single');
+  expect(commands).not.toContain('START');
+  await button('出一道题').click();
+  const answer = page.getByRole('textbox', { name: '第 1 题作答' });
+  await expect(answer).toBeVisible();
+  await expect(page.locator('.question-nav')).toHaveCount(0);
+  await answer.fill('为了缩小范围。');
+  await button('保存作答').click();
+  await expect(page.getByText('已保存第 1 版', { exact: true })).toBeVisible();
+  expect(commands).not.toContain('ANSWERS');
+  await button('对照解题步骤').click();
+  await expect(page.locator('.single-key li').first()).toBeVisible();
+  await button('收起步骤，重新作答').click();
+  await expect(answer).toBeFocused();
+  const revised = '已经比较的中点不是目标。排除中点，才能保证搜索范围严格缩小。';
+  await answer.fill(revised);
+  await button('保存作答').click();
+  await expect(page.getByText('已保存第 2 版', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(answer).toHaveValue(revised);
+  await expect(page.locator('.single-key')).toHaveCount(0);
+  await button('修改记录').click();
+  await expect(page.locator('.answer-history article')).toHaveCount(2);
+  expect(commands.filter(operation => operation === 'START')).toHaveLength(1);
+  await expectFit(page);
+});
