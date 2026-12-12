@@ -74,6 +74,27 @@ public class StudyEvidenceAuthority {
                     selected=all.stream().filter(e->wanted.contains(e.evidenceId())).toList();
                     if (selected.size()!=wanted.size()) throw new BusinessException(ErrorCode.STUDY_NOT_FOUND);
                 }
+                case "TUTOR_FOCUS" -> {
+                    Long at = request.start_ms();
+                    if (at == null || at < 0 || request.end_ms() != null || scope != null)
+                        throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+                    // A time is a hint, never a grant. Resolve only original speech in this revision.
+                    var speech = all.stream().filter(e -> "SUBTITLE".equals(e.sourceType()))
+                        .sorted(Comparator.comparingLong(CourseEvidence::startMs)
+                            .thenComparingLong(CourseEvidence::endMs).thenComparing(CourseEvidence::evidenceId))
+                        .toList();
+                    for (int i = 0; i < speech.size(); i++) {
+                        var line = speech.get(i);
+                        if (line.startMs() <= at && at < line.endMs()) {
+                            var window = new ArrayList<CourseEvidence>();
+                            window.add(line);
+                            if (i > 0) window.add(speech.get(i - 1));
+                            if (i + 1 < speech.size()) window.add(speech.get(i + 1));
+                            selected = window;
+                            break;
+                        }
+                    }
+                }
                 case "WINDOW" -> {
                     if (request.evidence_id()==null) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
                     var anchor=all.stream().filter(e->e.evidenceId().equals(request.evidence_id())).findFirst()

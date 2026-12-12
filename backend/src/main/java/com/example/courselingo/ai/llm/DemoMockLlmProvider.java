@@ -13,7 +13,7 @@ public final class DemoMockLlmProvider implements LlmProvider {
     public static final String MODEL_NAME = "lecturelens-demo-v1";
 
     private static final String LEARNING_PACKAGE = """
-        {"summary":"这是 LectureLens 本地演示学习包，展示课程视频如何被整理为便于阅读的学习资料。","keyPoints":["异步 Pipeline 依次完成转写、翻译与资料生成","时间轴内容可以与原视频配合阅读","学习结果可导出为多种文件格式"],"glossary":[{"term":"异步 Pipeline","definition":"在后台按步骤处理课程视频的任务链路。"},{"term":"时间轴字幕","definition":"带有开始和结束时间的课程文本。"}],"qa":[{"question":"本地演示会调用外部 AI 吗？","answer":"不会，Demo Provider 只返回确定性的本地演示内容。"},{"question":"如何切换到真实 AI？","answer":"使用真实 AI 配置并填写自己的服务密钥。"}]}
+        {"summary":"这是 LectureLens 本地演示学习包，展示课程视频如何被整理为便于阅读的学习资料。你可以点字幕回看原视频，核对时间和原话。这里使用预设示例，请勿将演示文字当作本课的真实摘要。","keyPoints":["异步 Pipeline 依次完成转写、翻译与资料生成","时间轴内容可以与原视频配合阅读","学习结果可导出为多种文件格式"],"glossary":[{"term":"异步 Pipeline","definition":"在后台按步骤处理课程视频的任务链路。"},{"term":"时间轴字幕","definition":"带有开始和结束时间的课程文本。"},{"term":"课程出处","definition":"能够定位到讲解时间的原始课程片段。"}],"qa":[{"question":"本地演示会调用外部 AI 吗？","answer":"不会，Demo Provider 只返回确定性的本地演示内容。"},{"question":"如何切换到真实 AI？","answer":"使用真实 AI 配置并填写自己的服务密钥。"}]}
         """;
 
     @Override

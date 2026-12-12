@@ -53,7 +53,8 @@ public class TaskCreationServiceImpl implements TaskCreationService {
     @Autowired
     public void configureSubmission(org.springframework.core.env.Environment environment) {
         submissionEnabled = environment.getProperty("courselingo.task.runner.pipeline.enabled", Boolean.class, false)
-            && environment.getProperty("courselingo.mq.rocketmq.enabled", Boolean.class, false)
+            && (environment.getProperty("courselingo.mq.rocketmq.enabled", Boolean.class, false)
+                || environment.getProperty("courselingo.task.local-delivery", Boolean.class, false))
             && environment.getProperty("spring.flyway.enabled", Boolean.class, false);
     }
 

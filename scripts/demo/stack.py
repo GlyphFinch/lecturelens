@@ -158,6 +158,7 @@ def fail(message):
 
 
 class Stack:
+    local_delivery = False
     fixture = FIXTURE
     fixture_filename = "binary-search-demo.mp4"
     def __init__(self, instance):
@@ -623,6 +624,10 @@ class Stack:
                 COURSELINGO_AI_MODEL_CHAPTER=model,
                 COURSELINGO_AI_MODEL_FUSION=model,
             )
+        if self.local_delivery:
+            if real:
+                raise ValueError("Local lesson delivery cannot start a real import")
+            env.update(ROCKETMQ_ENABLED="false", COURSELINGO_TASK_LOCAL_DELIVERY="true")
         return env
 
     def agent_env(self, ports, secret, real):
@@ -706,7 +711,7 @@ class Stack:
 
     def infrastructure(self, secret):
         env = self.compose_env(secret)
-        log("starting MySQL, Redis, MinIO and RocketMQ (Compose project %s)" % self.infra_project)
+        log(f"starting infrastructure ({self.infra_project}, delivery={'local' if self.local_delivery else 'RocketMQ'})")
         self.run(
             self.compose(
                 self.infra_project, "up", "-d", "--wait", "--wait-timeout", "300", "mysql", "redis", "minio"
@@ -715,6 +720,21 @@ class Stack:
             name="infra",
             timeout=1800,
         )
+        if self.local_delivery:
+            self.run(self.compose(self.infra_project, "up", "-d", "minio-init"), env=env, name="infra", timeout=600)
+        else:
+            self.start_broker(env)
+        log("starting PostgreSQL/pgvector (Compose project %s)" % self.agent_project)
+        self.run(
+            self.compose(self.agent_project, "up", "-d", "--wait", "--wait-timeout", "120"),
+            env=env,
+            name="infra",
+            timeout=600,
+        )
+        if not self.local_delivery:
+            self.mq_ready(secret)
+
+    def start_broker(self, env):
         self.run(
             self.compose(
                 self.infra_project,
@@ -740,14 +760,6 @@ class Stack:
             name="infra",
             timeout=200,
         )
-        log("starting PostgreSQL/pgvector (Compose project %s)" % self.agent_project)
-        self.run(
-            self.compose(self.agent_project, "up", "-d", "--wait", "--wait-timeout", "120"),
-            env=env,
-            name="infra",
-            timeout=600,
-        )
-        self.mq_ready(secret)
 
     def mq_ready(self, secret):
         # The proxy accepts gRPC a little after the topic exists; probe it like CI does.

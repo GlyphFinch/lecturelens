@@ -28,6 +28,15 @@ public class DurableTaskOutbox implements AnalysisTaskMessageProducer {
     private final VideoKeyframeEvidenceLifecycleService cleanup;
     private final TransactionTemplate transaction;
     private PipelineCheckpointDeletion pipelineDeletion;
+    private org.springframework.beans.factory.ObjectProvider<AnalysisTaskMessageHandler> localHandler;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureDelivery(@org.springframework.beans.factory.annotation.Value("${courselingo.task.local-delivery:false}") boolean local,
+            org.springframework.beans.factory.ObjectProvider<AnalysisTaskMessageHandler> handler) {
+        // The runner itself uses this outbox. Resolve it only after a committed event is claimed.
+        localHandler = local ? handler : null;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     public void configurePipelineDeletion(PipelineCheckpointDeletion value){pipelineDeletion=value;}
 
@@ -86,8 +95,10 @@ public class DurableTaskOutbox implements AnalysisTaskMessageProducer {
                         if(pipelineDeletion!=null)pipelineDeletion.clearDeleted(event.taskId(),event.userId());
                     });
                 } else {
-                    transport.send(AnalysisTaskMessageTag.valueOf(event.type()),
-                        json.readValue(event.payload(), AnalysisTaskMessage.class));
+                    var tag = AnalysisTaskMessageTag.valueOf(event.type());
+                    var message = json.readValue(event.payload(), AnalysisTaskMessage.class);
+                    if (localHandler == null) transport.send(tag, message);
+                    else localHandler.getObject().handle(tag, message);
                 }
                 jdbc.update("""
                     UPDATE task_outbox SET status='SENT',completed_at=CURRENT_TIMESTAMP,claim_until=NULL,last_error=NULL

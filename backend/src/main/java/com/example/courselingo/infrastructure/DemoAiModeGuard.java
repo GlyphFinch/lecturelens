@@ -19,7 +19,12 @@ public final class DemoAiModeGuard {
         if (openAiCompatibleLlm && langChain4jLlm) {
             throw new IllegalStateException("Only one real text LLM provider may be enabled.");
         }
-        boolean consumer = enabled(environment, "courselingo.mq.rocketmq.enabled");
+        boolean local = enabled(environment, "courselingo.task.local-delivery");
+        boolean broker = enabled(environment, "courselingo.mq.rocketmq.enabled");
+        if (local && (broker || !mockAsr || !"127.0.0.1".equals(environment.getProperty("server.address")))) {
+            throw new IllegalStateException("Local delivery requires loopback, Mock ASR and a disabled broker.");
+        }
+        boolean consumer = broker || local;
         if (consumer && !enabled(environment, "courselingo.task.runner.pipeline.enabled")) {
             throw new IllegalStateException("An enabled task consumer requires the analysis pipeline.");
         }

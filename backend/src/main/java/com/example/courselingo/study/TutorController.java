@@ -25,6 +25,7 @@ public class TutorController {
 
     public record Create(String request_key) {}
     public record Turn(String client_turn_id, String text, boolean socratic) {}
+    public record FocusedTurn(String client_turn_id, String text, boolean socratic, Long anchor_ms) {}
 
     @PostMapping
     public ApiResponse<JsonNode> create(@PathVariable String taskId,
@@ -48,11 +49,28 @@ public class TutorController {
     @PostMapping("/{sessionId}/turns")
     public ApiResponse<JsonNode> turn(@PathVariable String taskId, @PathVariable String sessionId,
             @RequestHeader(value="Authorization", required=false) String auth, @RequestBody Turn body) {
+        return submit(taskId, sessionId, auth, body, null);
+    }
+
+    // A separate route prevents an old gateway from silently dropping the playback context.
+    @PostMapping("/{sessionId}/focused-turns")
+    public ApiResponse<JsonNode> focusedTurn(@PathVariable String taskId, @PathVariable String sessionId,
+            @RequestHeader(value="Authorization", required=false) String auth, @RequestBody FocusedTurn body) {
+        if (body.anchor_ms() == null || body.anchor_ms() < 0)
+            throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+        return submit(taskId, sessionId, auth, new Turn(body.client_turn_id(), body.text(), body.socratic()), body.anchor_ms());
+    }
+
+    private ApiResponse<JsonNode> submit(String taskId, String sessionId, String auth, Turn body, Long anchor) {
         id(body.client_turn_id());
         if (body.text() == null || body.text().isBlank() || body.text().length() > 2000)
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
-        return invoke(taskId, auth, "TURN", sessionId,
-                Map.of("client_turn_id", body.client_turn_id(), "text", body.text(), "socratic", body.socratic()));
+        var fields = new LinkedHashMap<String,Object>();
+        fields.put("client_turn_id", body.client_turn_id());
+        fields.put("text", body.text());
+        fields.put("socratic", body.socratic());
+        if (anchor != null) fields.put("anchor_ms", anchor);
+        return invoke(taskId, auth, "TURN", sessionId, fields);
     }
 
     @PostMapping("/{sessionId}/turns/{clientTurnId}/cancel")

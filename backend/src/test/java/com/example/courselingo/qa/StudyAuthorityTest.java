@@ -44,6 +44,22 @@ class StudyAuthorityTest {
     StudyEvidenceAuthority.Request request(String action,List<String> ids,String id) {
         return new StudyEvidenceAuthority.Request(42L,"task",1,action,"stopping condition",null,null,ids,id);
     }
+    @Test void focusUsesHalfOpenOriginalSubtitlesAndRejectsScopeDrift() {
+        when(evidence.current("task",42L)).thenReturn(List.of(
+            item("translation",1000,"SUBTITLE_TRANSLATION"),item("earlier",0),item("current",1000),item("later",2000)));
+        var result = authority.execute(new StudyEvidenceAuthority.Request(
+            42L,"task",1,"TUTOR_FOCUS",null,1000L,null,null,null));
+        var rows = (List<Map<String,Object>>)result.get("evidence");
+        assertThat(rows.stream().map(row -> row.get("evidence_id"))).containsExactly("current","earlier","later");
+        var gap = authority.execute(new StudyEvidenceAuthority.Request(
+            42L,"task",1,"TUTOR_FOCUS",null,3000L,null,null,null));
+        assertThat((List<?>)gap.get("evidence")).isEmpty();
+        jdbc.update("UPDATE analysis_task SET content_revision=2");
+        assertThatThrownBy(() -> authority.execute(new StudyEvidenceAuthority.Request(
+            42L,"task",1,"TUTOR_FOCUS",null,1000L,null,null,null))).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(dense);
+    }
+
     @Test void rejectsCrossOwnerDeletedAndStaleBeforeReadingSource() {
         assertThatThrownBy(()->authority.current("task",99L,false)).isInstanceOf(BusinessException.class);
         jdbc.update("UPDATE analysis_task SET content_revision=2");

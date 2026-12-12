@@ -160,6 +160,26 @@ class DurableBoundariesIntegrationTest {
         assertThat(indexes.status("task",42L).status()).isEqualTo("DISABLED");
     }
 
+    @Test void localDemoUsesOneDurableDeliveryPathAndRetriesWithTheSameId() {
+        var handler = mock(AnalysisTaskMessageHandler.class);
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("handler", handler);
+        outbox.configureDelivery(true, beans.getBeanProvider(AnalysisTaskMessageHandler.class));
+        tx.executeWithoutResult(s -> outbox.send(AnalysisTaskMessageTag.ANALYSIS_CREATED, message));
+        verifyNoInteractions(handler);
+        doThrow(new IllegalStateException()).doNothing().when(handler).handle(any(), any());
+        outbox.dispatch();
+        assertThat(jdbc.queryForObject("SELECT status FROM task_outbox", String.class)).isEqualTo("PENDING");
+        jdbc.update("UPDATE task_outbox SET available_at=TIMESTAMP '2000-01-01 00:00:00'");
+        outbox.dispatch();
+        outbox.dispatch();
+        var events = org.mockito.ArgumentCaptor.forClass(AnalysisTaskMessage.class);
+        verify(handler, times(2)).handle(eq(AnalysisTaskMessageTag.ANALYSIS_CREATED), events.capture());
+        assertThat(events.getAllValues().getFirst()).isEqualTo(events.getValue());
+        assertThat(jdbc.queryForObject("SELECT status FROM task_outbox", String.class)).isEqualTo("SENT");
+        verifyNoInteractions(transport);
+    }
+
     @Test void rolledBackCreationCannotDeliverAnEvent() {
         tx.executeWithoutResult(status -> {
             outbox.send(AnalysisTaskMessageTag.ANALYSIS_CREATED, message);

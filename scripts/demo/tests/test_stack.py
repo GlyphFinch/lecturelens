@@ -285,6 +285,15 @@ class SeedTest(Base):
 
 
 class WebBuildTest(Base):
+    def test_local_lesson_does_not_start_or_wait_for_a_broker(self):
+        lesson = Round3Stack("lesson-test")
+        with mock.patch.object(lesson, "compose_env", return_value={}), \
+                mock.patch.object(lesson, "run") as run, mock.patch.object(lesson, "mq_ready") as wait:
+            lesson.infrastructure({})
+        wait.assert_not_called()
+        self.assertEqual(run.call_count, 3)
+        self.assertFalse(any("rocketmq-broker" in call.args[0] for call in run.call_args_list))
+
     def test_lesson_provisions_visitors_in_its_own_instance(self):
         lesson = Round3Stack("lesson-test")
         with mock.patch.object(stack.Stack, "agent_env", return_value={}):

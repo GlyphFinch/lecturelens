@@ -9,6 +9,20 @@ import org.springframework.mock.env.MockEnvironment;
 class DemoAiModeGuardTest {
 
     @Test
+    void noMixedOrPublicLocalDelivery() {
+        var env = new MockEnvironment().withProperty("courselingo.task.local-delivery", "true")
+            .withProperty("courselingo.ai.asr.mock.enabled","true")
+            .withProperty("courselingo.ai.llm.demo-mock.enabled","true")
+            .withProperty("courselingo.task.runner.pipeline.enabled","true")
+            .withProperty("spring.flyway.enabled","true");
+        assertThatIllegalStateException().isThrownBy(() -> DemoAiModeGuard.validate(env));
+        env.setProperty("server.address","127.0.0.1");
+        DemoAiModeGuard.validate(env);
+        env.setProperty("courselingo.mq.rocketmq.enabled","true");
+        assertThatIllegalStateException().isThrownBy(() -> DemoAiModeGuard.validate(env));
+    }
+
+    @Test
     void acceptsExplicitLocalDemoMode() {
         MockEnvironment environment = new MockEnvironment()
             .withProperty("courselingo.ai.asr.mock.enabled", "true")

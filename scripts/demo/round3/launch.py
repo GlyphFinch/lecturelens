@@ -18,6 +18,7 @@ WEB_PORT = 5196
 
 
 class Round3Stack(Stack):
+    local_delivery = True
     fixture = PACK / COURSE["media"]
     fixture_filename = COURSE["title"] + ".mp4"
 

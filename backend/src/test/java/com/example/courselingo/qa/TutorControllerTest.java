@@ -42,6 +42,15 @@ class TutorControllerTest {
         verify(authority,times(8)).current("course",42L,false);
     }
 
+    @Test void focusUsesServerIdentityAndPreservesZero() {
+        controller.focusedTurn("course","session","Bearer owner",new TutorController.FocusedTurn("c","why?",false,0L));
+        verify(transport).tutor(argThat(p -> p.get("owner_id").equals(42L) && p.get("revision").equals(7L)
+            && p.get("anchor_ms").equals(0L)));
+        assertThatThrownBy(() -> controller.focusedTurn("course","session","Bearer owner",
+            new TutorController.FocusedTurn("c","why?",false,-1L))).isInstanceOf(BusinessException.class);
+        verifyNoMoreInteractions(transport);
+    }
+
     @Test void invalidTurnAndRequestIdsNeverForward() {
         for (var invalid : java.util.List.of(new TutorController.Turn("", "question",false),
                 new TutorController.Turn("key"," ",false),new TutorController.Turn("key","x".repeat(2001),false))) {
