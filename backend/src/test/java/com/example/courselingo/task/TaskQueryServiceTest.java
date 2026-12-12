@@ -95,6 +95,20 @@ class TaskQueryServiceTest {
     }
 
     @Test
+    void libraryDoesNotReopenStoppedRunsEvenWhenTheyPreviouslyPublishedSubtitles() {
+        var failed = task("task_failed", 42L, AnalysisTaskStatus.FAILED);
+        var canceled = task("task_canceled", 42L, AnalysisTaskStatus.CANCELED);
+        failed.setLearningReadyAt(failed.getStartedAt());
+        canceled.setLearningReadyAt(canceled.getStartedAt());
+        when(analysisTaskMapper.selectPageByUserId(42L, null, 0L, 20)).thenReturn(List.of(
+            failed, canceled, task("task_pending", 42L, AnalysisTaskStatus.RUNNING),
+            task("task_ready", 42L, AnalysisTaskStatus.SUCCEEDED)));
+
+        assertThat(service.list(null, "Bearer access-token").items()).extracting(TaskDetailResponse::learningReady)
+            .containsExactly(false, false, false, true);
+    }
+
+    @Test
     void ownerCanGetOwnTaskDetail() {
         when(analysisTaskMapper.selectByIdAndUserId("task_detail", 42L))
             .thenReturn(task("task_detail", 42L, AnalysisTaskStatus.SUCCEEDED));

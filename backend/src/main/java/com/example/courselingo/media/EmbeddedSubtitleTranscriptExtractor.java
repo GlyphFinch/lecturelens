@@ -70,9 +70,7 @@ public class EmbeddedSubtitleTranscriptExtractor {
     }
 
     private List<Track> tracks(Path video) throws IOException, InterruptedException {
-        FfmpegProcessResult result = executor.execute(List.of(
-            ffmpeg.ffprobeExecutable(), "-v", "error", "-print_format", "json", "-show_streams", video.toString()
-        ), boundedTimeout());
+        FfmpegProcessResult result = executor.execute(ffmpeg.subtitleProbeCommand(video), boundedTimeout());
         if (result.timedOut() || result.exitCode() != 0) {
             return List.of();
         }

@@ -8,9 +8,9 @@
 
 开关开启后：
 
-1. `PERSIST_SUBTITLES` 成功（或从检查点恢复）后，若本次运行仍持有执行租约、任务仍为 `RUNNING` 且至少有一条字幕，写入 `analysis_task.learning_ready_at`。从此课程即为“可学习”：证据索引立即排队构建，课程问答、学习助手（Agent）、闪卡、Tutor 均按同一规则开放。
-2. 翻译（`TRANSLATE_SUBTITLES`）、学习资料（`GENERATE_LEARNING_PACKAGE`）、下载文件（`GENERATE_ARTIFACTS`）在后台继续，并在 `task_stage_outcome` 中各自记录 `SUCCEEDED`/`FAILED`。其中任一步失败只让对应功能不可用，课程最终仍为 `SUCCEEDED`（`error_code=PIPELINE_DEGRADED_BACKGROUND`，与既有 `PIPELINE_DEGRADED_ASR_ONLY`/`VISUAL_ONLY` 降级约定一致）。视觉分支（OCR/视觉分析/融合）本来就是独立降级，不变。
-3. 以下失败仍终止整个运行：取消、执行租约丢失/任务状态改变、截止时间超时、源内容变化、策略快照无效、成本记账不完整（含 `WRITE_AI_CALL_RECORD` 失败）、以及字幕就绪之前的任何失败。
+1. `PERSIST_SUBTITLES` 成功（或从检查点恢复）后，若本次运行仍持有执行租约、任务仍为 `RUNNING` 且至少有一条字幕，写入 `analysis_task.learning_ready_at`。此时课程允许学习，证据索引排队构建。依赖检索的学习功能仍需等待当前版本的索引可用。
+2. 翻译（`TRANSLATE_SUBTITLES`）、学习资料（`GENERATE_LEARNING_PACKAGE`）、下载文件（`GENERATE_ARTIFACTS`）在后台继续，并在 `task_stage_outcome` 中各自记录 `SUCCEEDED`/`FAILED`。其中某项发生可降级失败时，其余阶段可以继续，课程仍可能以 `SUCCEEDED` 结束。执行器内部的 `PIPELINE_DEGRADED_BACKGROUND` 等标记在 [Runner 发布成功状态](../backend/src/main/java/com/example/courselingo/task/runner/AnalysisTaskRunnerImpl.java)时被清空。请根据结果接口的分项状态及实际产物判断可用性。
+3. 后台阶段遇到取消、租约丢失、超时、源变化、无效策略快照或成本记账不完整时不能按普通后台失败继续。字幕就绪前仍有独立的视觉降级路径。若语音链路失败但视觉证据可用，任务可能以纯视觉结果完成。
 4. 学习开放只在本次运行内有效：每次 `QUEUED→RUNNING` 清空 `learning_ready_at`；任务转为 `FAILED`/`CANCELED` 后不再可学习。
 
 可学习判定（后端 `LearningAvailability.learnable`，前端 `courseLearnable`）：`status='SUCCEEDED' OR (status='RUNNING' AND learning_ready_at IS NOT NULL)`。
@@ -31,8 +31,8 @@ Agent 服务（agent-service）无改动：同修订、更高序号的增量清�
 
 ## API
 
-- `GET /api/tasks/{id}`、任务 SSE 进度事件：新增 `learningReady`（布尔）。
-- `GET /api/tasks/{id}/results`：新增 `learningPackageStatus`、`artifactsStatus`（`NOT_STARTED|RUNNING|SUCCEEDED|FAILED|SKIPPED|CANCELED`）；`translationStatus` 在后台翻译失败时为 `FAILED`。
+- `GET /api/tasks` 的每个列表项、`GET /api/tasks/{id}` 详情、任务 SSE 快照和进度事件均包含 `learningReady`（布尔）。心跳不改变这一状态。
+- `GET /api/tasks/{id}/results`：新增 `learningPackageStatus`、`artifactsStatus`（`NOT_STARTED|RUNNING|SUCCEEDED|FAILED|SKIPPED|CANCELED`）；`translationStatus` 在未成功产出译文且后台翻译已记录失败时为 `FAILED`。
 
 ## 已知限制
 

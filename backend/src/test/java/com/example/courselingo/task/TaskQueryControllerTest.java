@@ -17,7 +17,6 @@ import com.example.courselingo.task.controller.TaskQueryController;
 import com.example.courselingo.task.dto.TaskDetailResponse;
 import com.example.courselingo.task.dto.TaskListQuery;
 import com.example.courselingo.task.dto.TaskListResponse;
-import com.example.courselingo.task.dto.TaskSummaryResponse;
 import com.example.courselingo.task.service.TaskQueryService;
 import java.time.Instant;
 import java.util.List;
@@ -63,7 +62,7 @@ class TaskQueryControllerTest {
     void listReturnsPageEnvelopeAndDoesNotExposeSensitiveFields() throws Exception {
         when(taskQueryService.list(new TaskListQuery("RUNNING", 1, 20), "Bearer access-token"))
             .thenReturn(new TaskListResponse(
-                List.of(summary("task_1", "RUNNING")),
+                List.of(detail("task_1", "RUNNING", false)),
                 1,
                 20,
                 1L
@@ -84,6 +83,7 @@ class TaskQueryControllerTest {
             .andExpect(jsonPath("$.data.items[0].uploadId").value("up_1"))
             .andExpect(jsonPath("$.data.items[0].targetLanguage").value("zh-CN"))
             .andExpect(jsonPath("$.data.items[0].status").value("RUNNING"))
+            .andExpect(jsonPath("$.data.items[0].learningReady").value(false))
             .andExpect(jsonPath("$.data.items[0].progressPercent").value(35))
             .andExpect(jsonPath("$.data.items[0].currentStage").value("EXTRACT_AUDIO"))
             .andExpect(jsonPath("$.data.items[0].retryCount").value(0))
@@ -101,7 +101,7 @@ class TaskQueryControllerTest {
     @Test
     void detailReturnsAllowedTaskFieldsOnly() throws Exception {
         when(taskQueryService.detail("task_1", "Bearer access-token"))
-            .thenReturn(detail("task_1", "SUCCEEDED"));
+            .thenReturn(detail("task_1", "SUCCEEDED", true));
 
         mockMvc.perform(get("/api/tasks/{taskId}", "task_1")
                 .header("Authorization", "Bearer access-token"))
@@ -110,6 +110,7 @@ class TaskQueryControllerTest {
             .andExpect(jsonPath("$.data.uploadId").value("up_1"))
             .andExpect(jsonPath("$.data.targetLanguage").value("zh-CN"))
             .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+            .andExpect(jsonPath("$.data.learningReady").value(true))
             .andExpect(jsonPath("$.data.progressPercent").value(35))
             .andExpect(jsonPath("$.data.currentStage").value("EXTRACT_AUDIO"))
             .andExpect(jsonPath("$.data.errorCode").doesNotExist())
@@ -171,26 +172,7 @@ class TaskQueryControllerTest {
             .andExpect(content().string(containsString(ErrorCode.COMMON_VALIDATION_FAILED.code())));
     }
 
-    private static TaskSummaryResponse summary(String taskId, String status) {
-        return new TaskSummaryResponse(
-            taskId,
-            "up_1",
-            "zh-CN",
-            status,
-            35,
-            "EXTRACT_AUDIO",
-            null,
-            null,
-            0,
-            3,
-            Instant.parse("2026-06-27T10:00:00Z"),
-            Instant.parse("2026-06-27T10:01:00Z"),
-            Instant.parse("2026-06-27T10:01:00Z"),
-            null
-        );
-    }
-
-    private static TaskDetailResponse detail(String taskId, String status) {
+    private static TaskDetailResponse detail(String taskId, String status, boolean learningReady) {
         return new TaskDetailResponse(
             taskId,
             "up_1",
@@ -205,6 +187,8 @@ class TaskQueryControllerTest {
             Instant.parse("2026-06-27T10:00:00Z"),
             Instant.parse("2026-06-27T10:01:00Z"),
             Instant.parse("2026-06-27T10:01:00Z"),
+            null,
+            learningReady,
             null
         );
     }

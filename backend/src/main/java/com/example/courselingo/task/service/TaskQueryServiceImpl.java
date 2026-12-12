@@ -8,7 +8,6 @@ import com.example.courselingo.common.time.UtcTimestamps;
 import com.example.courselingo.task.dto.TaskDetailResponse;
 import com.example.courselingo.task.dto.TaskListQuery;
 import com.example.courselingo.task.dto.TaskListResponse;
-import com.example.courselingo.task.dto.TaskSummaryResponse;
 import com.example.courselingo.task.entity.AnalysisTask;
 import com.example.courselingo.task.mapper.AnalysisTaskMapper;
 import com.example.courselingo.task.model.AnalysisTaskStatus;
@@ -60,8 +59,8 @@ public class TaskQueryServiceImpl implements TaskQueryService {
         long offset = (long) (page - 1) * pageSize;
         List<AnalysisTask> tasks = analysisTaskMapper.selectPageByUserId(currentUser.userId(), status, offset, pageSize);
         Map<String, String> names = courseNames(tasks, currentUser.userId());
-        List<TaskSummaryResponse> items = tasks.stream()
-            .map(task -> toSummaryResponse(task, names.get(task.getUploadId())))
+        List<TaskDetailResponse> items = tasks.stream()
+            .map(task -> toDetailResponse(task, names.get(task.getUploadId())))
             .toList();
         long total = analysisTaskMapper.countByUserId(currentUser.userId(), status);
         return new TaskListResponse(items, page, pageSize, total);
@@ -149,26 +148,6 @@ public class TaskQueryServiceImpl implements TaskQueryService {
         } catch (IllegalArgumentException ex) {
             throw new BusinessException(ErrorCode.COMMON_VALIDATION_FAILED);
         }
-    }
-
-    private TaskSummaryResponse toSummaryResponse(AnalysisTask task, String courseName) {
-        return new TaskSummaryResponse(
-            task.getId(),
-            task.getUploadId(),
-            task.getTargetLanguage(),
-            task.getStatus(),
-            task.getProgressPercent(),
-            task.getCurrentStage(),
-            task.getErrorCode(),
-            sanitizeErrorMessage(task.getErrorMessage()),
-            task.getRetryCount(),
-            task.getMaxRetryCount(),
-            UtcTimestamps.toInstant(task.getCreatedAt()),
-            UtcTimestamps.updatedAt(task.getCreatedAt(), task.getUpdatedAt()),
-            UtcTimestamps.toInstant(task.getStartedAt()),
-            UtcTimestamps.toInstant(task.getFinishedAt()),
-            courseName
-        );
     }
 
     private TaskDetailResponse toDetailResponse(AnalysisTask task, String courseName) {

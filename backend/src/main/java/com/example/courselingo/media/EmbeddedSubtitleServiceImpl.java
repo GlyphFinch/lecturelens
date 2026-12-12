@@ -124,18 +124,7 @@ public class EmbeddedSubtitleServiceImpl implements EmbeddedSubtitleService {
         ensureSourceExists(source);
         FfmpegProcessResult result;
         try {
-            result = processExecutor.execute(
-                List.of(
-                    ffprobeExecutable(),
-                    "-v",
-                    "error",
-                    "-print_format",
-                    "json",
-                    "-show_streams",
-                    source.toString()
-                ),
-                ffmpegProperties.timeout()
-            );
+            result = processExecutor.execute(ffmpegProperties.subtitleProbeCommand(source), ffmpegProperties.timeout());
         } catch (IOException exception) {
             throw new BusinessException(ErrorCode.MEDIA_SUBTITLE_PROBE_FAILED, exception);
         } catch (InterruptedException exception) {
@@ -358,17 +347,6 @@ public class EmbeddedSubtitleServiceImpl implements EmbeddedSubtitleService {
             throw new BusinessException(ErrorCode.MEDIA_SOURCE_NOT_FOUND);
         }
         return ext;
-    }
-
-    private String ffprobeExecutable() {
-        String executable = ffmpegProperties.executable();
-        if (executable.endsWith("ffmpeg.exe")) {
-            return executable.substring(0, executable.length() - "ffmpeg.exe".length()) + "ffprobe.exe";
-        }
-        if (executable.endsWith("ffmpeg")) {
-            return executable.substring(0, executable.length() - "ffmpeg".length()) + "ffprobe";
-        }
-        return "ffprobe";
     }
 
     private static String normalize(String value) {
