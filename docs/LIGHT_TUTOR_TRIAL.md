@@ -82,12 +82,25 @@ PY
 
 端口与试学 Java 的 `AGENT_SERVICE_URL` 一致。以刚注册的账号回到课程详情，打开 **Tutor 对话**，也可直接访问 `/tasks/<TASK_ID>?view=tutor`。面板显示 DeepSeek 试学提示后提交表中的三个问题。首个异常停止本次质量判断。结束后停止试学 Agent 并保留同一 PostgreSQL、收据和外置发送标记。
 
+## 同时使用真实练习模型
+
+仅供隔离的单用户测试实例。上面的默认命令将 Study 留在 Mock 模式。要验证[从一次回答到订正](ll2/release.md)，保留上面所有 Tutor 设置和有效收据，将命令中的 `AGENT_LLM_MODE=mock` 改为以下环境配置。
+
+```bash
+TUTOR_WITH_REAL_STUDY=true AGENT_LLM_MODE=real STUDY_AGENT_ENABLED=true STUDY_FEEDBACK_ENABLED=true
+```
+
+- 启动前先排空旧任务。按 [Agent 模型配置](DEPLOYMENT.md) 单独配置 Study 的模型、凭据、加密密钥及额度。勿使用有其他用户或待执行任务的数据库。Study 能执行该实例的其他授权任务，**Tutor 收据只约束 Tutor**，其次数、金额、课程限制不会覆盖 Study。Study 也不会从 Tutor 读取密钥。
+- 仅 Light Tutor + deepseek-flash 且显式开启上述联用开关才允许这种组合。开启联用后缺少必要的模式设置、目标库不匹配、收据无效等情况会在 Study worker 启动前失败。代码摘要变更需使用匹配的新收据和独立试学库，保留旧记录供对账。
+- 练习从一个已完成回答中取得问题和证据引用，由学习者明确启动。检查思路另行调用，先向学习者说明数据发送和费用。单独打开练习页也能启动 Study。在共享服务提供独立的按用户授权、结算和停用机制之前，请勿向公众开放该组合。
+- 停止新任务并核对在途请求，关闭 `TUTOR_WITH_REAL_STUDY`，恢复 `AGENT_LLM_MODE=mock` 后重启。需要完全停用 Tutor 时一并关闭 `TUTOR_ENABLED`。真实 Study 的历史任务仍须按原模型配置和结算状态处理。
+
 ## 费用、权限和评审证据
 
 - 每个调用在发送前持久预留 **USD 0.319488**，根据供应商返回的有效 usage 结算。PostgreSQL 按收据串行控制累计请求和费用。超限、过期、未发布的已发送回合或未结算责任阻止下一次发送。外置发送标记须与账本一致，原位置应保留在数据库快照之外。
 - Java 每次按登录用户和当前 revision 鉴权，Python 再校验收据 scope，并重新读取当前 Evidence 后发布。取消后回合不发布，已发请求仍可结算。重启可继续发布已接收的检查点，`reserved` 状态会停止。无检索证据的固定拒答不发生成请求。
 - 操作者从私有 PG 读取 `tutor_turn.checkpoint` 内的 `messages`、`provider_content`、`evidence`，并对照公开回合中的答复和 `citations`。按 `turn_id` 关联 `tutor_flash_call` 可取得请求与响应摘要、usage、费用、错误和发布状态。使用收据绑定版本的 `payload(messages, text_reply=True)` 可复算请求摘要。私有检查点随课程删除清理。人工评审分别记录教学完整性、引导质量、拒答和引用是否支持相邻陈述。
-- 本地预留约束使用公开峰值价格，供应商账单与模型路由仍需单独核对。离线 Mock 只验证执行、协议和权限。真实教学结果当前为 `NOT_RUN`。
+- 本地预留约束使用公开峰值价格，供应商账单与模型路由仍需单独核对。离线 Mock 只验证执行、协议和权限。[联合实测](ll2/release.md)使用合成课程，尚无真人教学效果结论。
 
 ### Text reply contract
 

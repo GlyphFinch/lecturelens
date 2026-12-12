@@ -1,0 +1,143 @@
+{
+  "purpose": "development integration check, synthetic data, no independent grading",
+  "base": "4b9c1e1",
+  "runtime": "cc55671",
+  "study": "study-content-f7f0ddf42f4a9b26",
+  "course_sha256": "d416f944caa11375b57a787cd2e924ecc3a86a56a8ec883396d8a1a5c9da8115",
+  "tutor": {
+    "anchor_ms": 112500,
+    "seconds": 3.21,
+    "references_seconds": [
+      104,
+      112,
+      120,
+      128,
+      136,
+      192,
+      200,
+      248
+    ]
+  },
+  "runs": [
+    {
+      "kind": "practice",
+      "status": "succeeded",
+      "mode": "real",
+      "scope": "course",
+      "policy": "strict",
+      "selected": 0,
+      "citations_seconds": [
+        96,
+        104,
+        136,
+        144,
+        152,
+        160,
+        248
+      ],
+      "seconds": 49.3,
+      "model_calls": 2,
+      "tool_calls": 2,
+      "attempts": [],
+      "feedback_for_attempt": null
+    },
+    {
+      "kind": "practice",
+      "status": "succeeded",
+      "mode": "real",
+      "scope": "segments",
+      "policy": "strict",
+      "selected": 8,
+      "citations_seconds": [
+        104,
+        112,
+        120,
+        128,
+        136
+      ],
+      "seconds": 43.25,
+      "model_calls": 2,
+      "tool_calls": 2,
+      "attempts": [
+        1,
+        2
+      ],
+      "feedback_for_attempt": null
+    },
+    {
+      "kind": "feedback",
+      "status": "succeeded",
+      "mode": "real",
+      "scope": "segments",
+      "policy": "strict",
+      "selected": 8,
+      "citations_seconds": [
+        104,
+        112,
+        120
+      ],
+      "seconds": 8.62,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "attempts": [],
+      "feedback_for_attempt": 1
+    }
+  ],
+  "dispatch": {
+    "sends": 6,
+    "unknown": 0,
+    "hit": 3200,
+    "miss": 2832,
+    "output": 11697,
+    "tokens": 17729,
+    "requests": 6,
+    "nanoUSD": 24007398,
+    "start": "2026-12-12T17:09:15+00:00",
+    "end": "2026-12-12T17:13:06+00:00",
+    "limit": 6
+  },
+  "usage": [
+    {
+      "model": "deepseek-flash",
+      "elapsed_seconds": 2.11,
+      "prompt_hit": 128,
+      "prompt_miss": 1141,
+      "output": 368
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "elapsed_seconds": 26.64,
+      "prompt_hit": 512,
+      "prompt_miss": 392,
+      "output": 2913
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "elapsed_seconds": 21.38,
+      "prompt_hit": 640,
+      "prompt_miss": 353,
+      "output": 2538
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "elapsed_seconds": 26.03,
+      "prompt_hit": 512,
+      "prompt_miss": 239,
+      "output": 2998
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "elapsed_seconds": 16.2,
+      "prompt_hit": 640,
+      "prompt_miss": 288,
+      "output": 2001
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "elapsed_seconds": 7.37,
+      "prompt_hit": 768,
+      "prompt_miss": 419,
+      "output": 879
+    }
+  ]
+}

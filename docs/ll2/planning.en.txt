@@ -1,0 +1,32 @@
+Today we compare three planning problems. Each has its own objective.
+The first problem is to minimize the total time our customers spend waiting.
+All jobs arrive at time zero. Only one job can run at once.
+A job that starts must run until it finishes. The machine never pauses between jobs.
+The waiting time for a job is the total duration of the jobs placed before it.
+Process the jobs from shortest duration to longest duration to minimize total waiting.
+For example, with durations three, one and five minutes, process one, then three, then five.
+The waiting times are zero, one and four. They sum to five minutes.
+Exchanging a longer job followed by a shorter job decreases total waiting.
+That exchange changes the second start time but not when the pair finishes.
+We now switch to fixed time appointments in one room.
+Our new goal is to fit as many appointments as possible without overlap.
+All appointments have a fixed start and finish. We may skip appointments.
+Two appointments may touch. One can start at exactly the time another finishes.
+To maximize the count, select the appointment with the earliest finish among those still available.
+Remove appointments starting before that finish, then repeat with the remaining appointments.
+The earliest finish leaves at least as much room for future appointments as any other first choice.
+A shortest appointment might sit in the middle of two compatible ones and block both.
+Take appointments from one to five, from four to six, and from five to nine.
+Choose one to five first because it ends at five. Then five to nine fits.
+Choosing the shortest appointment from four to six would allow just one appointment.
+The third planning problem is to find the minimum number of rooms for all appointments.
+We must now accept every appointment, so discarding a conflicting event is not allowed.
+As before, two appointments that only touch may use the same room.
+Process appointments in order of increasing start time.
+If a room is free by the start of the appointment, reuse that room.
+Open an additional room only when every existing room is still occupied at the start.
+If all rooms are busy, the new appointment overlaps with one appointment in each room.
+That overlap proves that the additional room is necessary.
+For example, the intervals from zero to four and from two to six need two rooms.
+An appointment starting at four can reuse the first room.
+Always identify whether the goal concerns waiting time, a maximum count, or a minimum number of rooms.
