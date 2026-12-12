@@ -1,4 +1,4 @@
-"""Opt-in ASGI entry point; the original frozen app remains byte-identical."""
+"""Opt-in Tutor ASGI entry point. Tutor grants never configure Study credentials."""
 
 import os
 import re
@@ -37,11 +37,24 @@ def create_app(*, tutor=None, trial_transport=None, **kwargs):
         # Reject before the base lifespan can initialize or start any provider worker.
         trial = None
         java_url = os.environ.get("AGENT_JAVA_BASE_URL", "http://127.0.0.1:8080")
+        combined = os.environ.get("TUTOR_WITH_REAL_STUDY", "false").lower() == "true"
+        engine = os.environ.get("TUTOR_ENGINE", "p8")
+        provider = os.environ.get("TUTOR_PROVIDER", "mock")
+        live_trial = provider == "deepseek-flash" and engine == "light"
+        if combined:
+            # A Tutor-only operator must never activate the real Study queue by
+            # omitting AGENT_LLM_MODE (the base application's default is real).
+            if not (
+                configured
+                and live_trial
+                and os.environ.get("AGENT_LLM_MODE") == "real"
+                and os.environ.get("STUDY_AGENT_ENABLED", "false").lower() == "true"
+            ):
+                raise RuntimeError("TUTOR_COMBINED_CONFIGURATION_INVALID")
+        elif configured:
+            require_mock(os.environ.get("AGENT_LLM_MODE"))
         if configured:
-            require_mock(os.environ.get("AGENT_LLM_MODE", "real"))
-            engine = os.environ.get("TUTOR_ENGINE", "p8")
-            provider = os.environ.get("TUTOR_PROVIDER", "mock")
-            if provider == "deepseek-flash" and engine == "light":
+            if live_trial:
                 from .trial import create_trial
 
                 secret = kwargs.get("secret")

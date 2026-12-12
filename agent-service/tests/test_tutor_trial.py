@@ -253,3 +253,59 @@ def test_normal_factory_requires_separate_receipt_and_matches_mock_mode(trial, m
     path.chmod(0o600)
     with TestClient(app.create_app(retriever=object(), secret="s" * 32, trial_transport=transport)) as client:
         assert client.app.state.tutor.provider.offline
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "TUTOR_ENGINE",
+        "TUTOR_ENABLED",
+        "TUTOR_PROVIDER",
+        "AGENT_LLM_MODE",
+        "STUDY_AGENT_ENABLED",
+        "TUTOR_WITH_REAL_STUDY",
+    ],
+)
+def test_combined_trial_fails_closed_before_worker_startup(monkeypatch, invalid):
+    for key, value in {
+        "TUTOR_WITH_REAL_STUDY": "true",
+        "TUTOR_ENGINE": "light",
+        "TUTOR_PROVIDER": "deepseek-flash",
+        "AGENT_LLM_MODE": "real",
+        "TUTOR_ENABLED": "true",
+        "STUDY_AGENT_ENABLED": "true",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv(invalid)
+    expected = (
+        "TUTOR_MOCK_ONLY" if invalid == "TUTOR_WITH_REAL_STUDY" else "TUTOR_COMBINED_CONFIGURATION_INVALID"
+    )
+    with pytest.raises(RuntimeError, match=expected), TestClient(app.create_app()):
+        pytest.fail("incomplete opt-in cannot start either worker")
+
+
+def test_combined_trial_keeps_model_routes_and_grant_separate(trial, monkeypatch):
+    lab, _, _, requests = trial
+    for key, value in {
+        "TUTOR_WITH_REAL_STUDY": "true",
+        "TUTOR_ENGINE": "light",
+        "TUTOR_PROVIDER": "deepseek-flash",
+        "AGENT_LLM_MODE": "real",
+        "TUTOR_ENABLED": "true",
+        "STUDY_AGENT_ENABLED": "true",
+        "AGENT_DATABASE_URL": lab[0].dsn,
+        "AGENT_JAVA_BASE_URL": "http://127.0.0.1:1",
+    }.items():
+        monkeypatch.setenv(key, value)
+    with (
+        pytest.raises(RuntimeError, match="TUTOR_FLASH_GRANT_MODE_MISMATCH"),
+        TestClient(app.create_app(retriever=object(), secret="s" * 32)),
+    ):
+        pytest.fail("Study configuration cannot turn an offline grant into a live one")
+    transport = httpx.MockTransport(lambda _: pytest.fail("no request during startup"))
+    with TestClient(app.create_app(retriever=object(), secret="s" * 32, trial_transport=transport)) as client:
+        state = client.app.state
+        assert state.study.provider.mode == "real"
+        assert state.tutor.provider.offline
+        assert state.tutor.store.grant.scope.model_dump() == lab[3]
+        assert requests == []
