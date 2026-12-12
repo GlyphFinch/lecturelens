@@ -882,6 +882,7 @@ async function confirmRetryTask() {
         </div>
       </section>
       <div v-else ref="layoutRef" class="course-layout" :class="{ 'course-layout--continuous': !classicLayout, 'course-layout--follow': followLayout,
+        'with-single-exercise': learningWorkspace === 'agent' && learningTask?.totalQuestions === 1,
         'show-lesson-content': activeWorkspace === 'content' || reviewingEvidence,
         'is-reading': !evidenceNavigationError && (activeWorkspace === 'content' || reviewingEvidence) }">
         <div ref="materialsRef" class="course-layout__media" role="region" aria-label="视频与课程材料" :tabindex="!classicLayout && !narrowScreen ? 0 : undefined">
@@ -1129,6 +1130,13 @@ async function confirmRetryTask() {
 .lesson-skeleton > div:first-child { aspect-ratio: 16 / 9; border-radius: 18px; background: var(--color-surface-subtle); }
 .course-layout--follow { grid-template-columns: minmax(0, 1.57fr) minmax(0, 1fr); gap: 26px; margin-top: 0; }
 .course-layout--follow .course-layout__media { display: block; border: 0; padding: 0; background: transparent; position: static; }
+@media (min-width: 1025px) {
+  .course-layout--follow.with-single-exercise .course-layout__media {
+    position: sticky;
+    max-height: calc(100dvh - var(--header-height) - 32px);
+    overflow: auto;
+  }
+}
 .course-layout--follow .course-layout__content { position: relative; align-content: start; gap: 12px; padding: 18px 22px; min-height: min(708px, 85vh); border-color: var(--color-border); border-radius: 17px; box-shadow: var(--shadow-low); }
 .course-layout--follow :deep(.course-video-player) { width: 100%; aspect-ratio: 16 / 9; max-height: none; }
 .course-layout--follow :deep(.video-card) { padding: 0; border: 0; background: none; box-shadow: none; }
@@ -1144,7 +1152,12 @@ async function confirmRetryTask() {
 .lesson-more summary { cursor: pointer; width: fit-content; }
 .lesson-more[open] > :deep(nav) { margin: 8px 0; }
 @media (max-width: 1024px) {
-  .follow-lesson { width: min(720px, calc(100% - 28px)); padding-top: 14px; }
+  .follow-lesson { --lesson-width: min(720px, 100vw - 28px); width: var(--lesson-width); padding-top: 14px; }
+  /* Keep the first step and the revised answer below the pinned player and lesson tabs. */
+  .course-layout--follow.with-single-exercise :deep(.single-key),
+  .course-layout--follow.with-single-exercise :deep(.practice-answer textarea) {
+    scroll-margin-top: calc(var(--lesson-mobile-header-height) + var(--lesson-width) * 9 / 16 + 60px);
+  }
   .lesson-heading { align-items: center; margin-bottom: 12px; }
   .lesson-heading h1 { font-size: clamp(19px, 5vw, 29px); }
   .lesson-skeleton, .course-layout--follow { display: block; }

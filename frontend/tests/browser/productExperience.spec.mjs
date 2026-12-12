@@ -319,6 +319,11 @@ test('turns a Tutor question into one exercise, saves, compares, revises and res
   expect(commands).not.toContain('ANSWERS');
   await button('对照解题步骤').click();
   await expect(page.locator('.single-key li').first()).toBeVisible();
+  const steps = page.getByRole('region', { name: '解题步骤' });
+  await expect(steps).toBeFocused();
+  const video = await page.locator('video').first().boundingBox();
+  expect(video.y).toBeGreaterThanOrEqual(0);
+  if (page.viewportSize().width <= 1024) expect((await steps.boundingBox()).y).toBeGreaterThan(video.y + video.height);
   await button('收起步骤，重新作答').click();
   await expect(answer).toBeFocused();
   const revised = '已经比较的中点不是目标。排除中点，才能保证搜索范围严格缩小。';

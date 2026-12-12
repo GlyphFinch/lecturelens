@@ -216,8 +216,10 @@ async function chooseQuestion(index: number) {
   questionIndex.value = index;
   await nextTick();
   const question = questionElements.get(index);
-  question?.scrollIntoView({ block: props.lesson ? "nearest" : "start" });
-  question?.querySelector<HTMLElement>('textarea,input[type="radio"]')?.focus({ preventScroll: true });
+  const input = question?.querySelector<HTMLElement>('textarea,input[type="radio"]');
+  if (single.value) input?.scrollIntoView({ block: "start" });
+  else question?.scrollIntoView({ block: props.lesson ? "nearest" : "start" });
+  input?.focus({ preventScroll: true });
 }
 
 async function studyCommand(task: string, command: StudyCommand) {
@@ -408,12 +410,19 @@ async function cancel() {
   finally { if (current === version) submitting.value = false; }
 }
 
+const solutionRegion = ref<HTMLElement>();
 async function reveal() {
   if (!run.value || revealing.value) return;
   const current = version; revealing.value = true;
   try {
     const response = await studyCommand(props.taskId, { operation: "ANSWERS", session_id: sessionId.value, run_id: run.value.run_id });
-    if (current === version) answers.value = response.questions ?? [];
+    if (current !== version) return;
+    answers.value = response.questions ?? [];
+    if (single.value) {
+      await nextTick();
+      solutionRegion.value?.focus({ preventScroll: true });
+      solutionRegion.value?.scrollIntoView({ block: "start" });
+    }
   } catch (failure) { if (current === version) error.value = toUserFriendlyError(failure, "答案暂不可用"); }
   finally { if (current === version) revealing.value = false; }
 }
@@ -421,7 +430,7 @@ async function reveal() {
 
 <template>
   <section class="agent-panel workspace-panel" :class="{ 'agent-panel--compact': compact, 'has-practice': Boolean(artifact?.questions.length), 'agent-panel--lesson': lesson }" aria-labelledby="agent-title">
-    <header v-if="!lesson || !artifact?.questions.length"><div class="agent-heading"><h2 id="agent-title">{{ compact && artifact?.questions.length ? artifact.title : '解释与练习' }}</h2><button v-if="sessions.length || recentRuns.length" type="button" @click="showHistory">学习记录</button></div><p v-if="!run && !loading">继续已保存的任务，或明确开始一次新练习。单次提问请使用课程问答。</p></header>
+    <header v-if="!lesson || !artifact?.questions.length"><div class="agent-heading"><h2 id="agent-title">{{ compact && artifact?.questions.length ? artifact.title : practiceFormat === 'single' ? '随堂练习' : '解释与练习' }}</h2><button v-if="sessions.length || recentRuns.length" type="button" @click="showHistory">学习记录</button></div><p v-if="!run && !loading">继续已保存的任务，或明确开始一次新练习。单次提问请使用课程问答。</p></header>
     <div v-if="loading" role="status">正在打开练习… <el-skeleton v-if="lesson" :rows="4" animated /></div>
     <div v-else-if="preparing" role="status"><p>课程内容尚未处理完成。请先查看处理进度，完成后即可开始学习。</p><el-button @click="$emit('navigate', 'overview')">查看处理进度</el-button></div>
     <div v-else-if="enabled === false" role="status">
@@ -479,7 +488,7 @@ async function reveal() {
         <div v-if="resultsOpen && run && artifact" ref="resultsElement" tabindex="-1"><PracticeResultsPanel :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact="artifact" @open="openResult" @observed-attempts="observeAttempts" @access-failure="$emit('accessFailure')" @seek="seekResult" /></div>
         <div v-for="(question, index) in artifact.questions" v-show="!resultsOpen && questionIndex === index" :key="index" :ref="el => { if (el) questionElements.set(index, el as HTMLElement); else questionElements.delete(index); }" class="practice-question" :class="{ 'is-current': questionIndex === index }">
           <section v-if="single" class="single-task" aria-label="随堂练习">
-            <h3>随堂练习</h3>
+            <h3 :id="lesson ? 'agent-title' : undefined">随堂练习</h3>
             <p v-if="artifact.human_edited">{{ artifact.explanation }}</p>
             <p class="question-text">{{ question.question }}</p>
           </section>
@@ -492,7 +501,7 @@ async function reveal() {
           <PracticeFeedbackPanel :ref="el => { if (el) feedbackPanels.set(index, el as unknown as { showFeedback: (row: StudyFeedbackRun) => Promise<void> }); else feedbackPanels.delete(index); }" v-if="question.kind !== 'choice' && run && (feedbackEnabled || feedbackRuns.some(f => f.question_index === index))" :key="`feedback:${artifact.artifact_id}:${index}`" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact-id="artifact.artifact_id" :question-index="index" :source-revision="sourceRevision" :enabled="feedbackEnabled" :answer-dirty="questionDrafts[index]" @draft-change="feedbackDrafts[index] = $event" :approval-required="approvalRequired" :attempt="attempts.find(a => a.question_index === index)" :initial="feedbackRuns.find(f => f.question_index === index)" :history="feedbackRuns.filter(f => f.question_index === index)" @progress-change="refreshProgress" @revise="chooseQuestion(index)" @access-failure="$emit('accessFailure')" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" />
           <p v-else-if="!single && question.kind !== 'choice' && !feedbackEnabled">证据反馈尚未启用，已保存作答和修改记录仍可查看。</p>
           <template v-if="single">
-            <div v-if="answers?.[index]" class="answer single-key" role="region" aria-label="解题步骤">
+            <div v-if="answers?.[index]" class="answer single-key" :ref="el => { solutionRegion = el as HTMLElement | undefined }" tabindex="-1" role="region" aria-label="解题步骤">
               <strong>解题思路</strong><p>{{ answers[index]?.rubric }}</p>
               <ol><li v-for="(step, n) in answers[index]?.answer_points" :key="n">{{ step }}</li></ol>
               <button type="button" @click="answers = null; chooseQuestion(index)">收起步骤，重新作答</button>
@@ -525,7 +534,7 @@ async function reveal() {
         <p v-else-if="practiceFormat === 'open'">每组包含一道概念题和一道应用题。点击“解释并出题”才会开始生成，未保存的输入只保留在本页。</p>
       <div v-if="recruiterDemoEnabled && taskId === recruiterDemo.taskId" class="sample-goals"><p>Sample Course · 无需上传。先选一个目标，再执行；完成后可作答、查看反馈和 Trace。</p><el-button v-for="sample in demoGoals" :key="sample.label" :disabled="Boolean(active || submitting)" @click="goal = sample.goal">{{ sample.label }}</el-button><RouterLink to="/demo">演示说明与课程来源</RouterLink></div>
       <el-input v-model="goal" type="textarea" :rows="3" maxlength="1000" :placeholder="practiceFormat === 'single' ? '例如，给我一个新例子，练习判断下一步该怎么做。' : '例如，解释算法为什么需要停止条件，并结合课程给我两道题。'" aria-label="学习目标" />
-      <label class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting)"><option value="single">单题 · 分步解答</option><option value="open">两题 · 概念与应用（实验）</option><option value="choice">原文辨认与开放题（仅演示）</option></select></label>
+      <label class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting)"><option value="single">单题 · 分步解答</option><option value="open">两题 · 概念与应用（实验）</option><option v-if="run?.model_mode !== 'real'" value="choice">原文辨认与开放题（仅演示）</option></select></label>
       <p v-if="practiceFormat === 'choice'">选择题提交后显示结果；开放题提供反馈。</p>
       <label class="practice-approval"><input v-model="approvalRequired" type="checkbox" :disabled="Boolean(active) || practiceFormat === 'choice'" />发布前由我审批</label>
 
@@ -611,6 +620,7 @@ header h2, header p { margin: 0; } header { display: grid; gap: 8px; } header p,
 .single-task { display: grid; gap: 12px; line-height: 1.75; min-width: 0; }
 .single-task h3 { font-size: 15px; color: var(--color-brand); }
 .single-task .question-text { font-size: 17px; }
+.single-key, .single-task ~ .practice-answer :deep(textarea) { scroll-margin-top: calc(var(--header-height) + 20px); }
 .single-key ol { margin: 0; padding-left: 1.6em; }
 .single-key li { padding: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .single-key button, .single-evidence button { justify-self: start; padding: 6px 0; border: 0; background: transparent; font: inherit; color: var(--color-brand); cursor: pointer; }
