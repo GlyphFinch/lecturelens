@@ -48,10 +48,10 @@ describe("course Tutor", () => {
     expect(w.text()).toContain("BFS explores levels");
   });
   it("discloses DeepSeek inputs before the first trial question", async () => {
-    vi.mocked(listTutorSessions).mockResolvedValue({ sessions: [], revision: 7, provider_mode: "deepseek-flash" });
+    vi.mocked(listTutorSessions).mockResolvedValue({ sessions: [], revision: 7, provider_mode: "deepseek-flash", trial_calls_left: 2 });
     const w = open(); await flushPromises();
     expect(w.text()).toContain("提问、对话上下文和检索到的课程片段将发送给 DeepSeek");
-    expect(w.text()).toContain("最多 3 次");
+    expect(w.text()).toContain("最多还可生成 2 次");
     expect(w.text()).not.toContain("实验性 Mock 演示");
     expect(submitTutorTurn).not.toHaveBeenCalled();
   });
@@ -221,4 +221,14 @@ it("keeps a chosen instant through playback and retries, including zero, without
   expect(calls[0][2]).toMatchObject({ text: "这里为什么？", anchor_ms: 0 });
   expect(calls[1]).toEqual(calls[0]);
   expect(w.get(".focus-row").text()).toContain("01:05");
+});
+
+it("preserves trial history at the shared cap and prevents submitting via Enter", async () => {
+  vi.mocked(getTutorSession).mockResolvedValue({ ...initial, provider_mode: "deepseek-flash", trial_calls_left: 0 });
+  const w = open(); await flushPromises();
+  expect(w.text()).toContain("试学次数已用完");
+  expect(w.text()).toContain("BFS explores levels");
+  await w.get("textarea").setValue("Test");
+  await w.get("form").trigger("submit");
+  expect(submitTutorTurn).not.toHaveBeenCalled();
 });

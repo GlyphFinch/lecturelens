@@ -2,6 +2,14 @@ package com.example.courselingo.learning.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.courselingo.ai.llm.DemoMockLlmProvider;
+import com.example.courselingo.ai.llm.LlmMessage;
+import com.example.courselingo.ai.llm.LlmRequest;
+import com.example.courselingo.ai.llm.LlmResponseFormat;
+import com.example.courselingo.ai.llm.LlmRole;
+import com.example.courselingo.subtitle.domain.SubtitleSegment;
+import java.time.Duration;
+import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.List;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -15,6 +23,26 @@ class LearningPackageQualityValidatorTest {
     private static final LearningPackageQualityProfile LONG = new LearningPackageQualityProfile(
         "LONG", 220, 800, 6, 12, 8, 15, 5, 8, false
     );
+
+    @Test
+    void demoPackagePassesThePublicationGateWithFineGrainedSubtitles() {
+        var segments = IntStream.rangeClosed(1, 36).mapToObj(index -> {
+            var subtitle = new SubtitleSegment();
+            subtitle.setEndMillis(index * 5000L);
+            return subtitle;
+        }).toList();
+        var tier = LearningPackageQualityProfile.from(segments, List.of(), new LearningPackageProperties());
+        assertThat(tier.tier()).isEqualTo("SHORT");
+        var request = new LlmRequest(
+            "req_demo", "task_demo", List.of(new LlmMessage(LlmRole.USER, "demo")),
+            Duration.ofSeconds(5), 0.0, 1024, Map.of("sourceSegmentCount", segments.size()),
+            LlmResponseFormat.JSON_OBJECT
+        );
+        var content = new DemoMockLlmProvider().generate(request).content();
+        var parsed = new LearningPackageResponseParser().parse(content, "zh-CN");
+        var report = LearningPackageQualityValidator.validate(parsed, tier, "zh-CN");
+        assertThat(report.valid()).as(report.promptText()).isTrue();
+    }
 
     @Test
     void reportsExactLongCourseDeficits() {

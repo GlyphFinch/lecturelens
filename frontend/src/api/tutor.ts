@@ -16,8 +16,9 @@ export interface TutorTurn {
   answer: string | null; evaluation: string | null; citations: Citation[]; error_code: string | null;
 }
 export type TutorProviderMode = "deepseek-flash" | "mock-http";
-interface TutorSessionList { supports_focus?: boolean; sessions: TutorSession[]; revision: number; provider_mode?: TutorProviderMode }
-export interface TutorView { session: TutorSession; turns: TutorTurn[]; replayed?: boolean; provider_mode?: TutorProviderMode }
+interface TrialInfo { trial_calls_left?: number; provider_mode?: TutorProviderMode }
+interface TutorSessionList extends TrialInfo { supports_focus?: boolean; sessions: TutorSession[]; revision: number }
+export interface TutorView extends TrialInfo { session: TutorSession; turns: TutorTurn[]; replayed?: boolean }
 function base(taskId: string) { return `/api/tasks/${encodeURIComponent(taskId)}/tutor/sessions`; }
 export async function listTutorSessions(taskId: string): Promise<TutorSessionList> {
   return (await http.get<ApiResponse<TutorSessionList>>(base(taskId), { headers: authHeader() })).data.data;

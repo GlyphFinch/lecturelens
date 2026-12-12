@@ -320,6 +320,26 @@ class WebBuildTest(Base):
 
 
 class MiscTest(Base):
+    def test_demo_rebuilds_after_backend_or_resource_change(self):
+        with tempfile.TemporaryDirectory() as directory:
+            backend = Path(directory)
+            jar = backend / "demo.jar"
+            pom = backend / "pom.xml"
+            source = backend / "src/main/resources/application.yml"
+            source.parent.mkdir(parents=True)
+            for file in (pom, source):
+                file.touch()
+                os.utime(file, (10, 10))
+            self.assertTrue(stack.needs_backend_build(backend, jar))
+            jar.touch()
+            os.utime(jar, (20, 20))
+            self.assertFalse(stack.needs_backend_build(backend, jar))
+            for file in (pom, source):
+                os.utime(file, (30, 30))
+                self.assertTrue(stack.needs_backend_build(backend, jar))
+                os.utime(file, (10, 10))
+
+
     def test_report_ready_uses_the_saved_web_port_and_course(self):
         self.stack.state.update(ports={"WEB_PORT": 5217}, task_id=42, ready_seconds=1.0)
         with mock.patch("builtins.print") as printed:

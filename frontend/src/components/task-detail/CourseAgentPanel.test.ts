@@ -655,3 +655,22 @@ it('opens a review question from a Session outside the recent LIST with current 
     expect(wrapper.findComponent({ name: 'PracticeChoiceForm' }).props('sourceRevision')).toBe(1);
   } finally { wrapper.unmount(); }
 });
+
+it("lets a learner revise a failed tool request without restarting the run", async () => {
+  vi.mocked(studyCommand).mockImplementation(async (_task, command) => {
+    if (command.operation === "CREATE_SESSION") return { session_id: "session" };
+    if (command.operation === "START") return { run: { ...run, status: "failed", error_code: "MODEL_TOOL_CONTRACT" } };
+    return { sessions: [], runs: [] };
+  });
+  const wrapper = mount(CourseAgentPanel, { props: { taskId: "task" }, global: { stubs } });
+  await flushPromises();
+  await wrapper.get("textarea").setValue("说明条件并出题");
+  await wrapper.findAll("button").find(button => button.text() === "解释并出题")!.trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("没有发布练习");
+  await wrapper.findAll("button").find(button => button.text() === "编辑学习目标")!.trigger("click");
+  expect(wrapper.get(".new-study-goal").element.hasAttribute("open")).toBe(true);
+  expect(wrapper.get("textarea").element.value).toBe("说明条件并出题");
+  expect(vi.mocked(studyCommand).mock.calls.filter(call => call[1].operation === "START")).toHaveLength(1);
+  wrapper.unmount();
+});

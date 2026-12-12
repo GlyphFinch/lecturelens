@@ -118,6 +118,16 @@ AGENT_VOLUMES = ("agent-postgres",)
 LOCK_DIR = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "lecturelens-demo"
 
 
+def needs_backend_build(backend, jar):
+    # A previous demo jar can silently ignore newly added delivery settings.
+    if not jar.is_file():
+        return True
+    built = jar.stat().st_mtime_ns
+    return (backend / "pom.xml").stat().st_mtime_ns > built or any(
+        path.stat().st_mtime_ns > built for path in (backend / "src/main").rglob("*") if path.is_file()
+    )
+
+
 def model_identity(real):
     """What produced the course material: Java generates translation, notes and chapters."""
     if not real:
@@ -601,9 +611,8 @@ class Stack:
                 "LECTURELENS_LLM_BASE_URL", REAL_DEFAULTS["LECTURELENS_LLM_BASE_URL"]
             ).rstrip("/")
             env.update(
-                # 16-second Evidence windows let a citation land near the sentence it quotes. Mock
-                # mode keeps the 60-second default: its fixed learning-package text only passes the
-                # quality gate for a few long segments.
+                # 16-second Evidence windows let a citation land near the sentence it quotes. The standard
+                # mock stack keeps its original segmentation for the browser fixtures.
                 COURSELINGO_ASR_EMBEDDED_SUBTITLE_SEGMENT_DURATION="16s",
                 MOCK_ASR_ENABLED="false",
                 DEMO_MOCK_LLM_ENABLED="false",
@@ -665,7 +674,7 @@ class Stack:
 
     # ---------- steps ----------
     def build(self):
-        if not JAR.exists():
+        if needs_backend_build(ROOT / "backend", JAR):
             log("building the Java backend (first run downloads Maven dependencies)")
             self.run(
                 ["bash", "mvnw", "-q", "-DskipTests", "package"], cwd=ROOT / "backend", name="build-java"

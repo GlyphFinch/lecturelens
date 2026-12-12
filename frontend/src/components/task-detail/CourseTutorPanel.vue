@@ -17,6 +17,18 @@ const emit = defineEmits<{ seek: [milliseconds: number, context: EvidenceSeekCon
 const view = ref<TutorView | null>(null);
 const sessions = ref<TutorSession[]>([]);
 const providerMode = ref<TutorProviderMode>();
+const trialLeft = ref<number>();
+const trialEnded = computed(() => providerMode.value === "deepseek-flash" && trialLeft.value === 0);
+const trialNotice = computed(() => trialLeft.value === undefined ? "试学次数有限。" :
+  trialEnded.value ? "试学次数已用完，仍可查看回答和出处。" : `本课所有对话共用试学额度，最多还可生成 ${trialLeft.value} 次。`);
+function failureMessage(code: string | null) {
+  if (code === "TUTOR_UNKNOWN_MODEL_OUTCOME" || code === "TUTOR_FLASH_UNRESOLVED_CHARGE")
+    return "暂时无法确认模型是否已处理请求。已停止生成，请勿重复发送。";
+  if (code === "TUTOR_FLASH_COST_BUDGET" || code === "TUTOR_FLASH_GRANT_EXPIRED" || code === "TUTOR_FLASH_TRIAL_STOPPED")
+    return "本课试学额度已用完或授权已结束。已保存的回答仍可查看。";
+  if (code === "TUTOR_CITATION_MISMATCH") return "回答的引用未通过核对，未发布回答。可以选择相关字幕重新提问。";
+  return "本轮未完成，未发布回答。";
+}
 const draft = ref("");
 const supportsFocus = ref(false);
 const anchor = ref<number>();
@@ -93,6 +105,7 @@ function apply(result: TutorView) {
   view.value = result;
   if (result.turns[0]) topicBySession.value[result.session.session_id] = result.turns[0].learner_text;
   providerMode.value = result.provider_mode ?? providerMode.value;
+  trialLeft.value = result.trial_calls_left ?? trialLeft.value;
   clearTimeout(timer);
   if (activeTurn.value && visible) timer = setTimeout(() => void refresh(), 700);
 }
@@ -112,6 +125,7 @@ async function restore() {
     const result = await listTutorSessions(props.taskId);
     if (version !== epoch) return;
     providerMode.value = result.provider_mode;
+    trialLeft.value = result.trial_calls_left;
     supportsFocus.value = result.supports_focus === true;
     if (!supportsFocus.value && anchor.value !== undefined && !draft.value.trim()) {
       draft.value = `关于 ${anchorClock(anchor.value)} 这段：`;
@@ -146,7 +160,7 @@ function newConversation() {
   epoch++; clearTimeout(timer); view.value = null; selectedSource.value = undefined; anchor.value = undefined; draft.value = ""; error.value = ""; createKey = randomUuid();
 }
 async function send() {
-  if (loading.value || busy.value || activeTurn.value || blocked.value || exhausted.value) return;
+  if (loading.value || busy.value || activeTurn.value || blocked.value || exhausted.value || (trialEnded.value && !pending.value)) return;
   if (!pending.value) {
     if (!draft.value.trim()) return;
     pending.value = { client_turn_id: randomUuid(), text: draft.value.trim(), socratic: socratic.value,
@@ -195,7 +209,7 @@ function seek(c: Citation, action: "seek" | "note" = "seek", question?: string) 
   else emit("seek", c.start_ms, context);
 }
 watch(() => props.taskId, () => {
-  anchor.value = undefined; supportsFocus.value = false;
+  anchor.value = undefined; supportsFocus.value = false; trialLeft.value = undefined;
   view.value = null; sessions.value = []; providerMode.value = undefined; pending.value = undefined; draft.value = ""; busy.value = false;
   topicBySession.value = {}; selectedSource.value = undefined; blocked.value = false; createKey = randomUuid(); void restore();
 }, { immediate: true });
@@ -219,7 +233,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       </label>
       <button type="button" :disabled="loading || busy || !!activeTurn || !!pending || blocked" @click="startNew">新对话</button>
     </header>
-    <p v-if="providerMode === 'deepseek-flash'" class="boundary">提问、对话和相关课程片段会发送给 DeepSeek。试学最多可生成 3 次。</p>
+    <p v-if="providerMode === 'deepseek-flash'" class="boundary">提问、对话和相关课程片段会发送给 DeepSeek。{{ trialNotice }}</p>
     <p v-else-if="demoCourse || providerMode === 'mock-http'" class="boundary">演示助手使用预设回答，不调用外部模型。</p>
     <div v-if="loading" class="conversation-skeleton" role="status"><span>正在打开对话…</span><div /><div /><div /></div>
     <p v-if="error" role="alert">{{ error }}
@@ -260,7 +274,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         <p v-else-if="turn.error_code === 'TUTOR_FOCUS_UNAVAILABLE'" role="status">这个位置没有可用原文。请选择有字幕的位置，或不绑定时间重新提问。
           <button type="button" :disabled="!!draft || busy || !!pending" @click="compose(turn.learner_text)">取回问题</button>
         </p>
-        <p v-else-if="turn.status === 'failed' || turn.status === 'cancelled'" role="status">{{ turn.status === 'cancelled' ? '已停止生成。' : '这次没能完成回答。可以继续提问。' }}</p>
+        <p v-else-if="turn.status === 'failed' || turn.status === 'cancelled'" role="status">{{ turn.status === 'cancelled' ? '已停止生成。' : failureMessage(turn.error_code) }}</p>
         <p v-else role="status">正在查阅课程内容… <button type="button" @click="cancel">停止生成</button></p>
       </li>
     </ol>
@@ -268,7 +282,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       <button type="button" class="practice-shortcut" @click="emit('practice')">做一道练习</button>
       <button v-if="canNote" type="button" @click="emit('lessonNote')">写播放笔记</button>
     </div>
-    <div v-if="(suggestionsVisible || demoCourse?.questions.length) && !loading && !blocked && !exhausted && !activeTurn" class="followups">
+    <div v-if="(suggestionsVisible || demoCourse?.questions.length) && !loading && !blocked && !exhausted && !trialEnded && !activeTurn" class="followups">
       <template v-if="suggestionsVisible">
         <h3>接着问</h3>
         <button v-for="question in followups" :key="question" type="button" :disabled="busy || !!pending"
@@ -282,7 +296,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         </div>
       </details>
     </div>
-    <p v-if="exhausted" role="status">这段对话已达到上限。<button type="button" @click="startNew">开启新对话</button></p>
+    <p v-if="exhausted && !trialEnded" role="status">这段对话已达到上限。<button type="button" @click="startNew">开启新对话</button></p>
     <form class="lesson-compose" @submit.prevent="send">
       <div v-if="supportsFocus" class="focus-row">
         <button v-if="anchor === undefined && playbackMs != null" type="button" :disabled="busy || !!pending"
@@ -296,7 +310,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         <textarea ref="editor" v-model="draft" aria-label="就本课提问" placeholder="就本课提问" maxlength="2000"
           rows="1" :disabled="busy || !!pending || blocked" @keydown.enter="sendOnEnter"
           @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false" />
-        <button type="submit" aria-label="发送" :disabled="busy || !!activeTurn || loading || blocked || exhausted || (!pending && !draft.trim())">{{ pending ? '重试' : '↑' }}</button>
+        <button type="submit" aria-label="发送" :disabled="busy || !!activeTurn || loading || blocked || exhausted || (!pending && (trialEnded || !draft.trim()))">{{ pending ? '重试' : '↑' }}</button>
       </div>
       <label><input v-model="socratic" type="checkbox" :disabled="busy || !!pending" /> 用问题引导我</label>
     </form>
@@ -304,7 +318,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
   <section v-else class="tutor" aria-labelledby="tutor-title">
     <header><h2 id="tutor-title">Tutor</h2>
       <button :disabled="loading || busy || !!activeTurn || !!pending || blocked" @click="newConversation">新对话</button></header>
-    <p v-if="providerMode === 'deepseek-flash'" class="boundary">DeepSeek 试学：提问、对话上下文和检索到的课程片段将发送给 DeepSeek。此试学共可生成最多 3 次，教学质量待评审。</p>
+    <p v-if="providerMode === 'deepseek-flash'" class="boundary">DeepSeek 试学：提问、对话上下文和检索到的课程片段将发送给 DeepSeek。{{ trialNotice }}</p>
     <p v-else class="boundary">实验性 Mock 演示，仅验证对话流程；教学质量尚未经过真实模型验收。</p>
     <p v-if="view?.session.engine === 'light'" class="boundary">轻量 Tutor：每轮最多一次生成，最多六轮；取消的问题不会用于后续追问，超限或失败不自动重试。复杂问题请拆分提问。</p>
     <p v-if="loading" role="status">正在恢复对话…</p>
@@ -321,18 +335,18 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
           <p v-if="turn.evaluation"><strong>对你的回复：</strong><template v-for="(part, i) in parts(turn.evaluation, turn.citations)" :key="i"><button v-if="part.citation" class="citation" :title="`Evidence ${part.citation.evidence_id}`" :aria-label="`定位出处 ${part.text}`" @click="seek(part.citation)">{{ part.text }}</button><span v-else>{{ part.text }}</span></template></p>
           <details v-if="turn.citations.length"><summary>核对课程原文</summary><blockquote v-for="c in turn.citations" :key="c.evidence_id"><p>{{ c.text }}</p><div class="citation-actions"><button class="citation" @click="seek(c)">定位出处 {{ formatMillisRange(c.start_ms, c.end_ms) }}</button><button v-if="canNote" type="button" @click="seek(c, 'note')">记下这一段</button></div></blockquote></details>
         </div>
-        <p v-else-if="turn.status === 'failed' || turn.status === 'cancelled'" role="status">{{ turn.status === 'cancelled' ? '已取消。' : '本轮未完成，未发布回答。可开启下一轮或新对话。' }} <code v-if="turn.status === 'failed' && turn.error_code">{{ turn.error_code }}</code></p>
+        <p v-else-if="turn.status === 'failed' || turn.status === 'cancelled'" role="status">{{ turn.status === 'cancelled' ? '已取消。' : failureMessage(turn.error_code) }} <code v-if="turn.status === 'failed' && turn.error_code">{{ turn.error_code }}</code></p>
         <p v-else role="status">Tutor 正在查找课程证据… <button @click="cancel">取消</button></p>
       </li>
     </ol>
-    <p v-if="exhausted">本对话预算已用完，请开启新对话。</p>
+    <p v-if="exhausted && !trialEnded">本对话预算已用完，请开启新对话。</p>
     <form class="tutor-compose" @submit.prevent="send">
       <label><input v-model="socratic" type="checkbox" :disabled="busy || !!pending" /> Socratic · 用问题引导我</label>
       <label for="tutor-message">向课程 Tutor 提问</label>
       <textarea id="tutor-message" v-model="draft" maxlength="2000" rows="3" :disabled="busy || !!pending || blocked"
         placeholder="可以继续追问：为什么？能举个例子吗？" @keydown.enter="sendOnEnter"
         @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false" />
-      <button type="submit" :disabled="busy || !!activeTurn || loading || blocked || exhausted || (!pending && !draft.trim())">{{ pending ? '重试同一条消息' : '发送' }}</button>
+      <button type="submit" :disabled="busy || !!activeTurn || loading || blocked || exhausted || (!pending && (trialEnded || !draft.trim()))">{{ pending ? '重试同一条消息' : '发送' }}</button>
     </form>
   </section>
 </template>

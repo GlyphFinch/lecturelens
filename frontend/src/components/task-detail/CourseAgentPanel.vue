@@ -421,6 +421,11 @@ async function reveal() {
         </ol></details>
         <p v-if="run.error_code === 'COURSE_UNAVAILABLE_OR_CHANGED'">课程已更新或不可用，请检查课程后开启新会话。</p>
         <p v-else-if="run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">草稿修订后仍未通过复核，本次未生成练习。可以缩小学习目标后重试。</p>
+        <div v-else-if="run.error_code === 'MODEL_TOOL_CONTRACT'">
+          <p>模型返回的操作无法执行，已停止本次任务，没有发布练习。可以修改目标，或回看原文自行练习。</p>
+          <button v-if="!demoPractice" type="button" @click="newGoalOpen = true">编辑学习目标</button>
+          <button type="button" @click="$emit('navigate', 'content')">阅读课程内容</button>
+        </div>
         <p v-else-if="run.error_code === 'INVALID_TOOL_ARGUMENTS'">模型返回的工具或复核参数不符合要求，本次未保存产物。可检查模型兼容性后重试。</p>
         <p v-else-if="run.error_code?.startsWith('MODEL_')">{{ modelError(new Error(run.error_code), '模型调用未完成，请检查模型管理中的配置后重试。') }}</p>
         <p v-else-if="run.status === 'failed'">本次没有完成学习产物，可开启新会话重试。</p>
