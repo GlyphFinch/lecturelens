@@ -137,12 +137,18 @@ class TutorRuntime:
                 pass
             self.stop.wait(0.5)
 
+    supports_focus = False
+
     def command(self, command):
+        if command.anchor_ms is not None and not self.supports_focus:
+            raise StudyError("TUTOR_FOCUS_UNSUPPORTED", 422)
         scope = command.model_dump()
         self.authority.read(scope)
         result = self.store.command(command)
         # Authorization after reads prevents returning a cached history across a source race.
         self.authority.read(scope)
+        if command.operation == "LIST" and self.supports_focus:
+            result["supports_focus"] = True
         return result
 
     def guard(self, session, turn):

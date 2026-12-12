@@ -106,8 +106,9 @@ names[0] is Ada and names[1] is Grace: indexing begins at zero. The course suppl
         text="Explain the loop fully: Ada/Grace, initial 2, trace 2→3→4, commented code, inner/outer print and list indices.",
     )
     assert first["answer"] == text and first["model_calls"] == 1
-    assert "each requested part" in SYSTEM and "missing part explicitly" in SYSTEM
-    assert "complete code" in SYSTEM
+    sent = lab[2].provider.requests[0]
+    assert sent["learner_question"] == first["learner_text"]
+    assert sent["current_evidence"] == first["citations"]
 
 
 def test_all_premises_recent_questions_and_failed_status_reach_last_turn(lab):
@@ -126,7 +127,8 @@ def test_all_premises_recent_questions_and_failed_status_reach_last_turn(lab):
     assert [p["learner_text"] for p in data["dialogue"]] == questions[:-1]
     assert all(p["answer"] == lab[2].provider.text for p in data["dialogue"])
     assert data["learner_question"] == questions[-1]
-    assert "take priority" in SYSTEM and "Previous answers may be wrong" in SYSTEM
+    assert [row["ordinal"] for row in data["dialogue"]] == list(range(1, 6))
+    assert all(row["status"] == "completed" for row in data["dialogue"])
     with pytest.raises(StudyError, match="TUTOR_SESSION_BUDGET"):
         submit(lab, key="seventh", text="Why?")
     assert len(lab[2].provider.requests) == 6
@@ -533,3 +535,45 @@ def test_legacy_request_key_cannot_alias_light_session_identity(lab):
     legacy = old.command(Command(**lab[3], operation="CREATE", request_key="s:light"))["session"]
     assert legacy["engine"] == "p8"
     assert legacy["session_id"] != lab[3]["session_id"]
+
+
+def test_focus_is_idempotent_and_enters_real_context(lab):
+    args = dict(client_turn_id="focus", text="这里是什么？", anchor_ms=1000)
+    command(lab, "TURN", **args)
+    assert command(lab, "TURN", **args)["replayed"]
+    with pytest.raises(StudyError, match="REQUEST_KEY_CONFLICT"):
+        command(lab, "TURN", **{**args, "anchor_ms": 1500})
+    lab[2].execute(lab[0].candidates()[0])
+    turn = command(lab, "GET")["turns"][0]
+    assert turn["status"] == "completed" and turn["anchor_ms"] == 1000
+    data = lab[2].provider.requests[0]
+    assert data["playback_focus"] == {"at_ms": 1000, "evidence_id": "e1"}
+    assert data["current_evidence"][0]["evidence_id"] == "e1"
+
+
+def test_missing_focus_never_substitutes_an_unrelated_answer(lab):
+    command(lab, "TURN", client_turn_id="missing", text="Explain here", anchor_ms=2000)
+    lab[2].execute(lab[0].candidates()[0])
+    turn = command(lab, "GET")["turns"][0]
+    assert turn["error_code"] == "TUTOR_FOCUS_UNAVAILABLE"
+    assert not lab[2].provider.requests and not lab[1].searches
+
+
+def test_short_source_names_are_unique_per_turn_and_round_trip_through_the_authority(lab):
+    source_id = "a" * 64
+    read = lab[1].read
+
+    def long_id(*args, **kwargs):
+        result = read(*args, **kwargs)
+        for row in result["evidence"]:
+            row["evidence_id"] = source_id
+        return result
+
+    lab[1].read = long_id
+    first = run(lab)
+    assert first["citations"][0]["evidence_id"] == source_id
+    assert f"[{source_id}]" in first["answer"]
+    assert lab[2].provider.requests[0]["current_evidence"][0]["evidence_id"] == "e1"
+    stale = run(lab, key="again")
+    assert stale["error_code"] == "TUTOR_CITATION_MISMATCH"
+    assert stale["answer"] is None

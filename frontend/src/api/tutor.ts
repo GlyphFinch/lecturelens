@@ -9,13 +9,14 @@ export interface TutorSession {
   model_calls: number; max_calls: number; max_turns?: number; engine?: "p8" | "light";
 }
 export interface TutorTurn {
+  anchor_ms?: number | null;
   turn_id: string; client_turn_id: string; ordinal: number; learner_text: string; socratic: boolean;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   outcome: "answered" | "socratic_prompt" | "insufficient_evidence" | "failed" | null;
   answer: string | null; evaluation: string | null; citations: Citation[]; error_code: string | null;
 }
 export type TutorProviderMode = "deepseek-flash" | "mock-http";
-interface TutorSessionList { sessions: TutorSession[]; revision: number; provider_mode?: TutorProviderMode }
+interface TutorSessionList { supports_focus?: boolean; sessions: TutorSession[]; revision: number; provider_mode?: TutorProviderMode }
 export interface TutorView { session: TutorSession; turns: TutorTurn[]; replayed?: boolean; provider_mode?: TutorProviderMode }
 function base(taskId: string) { return `/api/tasks/${encodeURIComponent(taskId)}/tutor/sessions`; }
 export async function listTutorSessions(taskId: string): Promise<TutorSessionList> {
@@ -27,8 +28,9 @@ export async function createTutorSession(taskId: string, requestKey: string): Pr
 export async function getTutorSession(taskId: string, sessionId: string): Promise<TutorView> {
   return (await http.get<ApiResponse<TutorView>>(`${base(taskId)}/${encodeURIComponent(sessionId)}`, { headers: authHeader() })).data.data;
 }
-export async function submitTutorTurn(taskId: string, sessionId: string, turn: { client_turn_id: string; text: string; socratic: boolean }): Promise<TutorView> {
-  return (await http.post<ApiResponse<TutorView>>(`${base(taskId)}/${encodeURIComponent(sessionId)}/turns`, turn, { headers: authHeader() })).data.data;
+export async function submitTutorTurn(taskId: string, sessionId: string, turn: { client_turn_id: string; text: string; socratic: boolean; anchor_ms?: number }): Promise<TutorView> {
+  const path = turn.anchor_ms === undefined ? "turns" : "focused-turns";
+  return (await http.post<ApiResponse<TutorView>>(`${base(taskId)}/${encodeURIComponent(sessionId)}/${path}`, turn, { headers: authHeader() })).data.data;
 }
 export async function cancelTutorTurn(taskId: string, sessionId: string, clientTurnId: string): Promise<TutorView> {
   return (await http.post<ApiResponse<TutorView>>(`${base(taskId)}/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(clientTurnId)}/cancel`, {}, { headers: authHeader() })).data.data;

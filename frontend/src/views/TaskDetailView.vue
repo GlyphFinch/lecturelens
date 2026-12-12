@@ -67,7 +67,7 @@ const activeWorkspace = ref<CourseWorkspace>(DEFAULT_LEARNING_WORKSPACE);
 const classicLayout = ref(false);
 const legacyLayout = ref(false);
 const followLayout = computed(() => !classicLayout.value && !legacyLayout.value);
-const tutorRef = ref<{ compose: (text?: string) => void }>();
+const tutorRef = ref<{ compose: (text?: string, at?: number) => void }>();
 const demo = computed(() => round3Course.value?.taskId === taskId.value && notesAccountId.value !== undefined ? round3Course.value : undefined);
 const lessonName = computed(() => demo.value?.title ?? taskDetail.value?.courseName ?? "课程学习");
 
@@ -397,7 +397,7 @@ watch([demo, notesAccountId], ([course, account]) => {
 async function askAt(milliseconds: number) {
   changeWorkspace("tutor");
   await nextTick();
-  tutorRef.value?.compose(`关于 ${formatMillisToClock(milliseconds).replace(/^00:/, "")} 这段：`);
+  tutorRef.value?.compose(`关于 ${formatMillisToClock(milliseconds).replace(/^00:/, "")} 这段：`, milliseconds);
 }
 async function lessonNote() {
   changeWorkspace("notes");
@@ -995,7 +995,7 @@ async function confirmRetryTask() {
               @retry="confirmRetryTask"
             />
             <CourseTutorPanel v-else-if="learningWorkspace === 'tutor'" ref="tutorRef" :task-id="taskId"
-              :lesson="followLayout" :suggestions-visible="!narrowScreen" :course-title="lessonName"
+              :lesson="followLayout" :playback-ms="positionMs" :suggestions-visible="!narrowScreen" :course-title="lessonName"
                :demo-course="demo" :can-note="notesAccountId !== undefined"
               @note="(milliseconds, context, question) => seekTo(milliseconds, context, 'note', question)"
               @seek="seekTo" @replay="reviewLessonSource" @practice="switchWorkspace('agent')"

@@ -88,7 +88,7 @@ test('answers Round 3 comparison counts and replays the cited course segments', 
     await editor.fill(question);
     await editor.press('Enter');
     await expect(lastTurn.locator('.learner')).toHaveText(question);
-    await expect(lastTurn).toContainText('这节课没有足够资料回答这个问题。');
+    await expect(lastTurn).toContainText('检索到的片段不足以回答。');
   }
 });
 
@@ -142,7 +142,7 @@ test('recognizes Round 3 boundary paraphrases', async ({ page, isMobile }) => {
   await expect(lastTurn.getByRole('button', { name: '课程出处 00:48' })).toBeVisible();
   await expect(lastTurn.getByRole('button', { name: '课程出处 01:52' })).toBeVisible();
   await submit('哈希表的装载因子怎么理解？');
-  await expect(lastTurn).toContainText('这节课没有足够资料回答这个问题。');
+  await expect(lastTurn).toContainText('检索到的片段不足以回答。');
   await expect(lastTurn.getByRole('button', { name: /课程出处/ })).toHaveCount(0);
   expect(externalRequests).toBe(0);
 });
@@ -354,7 +354,7 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
       ['一堆相同的数里，找到的会是最左边？', '普通查找返回本轮命中的下标'],
       ['能换个数组给我演练一下吗？', '在 [1, 5, 9, 14, 20, 27] 中找 20'],
       ['只剩一个数还要比吗？堆排序怎么实现？', '其余部分在本课中没有找到足够的依据'],
-      ['能讲讲图论里的最短路径吗？', '这节课没有足够资料回答这个问题。'],
+      ['能讲讲图论里的最短路径吗？', '检索到的片段不足以回答。'],
     ]) {
       await editor.fill(question);
       await editor.press('Enter');

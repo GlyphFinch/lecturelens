@@ -84,6 +84,15 @@ def fused_ids(searches, limit):
     return sorted(scores, key=lambda eid: (-scores[eid], first_seen[eid], eid))[:limit]
 
 
+def focus_window(authority, scope, at_ms):
+    rows = authority.read(scope, "TUTOR_FOCUS", start_ms=at_ms)["evidence"]
+    if not rows or len(rows) > 3 or not (rows[0]["start_ms"] <= at_ms < rows[0]["end_ms"]):
+        raise StudyError("TUTOR_FOCUS_UNAVAILABLE")
+    if any(row["source_type"] != "SUBTITLE" for row in rows):
+        raise StudyError("TUTOR_FOCUS_UNAVAILABLE")
+    return [row["evidence_id"] for row in rows]
+
+
 def retrieve_context(
     authority, scope, question, history, *, simple="HYBRID_8_NEIGHBORS", complex_="HYBRID_16", route=True
 ):
@@ -92,8 +101,10 @@ def retrieve_context(
     # The dialogue still reaches generation verbatim. A follow-up also retains
     # the previous topic hint when targeted retrieval leaves room for it.
     if history and len(queries) < MAX_QUERIES:
-        hint = history[0]["learner_text"][:250] + "\n" + history[-1]["learner_text"][:249]
-        queries = list(dict.fromkeys([*queries, _query(hint)]))
+        # A repeated first turn used to consume half the query. Prefer the most recent
+        # distinct topic. The full original dialogue is still available to the teacher.
+        hint = _query(history[-1]["learner_text"])
+        queries = list(dict.fromkeys([*queries, hint]))
 
     searches = []
     limit = SEARCH_PAGE if strategy in {"DENSE_8", "HYBRID_8", "MAIN"} else MAX_CONTEXT

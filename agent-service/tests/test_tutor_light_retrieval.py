@@ -34,7 +34,7 @@ def test_queries_focus_compared_subjects_and_separate_interrogatives():
         (
             "What is a queue?",
             [{"learner_text": "Earlier topic"}],
-            b'["What is a queue?", "Earlier topic\\nEarlier topic"]',
+            b'["What is a queue?", "Earlier topic"]',
             False,
         ),
         (
@@ -52,7 +52,7 @@ def test_queries_focus_compared_subjects_and_separate_interrogatives():
         ),
     ],
 )
-def test_selective_neighbors_preserve_main_query_bytes(question, history, wire_queries, split):
+def test_selective_neighbors_keep_distinct_topics(question, history, wire_queries, split):
     class Authority:
         def __init__(self):
             self.calls = []
@@ -114,4 +114,4 @@ def test_runtime_fuses_only_current_authorized_rows_and_rereads_in_bounded_batch
     assert context[0]["evidence_id"] == "shared"
     assert {eid.split("-")[0] for eid in state["selected"][1:]} == {"e0", "e1", "e2"}
     assert state["abstention"] == LIGHT_ABSTENTION
-    assert "formulas or solution steps before" in state["messages"][0]["content"]
+    assert "current_evidence" in state["messages"][0]["content"]

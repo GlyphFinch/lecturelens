@@ -11,13 +11,17 @@ import type { EvidenceSeekContext } from "./evidenceSeekGuard";
 import CourseSourceCard from "./CourseSourceCard.vue";
 
 const props = defineProps<{ taskId: string; canNote?: boolean; lesson?: boolean; suggestionsVisible?: boolean;
-  courseTitle?: string; demoCourse?: { followups: string[]; questions: string[]; topics: Array<{ question: string; title: string }> } }>();
+  playbackMs?: number; courseTitle?: string; demoCourse?: { followups: string[]; questions: string[]; topics: Array<{ question: string; title: string }> } }>();
 const emit = defineEmits<{ seek: [milliseconds: number, context: EvidenceSeekContext]; note: [milliseconds: number, context: EvidenceSeekContext, question?: string];
   replay: [milliseconds: number, context: EvidenceSeekContext]; practice: []; lessonNote: []; courseQa: []; accessFailure: [] }>();
 const view = ref<TutorView | null>(null);
 const sessions = ref<TutorSession[]>([]);
 const providerMode = ref<TutorProviderMode>();
 const draft = ref("");
+const supportsFocus = ref(false);
+const anchor = ref<number>();
+const anchorClock = (ms: number) => formatMillisToClock(ms).replace(/^00:/, "");
+const noSupport = "检索到的片段不足以回答。试试选中相关字幕，或补充一个关键词。";
 const socratic = ref(false);
 const busy = ref(false);
 const loading = ref(true);
@@ -34,9 +38,16 @@ const followups = computed(() => props.demoCourse?.followups ?? (latestQuestion.
   `《${props.courseTitle || "这门课"}》里的核心概念是什么？`,
   "能带我走一遍这节课的例题吗？",
 ]));
-function compose(text?: string) {
+function compose(text?: string, at?: number) {
   if (busy.value || pending.value || blocked.value) return;
-  if (text !== undefined) draft.value = text;
+  if (at !== undefined) {
+    // Choosing a subtitle should not overwrite an unfinished question.
+    anchor.value = at;
+    if (!draft.value.trim() && !supportsFocus.value && !loading.value) draft.value = text ?? "";
+  } else if (text !== undefined) {
+    draft.value = text;
+    anchor.value = undefined;
+  }
   void nextTick(() => editor.value?.focus());
 }
 function startNew() {
@@ -54,7 +65,7 @@ function chooseSource(turn: string, citation: Citation) {
 }
 
 const blocked = ref(false);
-const pending = ref<{ client_turn_id: string; text: string; socratic: boolean }>();
+const pending = ref<{ client_turn_id: string; text: string; socratic: boolean; anchor_ms?: number }>();
 const activeTurn = computed(() => view.value?.turns.find(t => t.status === "queued" || t.status === "running"));
 const exhausted = computed(() => !!view.value && (view.value.session.model_calls >= view.value.session.max_calls || view.value.turns.length >= (view.value.session.max_turns ?? 40)));
 let epoch = 0;
@@ -101,6 +112,10 @@ async function restore() {
     const result = await listTutorSessions(props.taskId);
     if (version !== epoch) return;
     providerMode.value = result.provider_mode;
+    supportsFocus.value = result.supports_focus === true;
+    if (!supportsFocus.value && anchor.value !== undefined && !draft.value.trim()) {
+      draft.value = `关于 ${anchorClock(anchor.value)} 这段：`;
+    }
     sessions.value = result.sessions.filter(s => s.status === "active" && s.revision === result.revision);
     if (!sessions.value.length) return;
     // Older servers omit first_question. Keep those sessions selectable without
@@ -128,13 +143,14 @@ async function openSession(sid: string) {
 }
 function newConversation() {
   if (loading.value || busy.value || activeTurn.value || pending.value) return;
-  epoch++; clearTimeout(timer); view.value = null; selectedSource.value = undefined; draft.value = ""; error.value = ""; createKey = randomUuid();
+  epoch++; clearTimeout(timer); view.value = null; selectedSource.value = undefined; anchor.value = undefined; draft.value = ""; error.value = ""; createKey = randomUuid();
 }
 async function send() {
   if (loading.value || busy.value || activeTurn.value || blocked.value || exhausted.value) return;
   if (!pending.value) {
     if (!draft.value.trim()) return;
-    pending.value = { client_turn_id: randomUuid(), text: draft.value.trim(), socratic: socratic.value };
+    pending.value = { client_turn_id: randomUuid(), text: draft.value.trim(), socratic: socratic.value,
+      ...(supportsFocus.value && anchor.value !== undefined ? { anchor_ms: anchor.value } : {}) };
   }
   const version = epoch, id = props.taskId, turn = pending.value;
   ++readSequence;
@@ -148,7 +164,7 @@ async function send() {
     }
     const result = await submitTutorTurn(id, view.value.session.session_id, turn);
     if (version !== epoch) return;
-    pending.value = undefined; draft.value = ""; apply(result);
+    pending.value = undefined; draft.value = ""; anchor.value = undefined; apply(result);
   } catch (reason) { if (version === epoch) fail(reason); }
   finally { if (version === epoch) busy.value = false; }
 }
@@ -179,6 +195,7 @@ function seek(c: Citation, action: "seek" | "note" = "seek", question?: string) 
   else emit("seek", c.start_ms, context);
 }
 watch(() => props.taskId, () => {
+  anchor.value = undefined; supportsFocus.value = false;
   view.value = null; sessions.value = []; providerMode.value = undefined; pending.value = undefined; draft.value = ""; busy.value = false;
   topicBySession.value = {}; selectedSource.value = undefined; blocked.value = false; createKey = randomUuid(); void restore();
 }, { immediate: true });
@@ -214,10 +231,10 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
     <p v-if="!loading && !error && !view?.turns.length" class="tutor-empty">可以问一个概念，也可以请我带你走一遍例题。</p>
     <ol v-if="view?.turns.length" class="messages" aria-live="polite">
       <li v-for="turn in view.turns" :key="turn.turn_id">
-        <p class="learner">{{ turn.learner_text }}</p>
+        <p class="learner"><small v-if="turn.anchor_ms != null">围绕 {{ anchorClock(turn.anchor_ms) }} 提问</small>{{ turn.learner_text }}</p>
         <div v-if="turn.status === 'completed'" class="answer" :class="{ insufficient: turn.outcome === 'insufficient_evidence' }">
           <strong class="answer-byline"><span aria-hidden="true">✧</span>{{ turn.outcome === 'socratic_prompt' ? '引导思考' : '学习助手' }}</strong>
-          <p v-if="turn.outcome === 'insufficient_evidence'">这节课没有足够资料回答这个问题。</p>
+          <p v-if="turn.outcome === 'insufficient_evidence'">{{ noSupport }}</p>
           <template v-else>
             <p v-for="(block, index) in (turn.answer ?? '').split(/\n\n+/)" :key="index" class="answer-block">
               <template v-for="(part, i) in parts(block, turn.citations)" :key="i">
@@ -240,6 +257,9 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
             @replay="emit('replay', selectedSource.citation.start_ms, { evidenceId: selectedSource.citation.evidence_id, revision: view.session.revision })"
             @access-failure="emit('accessFailure')" />
         </div>
+        <p v-else-if="turn.error_code === 'TUTOR_FOCUS_UNAVAILABLE'" role="status">这个位置没有可用原文。请选择有字幕的位置，或不绑定时间重新提问。
+          <button type="button" :disabled="!!draft || busy || !!pending" @click="compose(turn.learner_text)">取回问题</button>
+        </p>
         <p v-else-if="turn.status === 'failed' || turn.status === 'cancelled'" role="status">{{ turn.status === 'cancelled' ? '已停止生成。' : '这次没能完成回答。可以继续提问。' }}</p>
         <p v-else role="status">正在查阅课程内容… <button type="button" @click="cancel">停止生成</button></p>
       </li>
@@ -264,6 +284,14 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
     </div>
     <p v-if="exhausted" role="status">这段对话已达到上限。<button type="button" @click="startNew">开启新对话</button></p>
     <form class="lesson-compose" @submit.prevent="send">
+      <div v-if="supportsFocus" class="focus-row">
+        <button v-if="anchor === undefined && playbackMs != null" type="button" :disabled="busy || !!pending"
+          @click="compose(undefined, playbackMs)">带上播放位置 {{ anchorClock(playbackMs) }}</button>
+        <template v-else-if="anchor !== undefined">
+          <button type="button" :disabled="busy || !!pending" aria-label="移除提问位置" @click="anchor = undefined">{{ anchorClock(anchor) }} ×</button>
+          <span>优先看这一段，也会参考本课其他内容</span>
+        </template>
+      </div>
       <div class="lesson-compose__row">
         <textarea ref="editor" v-model="draft" aria-label="就本课提问" placeholder="就本课提问" maxlength="2000"
           rows="1" :disabled="busy || !!pending || blocked" @keydown.enter="sendOnEnter"
@@ -288,7 +316,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         <p class="learner"><strong>你</strong> {{ turn.learner_text }}</p>
         <div v-if="turn.status === 'completed'" class="answer" :class="{ insufficient: turn.outcome === 'insufficient_evidence' }">
           <strong>{{ turn.outcome === 'socratic_prompt' ? 'Tutor · 引导思考' : 'Tutor' }}</strong>
-          <p v-if="turn.outcome === 'insufficient_evidence'">我不知道：当前课程没有足够证据回答这个问题。可换一个课程已讲授的问题。</p>
+          <p v-if="turn.outcome === 'insufficient_evidence'">{{ noSupport }}</p>
           <p v-else><template v-for="(part, i) in parts(turn.answer ?? '', turn.citations)" :key="i"><button v-if="part.citation" class="citation" :title="`Evidence ${part.citation.evidence_id}`" :aria-label="`定位出处 ${part.text}`" @click="seek(part.citation)">{{ part.text }}</button><span v-else>{{ part.text }}</span></template></p>
           <p v-if="turn.evaluation"><strong>对你的回复：</strong><template v-for="(part, i) in parts(turn.evaluation, turn.citations)" :key="i"><button v-if="part.citation" class="citation" :title="`Evidence ${part.citation.evidence_id}`" :aria-label="`定位出处 ${part.text}`" @click="seek(part.citation)">{{ part.text }}</button><span v-else>{{ part.text }}</span></template></p>
           <details v-if="turn.citations.length"><summary>核对课程原文</summary><blockquote v-for="c in turn.citations" :key="c.evidence_id"><p>{{ c.text }}</p><div class="citation-actions"><button class="citation" @click="seek(c)">定位出处 {{ formatMillisRange(c.start_ms, c.end_ms) }}</button><button v-if="canNote" type="button" @click="seek(c, 'note')">记下这一段</button></div></blockquote></details>
@@ -357,6 +385,9 @@ summary { width: fit-content; cursor: pointer; color: var(--color-brand-strong);
 .followups__questions { display: grid; gap: 5px; padding-top: 4px; }
 .lesson-compose { display: grid; gap: 5px; }
 .lesson-compose__row { display: flex; gap: 6px; align-items: end; border: 1px solid var(--color-border); border-radius: 12px; padding: 5px; background: var(--color-canvas); }
+.learner small { display: block; font-weight: 500; color: var(--color-brand); }
+.focus-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-ink-soft); }
+.focus-row button { flex: none; padding: 5px 8px; color: var(--color-brand); }
 .lesson-compose textarea { flex: 1; min-width: 0; min-height: calc(1.65em + 10px); max-height: 12rem; field-sizing: content; overflow: auto; box-sizing: border-box; background: transparent; border: 0; padding: 5px 8px; resize: vertical; }
 .lesson-compose button { color: white; background: var(--color-brand); padding: 4px 10px; min-width: 36px; min-height: 36px; font-weight: 750; }
 .lesson-compose label { color: var(--color-ink-soft); font-size: 12px; }

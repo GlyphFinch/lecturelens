@@ -22,8 +22,12 @@ class Command(StudyScope):
     text: Annotated[str, Field(min_length=1, max_length=2000)] | None = None
     socratic: Annotated[bool, Field(strict=True)] = False
 
+    anchor_ms: Annotated[int, Field(strict=True, ge=0, le=2**63 - 1)] | None = None
+
     @model_validator(mode="after")
     def required(self):
+        if self.anchor_ms is not None and self.operation != "TURN":
+            raise ValueError("Only learner turns can carry a playback position")
         if self.operation == "CREATE" and not self.request_key:
             raise ValueError("Request key required")
         if self.operation in {"GET", "TURN", "CANCEL"} and not self.session_id:

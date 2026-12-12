@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS tutor_turn (
  deadline timestamptz, error_code text, created_at timestamptz NOT NULL DEFAULT now(),
  finished_at timestamptz, UNIQUE(session_id,client_turn_id), UNIQUE(session_id,ordinal)
 );
+ALTER TABLE tutor_turn ADD COLUMN IF NOT EXISTS anchor_ms bigint CHECK (anchor_ms >= 0);
 CREATE UNIQUE INDEX IF NOT EXISTS tutor_one_active_turn ON tutor_turn(session_id)
  WHERE status IN ('queued','running');
 """
@@ -167,7 +168,11 @@ class TutorStore(StudyStore):
                     (session["session_id"], command.client_turn_id),
                 ).fetchone()
                 if prior:
-                    if prior["learner_text"] != command.text or prior["socratic"] != command.socratic:
+                    if (prior["learner_text"], prior["socratic"], prior["anchor_ms"]) != (
+                        command.text,
+                        command.socratic,
+                        command.anchor_ms,
+                    ):
                         raise StudyError("REQUEST_KEY_CONFLICT")
                     return {**self.view(conn, session), "replayed": True}
                 if conn.execute(
@@ -186,7 +191,7 @@ class TutorStore(StudyStore):
                     raise StudyError("TUTOR_SESSION_BUDGET")
                 self.before_enqueue(conn, command, session, count + 1)
                 conn.execute(
-                    "INSERT INTO tutor_turn(turn_id,session_id,client_turn_id,ordinal,learner_text,socratic) VALUES (%s,%s,%s,%s,%s,%s)",
+                    "INSERT INTO tutor_turn(turn_id,session_id,client_turn_id,ordinal,learner_text,socratic,anchor_ms) VALUES (%s,%s,%s,%s,%s,%s,%s)",
                     (
                         str(uuid.uuid4()),
                         session["session_id"],
@@ -194,6 +199,7 @@ class TutorStore(StudyStore):
                         count + 1,
                         command.text,
                         command.socratic,
+                        command.anchor_ms,
                     ),
                 )
                 return {**self.view(conn, session), "replayed": False}

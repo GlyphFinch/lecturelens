@@ -96,7 +96,7 @@ describe("course Tutor", () => {
   });
   it("insufficient evidence has explicit state without showing fabricated claims", async () => {
     vi.mocked(getTutorSession).mockResolvedValue({ session, turns: [{ ...turn, outcome: "insufficient_evidence", answer: "I don't know from this course.", citations: [] }] });
-    const w = open(); await flushPromises(); expect(w.text()).toContain("当前课程没有足够证据");
+    const w = open(); await flushPromises(); expect(w.text()).toContain("检索到的片段不足以回答");
     expect(w.find(".citation").exists()).toBe(false);
   });
   it("failed turns never display any rejected candidate", async () => {
@@ -203,4 +203,22 @@ describe("lesson history", () => {
     expect(w.get("select").text()).toContain("对话 1");
     expect(getTutorSession).toHaveBeenCalledTimes(1);
   });
+});
+
+it("keeps a chosen instant through playback and retries, including zero, without replacing a draft", async () => {
+  vi.mocked(listTutorSessions).mockResolvedValue({ sessions: [session], revision: 7, supports_focus: true });
+  const w = mount(CourseTutorPanel, { props: { taskId: "course", lesson: true, playbackMs: 0 } });
+  wrappers.push(w);
+  await flushPromises();
+  await w.get("textarea").setValue("这里为什么？");
+  await w.get(".focus-row button").trigger("click");
+  await w.setProps({ playbackMs: 65000 });
+  expect(w.get(".focus-row").text()).toContain("00:00");
+  vi.mocked(submitTutorTurn).mockRejectedValueOnce(new Error("offline"));
+  await w.get("form").trigger("submit"); await flushPromises();
+  await w.get("form").trigger("submit"); await flushPromises();
+  const calls = vi.mocked(submitTutorTurn).mock.calls;
+  expect(calls[0][2]).toMatchObject({ text: "这里为什么？", anchor_ms: 0 });
+  expect(calls[1]).toEqual(calls[0]);
+  expect(w.get(".focus-row").text()).toContain("01:05");
 });
