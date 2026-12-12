@@ -153,5 +153,40 @@ def test_coach_failure_boundaries(setup, submission, monkeypatch, case, expected
         assert "untrusted" not in json.dumps(view["feedback"])
     else:
         assert view["feedback"] is None
-    if case == "timeout":
+    if case in ("timeout", "cancel"):
+        assert view["run"]["resend_blocked"]
+        assert read(setup)["feedback_runs"][0]["resend_blocked"]
         assert request("new-tab")["run"]["run_id"] == rid
+
+
+def test_no_fresh_charge_after_expired_crash(setup, submission, monkeypatch):
+    store, _, runtime, _ = setup
+    _, request = submission
+    rid = request()["run"]["run_id"]
+
+    def stopped(*args, **kwargs):
+        raise RunStopped()
+
+    monkeypatch.setattr(runtime.provider, "exercise", stopped)
+
+    def resume():
+        runtime.execute(next(r for r in store.candidates() if r["run_id"] == rid))
+
+    resume()
+    with store.connect() as conn:
+        conn.execute("UPDATE study_run SET deadline=now()-interval '1 second' WHERE run_id=%s", (rid,))
+    resume()
+    view = request("new-tab")
+    assert view["run"]["run_id"] == rid
+    assert view["run"]["status"] == "budget_exceeded"
+    assert view["run"]["resend_blocked"]
+    assert view["run"]["model_calls"] == 1
+
+
+def test_can_resume_after_cancelling_before_provider_reservation(setup, submission):
+    store, _, _, scope = setup
+    _, request = submission
+    rid = request()["run"]["run_id"]
+    view = store.command(StudyCommand(**scope, run_id=rid, operation="CANCEL"), "mock")
+    assert not view["run"]["resend_blocked"]
+    assert request("new-tab")["run"]["run_id"] != rid

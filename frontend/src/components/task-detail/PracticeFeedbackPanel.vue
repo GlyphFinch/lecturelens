@@ -44,9 +44,8 @@ const historyRuns = computed(() => {
   if (currentRun.value) rows.set(currentRun.value.run_id, currentRun.value);
   return [...rows.values()].filter(row => row.question_index === props.questionIndex);
 });
-const uncertain = (run?: StudyFeedbackRun) => ["MODEL_OUTCOME_UNKNOWN", "MODEL_UNAVAILABLE", "MODEL_TIMEOUT", "MODEL_INPUT_CHANGED", "MODEL_JOURNAL_VERSION_CHANGED"].includes(run?.error_code ?? "");
 const assessed = computed(() => props.single && historyRuns.value.some(row =>
-  row.attempt_id === props.attempt?.attempt_id && (row.status === "succeeded" || uncertain(row))));
+  row.attempt_id === props.attempt?.attempt_id && (row.status === "succeeded" || row.resend_blocked)));
 const offerFeedback = computed(() => props.enabled && !props.readOnly && (!props.single || (!assessed.value && !active.value)));
 const historyStatus = { awaiting_approval: "等待发布审批", queued: "等待开始", running: "进行中", succeeded: "已完成", cancelled: "已取消", failed: "未完成", budget_exceeded: "达到执行上限" };
 const scope = () => ({ session_id: props.sessionId, run_id: props.runId, artifact_id: props.artifactId, question_index: props.questionIndex });
@@ -107,7 +106,7 @@ async function refresh() {
     if (current !== generation || request !== readSequence || currentRun.value?.run_id !== id) return;
     const hadDraft = noteDirty.value;
     const priorNoteVersion = feedback.value?.note?.version ?? 0;
-    if (result.run) currentRun.value = { ...currentRun.value, status: result.run.status, error_code: result.run.error_code, feedback: result.feedback ?? null };
+    if (result.run) currentRun.value = { ...currentRun.value, status: result.run.status, error_code: result.run.error_code, resend_blocked: result.run.resend_blocked, feedback: result.feedback ?? null };
     approval.value = result.approval ?? null;
     const changedNote = priorNoteVersion !== (feedback.value?.note?.version ?? 0);
     if (changedNote) { notes.value = null; pendingNote = null; }
@@ -141,7 +140,7 @@ async function start() {
     if (result.run) {
       rememberRun();
       previewRun.value = undefined;
-      currentRun.value = { run_id: result.run.run_id, status: result.run.status, error_code: result.run.error_code,
+      currentRun.value = { run_id: result.run.run_id, status: result.run.status, error_code: result.run.error_code, resend_blocked: result.run.resend_blocked,
         attempt_id: answer.attempt_id, answer_version: answer.version, question_index: props.questionIndex, feedback: result.feedback ?? null };
       pendingStart = null; pendingNote = null; noteText.value = ""; notes.value = null;
       if (active.value) schedule();
@@ -165,7 +164,7 @@ async function cancel() {
   try {
     const result = await studyCommand(props.taskId, { operation: "CANCEL", session_id: props.sessionId, run_id: currentRun.value.run_id });
     if (current === generation && result.run && currentRun.value) {
-      currentRun.value = { ...currentRun.value, status: result.run.status }; clearTimeout(timer);
+      currentRun.value = { ...currentRun.value, status: result.run.status, error_code: result.run.error_code, resend_blocked: result.run.resend_blocked, feedback: result.feedback ?? null }; clearTimeout(timer);
     }
   } catch (failure) { if (current === generation) { message.value = "取消未确认，请重试。"; if (mayHaveLostCourseAccess(failure)) emit("accessFailure"); if (active.value) schedule(); } }
 }
@@ -238,7 +237,7 @@ defineExpose({ showFeedback });
       <el-button v-if="active" @click="cancel">取消反馈</el-button>
     </div>
     <StudyApprovalPanel v-if="currentRun?.status === 'awaiting_approval' && approval" :task-id="taskId" :session-id="sessionId" :run-id="currentRun.run_id" :approval="approval" @decided="refresh" />
-    <p v-if="currentRun && ['failed', 'cancelled', 'budget_exceeded'].includes(currentRun.status)" role="status">{{ currentRun.status === 'cancelled' ? '反馈已取消。' : single && uncertain(currentRun) ? '未能确认模型结果，同一版作答不会再次发送。' : '本次未完成可靠反馈，可以重试。' }}已保存作答不受影响。</p>
+    <p v-if="currentRun && ['failed', 'cancelled', 'budget_exceeded'].includes(currentRun.status)" role="status">{{ single && currentRun.resend_blocked ? '本次检查已停止。为避免重复调用，本版作答不会再次发送。' : currentRun.status === 'cancelled' ? '反馈已取消。' : '本次未完成可靠反馈，可以重试。' }}已保存作答不受影响。</p>
     <article v-if="feedback" :key="feedback.feedback_id" aria-live="polite">
       <h4>第 {{ feedback.answer_version }} 版作答的证据反馈</h4>
       <p v-if="feedback.content.mode === 'mock'">演示反馈，不代表模型判断。</p>

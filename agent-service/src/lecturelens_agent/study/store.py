@@ -344,7 +344,7 @@ class StudyStore:
     def _view(conn, row):
         from .approval import approval_view
         from .attempts import current_attempts
-        from .feedback_store import enabled, feedback_runs, feedback_view
+        from .feedback_store import enabled, feedback_runs, feedback_view, resend_blocked
         from .results import practice_results
 
         artifact = (
@@ -384,6 +384,7 @@ class StudyStore:
             }
             | {
                 "status": public_status(row["status"]),
+                **({"resend_blocked": resend_blocked(row)} if row["task_kind"] == "feedback" else {}),
                 "learning_scope": row.get("learning_scope"),
                 "model_selection": {
                     role: {key: config[key] for key in ("connection_id", "name", "version", "model")}

@@ -33,6 +33,26 @@ def enabled():
     return os.environ.get("STUDY_FEEDBACK_ENABLED", "false").lower() == "true"
 
 
+def resend_blocked(row):
+    # Cancellation and deadline expiry can mask an in-flight provider operation.
+    # Before reservation they are safe to retry. Afterwards require a new attempt.
+    return (
+        row["task_kind"] == "feedback"
+        and row["practice_format"] == "single"
+        and (
+            (row["status"] in ("cancelled", "budget_exceeded") and row["model_calls"] > 0)
+            or row["error_code"]
+            in {
+                "MODEL_TIMEOUT",
+                "MODEL_UNAVAILABLE",
+                "MODEL_OUTCOME_UNKNOWN",
+                "MODEL_INPUT_CHANGED",
+                "MODEL_JOURNAL_VERSION_CHANGED",
+            }
+        )
+    )
+
+
 def start_feedback(store, conn, parent, command, mode):
     if not enabled():
         raise StudyError("FEEDBACK_DISABLED", 409)
@@ -60,13 +80,14 @@ def start_feedback(store, conn, parent, command, mode):
         # The parent row is locked. A second tab can attach to the first assessment
         # even with a different request key. Never repeat an uncertain provider call.
         existing = conn.execute(
-            f"""SELECT * FROM study_run WHERE source_attempt_id=%s AND practice_format='single'
-                AND model_mode=%s AND (status IN ({ACTIVE_SQL},'succeeded')
-                OR error_code IN ('MODEL_TIMEOUT','MODEL_UNAVAILABLE','MODEL_OUTCOME_UNKNOWN','MODEL_INPUT_CHANGED','MODEL_JOURNAL_VERSION_CHANGED'))
-                ORDER BY created_at DESC LIMIT 1""",
+            """SELECT * FROM study_run WHERE source_attempt_id=%s AND practice_format='single'
+                AND model_mode=%s ORDER BY created_at DESC LIMIT 1""",
             (command.attempt_id, mode),
         ).fetchone()
-        if existing:
+        if existing and (
+            public_status(existing["status"]) in {"queued", "running", "awaiting_approval", "succeeded"}
+            or resend_blocked(existing)
+        ):
             if existing["approval_required"] != command.approval_required:
                 raise StudyError("REQUEST_KEY_CONFLICT")
             return store._view(conn, existing)
@@ -133,13 +154,22 @@ def feedback_view(conn, run_id):
 
 def feedback_runs(conn, artifact_id):
     rows = conn.execute(
-        "SELECT r.run_id,r.request_key,r.status,r.error_code,a.attempt_id,a.question_index,a.version AS answer_version "
+        "SELECT r.run_id,r.request_key,r.status,r.error_code,r.task_kind,r.practice_format,r.model_calls,a.attempt_id,a.question_index,a.version AS answer_version "
         "FROM study_run r JOIN study_attempt a ON r.source_attempt_id=a.attempt_id "
         "WHERE a.artifact_id=%s ORDER BY r.created_at DESC LIMIT 20",
         (artifact_id,),
     ).fetchall()
     return [
-        row | {"status": public_status(row["status"]), "feedback": feedback_view(conn, row["run_id"])}
+        {
+            key: value
+            for key, value in row.items()
+            if key not in {"task_kind", "practice_format", "model_calls"}
+        }
+        | {
+            "status": public_status(row["status"]),
+            "resend_blocked": resend_blocked(row),
+            "feedback": feedback_view(conn, row["run_id"]),
+        }
         for row in rows
     ]
 

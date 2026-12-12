@@ -6,6 +6,7 @@ import type { ApiResponse } from "../types/task";
 export type RunStatus = "queued" | "running" | "awaiting_approval" | "succeeded" | "failed" | "cancelled" | "budget_exceeded";
 export type PracticeFormat = "open" | "choice" | "single";
 export interface StudyRun {
+  resend_blocked?: boolean;
   practice_format?: PracticeFormat;
   learning_scope?: LearningScope | null;
   run_id: string; session_id: string; goal: string; request_key?: string; status: RunStatus;
@@ -54,6 +55,7 @@ export interface StudyFeedback {
   note: FeedbackNote | null;
 }
 export interface StudyFeedbackRun {
+  resend_blocked?: boolean;
   run_id: string; request_key?: string; status: RunStatus; error_code: string | null;
   attempt_id: string; question_index: number; answer_version: number; feedback: StudyFeedback | null;
 }
