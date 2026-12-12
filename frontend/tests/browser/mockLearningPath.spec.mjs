@@ -19,7 +19,11 @@ test('opens a course, checks sources, practices, reviews and resumes', async ({ 
   const nav = page.getByRole('navigation', { name: '课程内容导航' });
   const tab = name => nav.getByRole('button', { name, exact: true })
     .or(nav.getByRole('button', { name: `返回 ${name}`, exact: true }));
-  const courseCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'binary-search-demo', exact: true }) });
+  // Re-import leaves failed tasks in the library with the same filename.
+  // Keep strict matching and verify the seeded ID on the results request below.
+  const courseCard = page.getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: 'binary-search-demo', exact: true }) })
+    .filter({ has: page.getByRole('button', { name: /^(进入学习|继续学习|重试打开课程)$/ }) });
   const video = page.locator('video');
   const returnToLearning = page.getByRole('button', { name: '返回当前学习任务' });
   const citedRow = page.locator('.timeline-row[data-reference="true"]');

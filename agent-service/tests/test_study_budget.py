@@ -2,6 +2,7 @@
 
 import json
 
+import httpx
 import pytest
 import test_study
 from test_study_goals import goal_verdict
@@ -18,6 +19,18 @@ from lecturelens_agent.study.store import (
 from lecturelens_agent.study.support_review import MethodCoverageVerdict
 
 setup = test_study.setup
+
+
+def assert_wire_reservation(tokens, metadata, detail):
+    # The provider serializes these fragments as compact UTF-8 JSON. Compute
+    # the expectation independently from the actual HTTP client codec.
+    reservation = metadata["reservation"]
+    for field, key in (("messages", "message_bytes"), ("schemas", "schema_bytes")):
+        assert (
+            len(httpx.Request("POST", "https://example.invalid", json=detail[field]).content)
+            == reservation[key]
+        )
+    assert tokens == reservation["message_bytes"] + reservation["schema_bytes"] + reservation["output_tokens"]
 
 
 def overlap_scenario(setup, monkeypatch, *, batch=True, recover=False, reserved=0):
@@ -38,6 +51,7 @@ def overlap_scenario(setup, monkeypatch, *, batch=True, recover=False, reserved=
     begin = call_journal.begin
 
     def record_request(*args, **kwargs):
+        assert_wire_reservation(*args[4:7])
         requests.append(args[4])
         return begin(*args, **kwargs)
 
@@ -203,7 +217,7 @@ def test_long_serial_searches_complete_beyond_the_former_reservation_limit(setup
     assert response["artifact"]["explanation"] and len(response["artifact"]["questions"]) == 2
     assert summary["model_calls"] == 6 and summary["tool_calls"] == 4
     assert summary["method_observations"] == 1 and summary["duplicate_observations"] == 0
-    assert summary["reservations"] == [4513, 13695, 15847, 16366, 16840, 10883]
+    assert summary["reservations"] == summary["requested_reservations"]
     # This trajectory needs more than the former 64,000 ceiling and all six former model calls.
     assert 64000 < summary["reserved_tokens"] == sum(summary["reservations"]) < RUN_RESERVED_TOKEN_LIMIT
     events = test_study.read(setup, "EVENTS")["events"]

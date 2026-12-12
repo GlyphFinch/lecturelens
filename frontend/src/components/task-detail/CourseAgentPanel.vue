@@ -147,6 +147,12 @@ async function seekResult(milliseconds: number, context: EvidenceSeekContext, in
   emit("seek", milliseconds, context);
 }
 const newGoalOpen = ref(false);
+const goalEditor = ref<HTMLDetailsElement>();
+async function editGoal() {
+  newGoalOpen.value = true;
+  await nextTick();
+  goalEditor.value?.querySelector("textarea")?.focus();
+}
 const historyElement = ref<HTMLDetailsElement>();
 const historyLoaded = ref(false);
 async function loadRunHistory() {
@@ -420,11 +426,13 @@ async function reveal() {
           </li>
         </ol></details>
         <p v-if="run.error_code === 'COURSE_UNAVAILABLE_OR_CHANGED'">课程已更新或不可用，请检查课程后开启新会话。</p>
-        <p v-else-if="run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">草稿修订后仍未通过复核，本次未生成练习。可以缩小学习目标后重试。</p>
-        <div v-else-if="run.error_code === 'MODEL_TOOL_CONTRACT'">
-          <p>模型返回的操作无法执行，已停止本次任务，没有发布练习。可以修改目标，或回看原文自行练习。</p>
-          <button v-if="!demoPractice" type="button" @click="newGoalOpen = true">编辑学习目标</button>
-          <button type="button" @click="$emit('navigate', 'content')">阅读课程内容</button>
+        <div v-else-if="run.error_code === 'MODEL_TOOL_CONTRACT' || run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">
+          <p v-if="run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">修改后的草稿仍未通过复核，没有发布练习。可以把目标缩小到一个具体步骤。</p>
+          <p v-else>模型返回的操作无法执行，已停止本次任务，没有发布练习。</p>
+          <div class="actions recovery-actions">
+            <el-button v-if="!demoPractice" type="primary" @click="editGoal">编辑学习目标</el-button>
+            <el-button @click="$emit('navigate', 'content')">阅读课程内容</el-button>
+          </div>
         </div>
         <p v-else-if="run.error_code === 'INVALID_TOOL_ARGUMENTS'">模型返回的工具或复核参数不符合要求，本次未保存产物。可检查模型兼容性后重试。</p>
         <p v-else-if="run.error_code?.startsWith('MODEL_')">{{ modelError(new Error(run.error_code), '模型调用未完成，请检查模型管理中的配置后重试。') }}</p>
@@ -470,9 +478,9 @@ async function reveal() {
         </div>
         <el-button v-if="artifact.questions.some(question => question.kind !== 'choice') && !answers" :loading="revealing" @click="reveal">查看参考答案与自查要点</el-button>
       </article>
-      <details v-if="!demoPractice" class="new-study-goal" :open="!run || newGoalOpen" @toggle="newGoalOpen = ($event.target as HTMLDetailsElement).open">
+      <details v-if="!demoPractice" ref="goalEditor" class="new-study-goal" :open="!run || newGoalOpen" @toggle="newGoalOpen = ($event.target as HTMLDetailsElement).open">
         <summary>{{ run ? '开始新的解释与练习' : '开始一次解释与练习' }}</summary>
-        <p>填写目标并点击“解释并出题”才会开始新的学习执行。未保存输入只保留在本页。</p>
+        <p>每组包含一道概念题和一道应用题。点击“解释并出题”才会开始生成，未保存的输入只保留在本页。</p>
       <div v-if="recruiterDemoEnabled && taskId === recruiterDemo.taskId" class="sample-goals"><p>Sample Course · 无需上传。先选一个目标，再执行；完成后可作答、查看反馈和 Trace。</p><el-button v-for="sample in demoGoals" :key="sample.label" :disabled="Boolean(active || submitting)" @click="goal = sample.goal">{{ sample.label }}</el-button><RouterLink to="/demo">演示说明与课程来源</RouterLink></div>
       <el-input v-model="goal" type="textarea" :rows="3" maxlength="1000" placeholder="例如：解释算法为什么需要停止条件，并结合课程给我两道题。" aria-label="学习目标" />
       <label class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting)"><option value="open">开放题 · 文本作答</option><option value="choice">原文辨认与开放题</option></select></label>
@@ -504,6 +512,7 @@ async function reveal() {
 </template>
 
 <style scoped>
+.recovery-actions .el-button { min-height: 44px; margin: 0; }
 .run-progress--ready { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px !important; font-size: 13px; }
 .run-progress--ready small { color: var(--color-ink-soft); font-size: 12px; }
 .mode-label { font-size: 12px; margin: 8px 0; line-height: 1.5; }

@@ -656,10 +656,10 @@ it('opens a review question from a Session outside the recent LIST with current 
   } finally { wrapper.unmount(); }
 });
 
-it("lets a learner revise a failed tool request without restarting the run", async () => {
+it.each(["MODEL_TOOL_CONTRACT", "QUALITY_REPAIR_EXHAUSTED"])("edits a goal after %s without restarting the run", async errorCode => {
   vi.mocked(studyCommand).mockImplementation(async (_task, command) => {
     if (command.operation === "CREATE_SESSION") return { session_id: "session" };
-    if (command.operation === "START") return { run: { ...run, status: "failed", error_code: "MODEL_TOOL_CONTRACT" } };
+    if (command.operation === "START") return { run: { ...run, status: "failed", error_code: errorCode } };
     return { sessions: [], runs: [] };
   });
   const wrapper = mount(CourseAgentPanel, { props: { taskId: "task" }, global: { stubs } });
@@ -668,8 +668,10 @@ it("lets a learner revise a failed tool request without restarting the run", asy
   await wrapper.findAll("button").find(button => button.text() === "解释并出题")!.trigger("click");
   await flushPromises();
   expect(wrapper.text()).toContain("没有发布练习");
+  const focus = vi.spyOn(wrapper.get("textarea").element, "focus");
   await wrapper.findAll("button").find(button => button.text() === "编辑学习目标")!.trigger("click");
   expect(wrapper.get(".new-study-goal").element.hasAttribute("open")).toBe(true);
+  expect(focus).toHaveBeenCalled();
   expect(wrapper.get("textarea").element.value).toBe("说明条件并出题");
   expect(vi.mocked(studyCommand).mock.calls.filter(call => call[1].operation === "START")).toHaveLength(1);
   wrapper.unmount();

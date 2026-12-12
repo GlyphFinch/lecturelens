@@ -1276,7 +1276,7 @@ def test_review_read_extension_preserves_prior_frozen_manifest_identity():
 
 
 @pytest.fixture
-def historical_study_evidence_transport_package(tmp_path):
+def historical_study_decision_package(tmp_path):
     import tarfile
 
     import lecturelens_agent
@@ -1284,6 +1284,31 @@ def historical_study_evidence_transport_package(tmp_path):
     package = Path(lecturelens_agent.__file__).parent
     copied = tmp_path / "historical"
     shutil.copytree(package, copied, ignore=shutil.ignore_patterns("__pycache__"))
+    with tarfile.open(Path(__file__).parent / "fixtures/study-routing-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    return copied
+
+
+def test_decision_snapshot_remains_reproducible_after_routing_change(historical_study_decision_package):
+    from lecturelens_agent.study.acceptance_cost import _verify_agent
+
+    assert (
+        _verify_agent(
+            historical_study_decision_package,
+            "study_decision_agent_manifest.json",
+            "fce4d4e7cf91a75796456cc7e97de9e83ce572ba41009eedc466832245531cb0",
+        )
+        == 66
+    )
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(historical_study_decision_package)
+
+
+@pytest.fixture
+def historical_study_evidence_transport_package(historical_study_decision_package):
+    import tarfile
+
+    copied = historical_study_decision_package
     (copied / "study/decision.py").unlink()
     with tarfile.open(Path(__file__).parent / "fixtures/study-decision-prior-source.tar.gz") as archive:
         archive.extractall(copied, filter="data")

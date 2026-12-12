@@ -12,6 +12,7 @@ import json
 
 import pytest
 import test_study
+from test_study_budget import assert_wire_reservation
 from test_study_goals import goal_verdict
 
 from lecturelens_agent.study import call_journal
@@ -108,6 +109,7 @@ def long_cue_scenario(
     begin = call_journal.begin
 
     def record_request(*args, **kwargs):
+        assert_wire_reservation(*args[4:7])
         requests.append({"tokens": args[4], "metadata": args[5], "detail": args[6]})
         return begin(*args, **kwargs)
 
@@ -253,38 +255,31 @@ def long_cue_scenario(
 
 
 OBSERVE, FAILED_OBSERVE = "course_methods_v1", "course_methods_v1!"
-# Reservations are the compact UTF-8 bytes of the wire messages and schemas plus the output
-# allowance, so they do not depend on the Run limits. A prompt, schema or evidence-bound
-# change moves these sequences and has to update them deliberately.
-# name: (second search hits, failing review, method source cue, stages, reservations)
+# name: (second search hits, failing review, method source cue, stages)
 PATHS = {
     "reused_observation": (
         OVERLAPPING_HITS,
         None,
         9,
         ["decision", OBSERVE, "decision", "decision", FINAL_REVIEW],
-        [4585, 13263, 15905, 16363, 18725],
     ),
     "second_observation": (
         SHIFTED_HITS,
         None,
         10,
         ["decision", OBSERVE, OBSERVE, "decision", "decision", FINAL_REVIEW],
-        [4585, 13263, 13263, 15905, 16405, 18725],
     ),
     "reused_observation_retried": (
         OVERLAPPING_HITS,
         (OBSERVE, 1),
         9,
         ["decision", FAILED_OBSERVE, OBSERVE, "decision", "decision", FINAL_REVIEW],
-        [4585, 13263, 13567, 15905, 16363, 18725],
     ),
     "reused_observation_final_review_retried": (
         OVERLAPPING_HITS,
         (FINAL_REVIEW, 1),
         9,
         ["decision", OBSERVE, "decision", "decision", FINAL_REVIEW + "!", FINAL_REVIEW],
-        [4585, 13263, 15905, 16363, 18725, 19029],
     ),
     # The recorded Run with a protocol retry: the second search's observation failed once.
     "second_observation_retried": (
@@ -292,21 +287,19 @@ PATHS = {
         (OBSERVE, 2),
         10,
         ["decision", OBSERVE, FAILED_OBSERVE, OBSERVE, "decision", "decision", FINAL_REVIEW],
-        [4585, 13263, 13263, 13567, 15905, 16405, 18725],
     ),
     "second_observation_final_review_retried": (
         SHIFTED_HITS,
         (FINAL_REVIEW, 1),
         10,
         ["decision", OBSERVE, OBSERVE, "decision", "decision", FINAL_REVIEW + "!", FINAL_REVIEW],
-        [4585, 13263, 13263, 15905, 16405, 18725, 19029],
     ),
 }
 
 
 @pytest.mark.parametrize("path", list(PATHS))
 def test_long_cue_searches_window_and_review_persist_one_practice_artifact(setup, monkeypatch, path):
-    second_hits, retry, method_cue, stages, reservations = PATHS[path]
+    second_hits, retry, method_cue, stages = PATHS[path]
     response, summary, _ = long_cue_scenario(setup, monkeypatch, second_hits=second_hits, retry=retry)
     # A budget stop reports its diagnostics here instead of a bare status mismatch.
     assert response["run"]["status"] == "succeeded", summary
@@ -332,14 +325,15 @@ def test_long_cue_searches_window_and_review_persist_one_practice_artifact(setup
     assert all(len(item["text"]) == 1200 for item in artifact["citations"])
 
     assert summary["stages"] == stages
-    assert summary["reservations"] == summary["requested_reservations"] == reservations
+    reservations = summary["requested_reservations"]
+    assert summary["reservations"] == reservations
     assert summary["reserved_tokens"] == sum(reservations)
     assert summary["model_calls"] == len(reservations) <= RUN_MODEL_CALL_LIMIT
     assert summary["tool_calls"] == 4 <= RUN_TOOL_CALL_LIMIT
     assert summary["reused_observations"] == (2 if second_hits == OVERLAPPING_HITS else 1)
-    # Headroom: the heaviest variant (two observations plus a final-review retry) reserves
-    # 101,181 over seven model calls. Model calls, not reservations, are the nearer limit.
-    assert summary["reserved_tokens"] <= 101181 < RUN_RESERVED_TOKEN_LIMIT
+    # Keep enough headroom to repeat the heaviest request for every remaining model slot.
+    remaining = RUN_MODEL_CALL_LIMIT - summary["model_calls"]
+    assert summary["reserved_tokens"] + remaining * max(reservations) <= RUN_RESERVED_TOKEN_LIMIT
     assert summary["model_calls"] <= 7 < RUN_MODEL_CALL_LIMIT
 
 

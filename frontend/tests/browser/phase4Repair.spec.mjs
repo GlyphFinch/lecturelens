@@ -315,3 +315,32 @@ test('a trip to notes never broadens the next Study scope', async ({ page }) => 
   await expect(next.locator('summary')).toContainText('仅限选中范围', { timeout: 2000 });
   await expect(next.getByRole('checkbox').first()).toBeChecked();
 });
+
+test('a rejected study draft can be revised without starting another run', async ({ page }, testInfo) => {
+  const goal = '解释查找范围的更新条件';
+  let starts = 0;
+  await page.route('**/study/*command', async route => {
+    const request = route.request().postDataJSON();
+    if (request.operation === 'START') starts++;
+    if (request.operation !== 'READ') return route.fallback();
+    return route.fulfill({ json: { code: '0', data: {
+      run: { run_id: 'failed-run', session_id: 'session', goal, status: 'failed',
+        model_mode: 'real', model_calls: 9, tool_calls: 6, error_code: 'QUALITY_REPAIR_EXHAUSTED' },
+    } } });
+  });
+  await openCourse(page, 'agent');
+  await expect(page.getByText(/草稿仍未通过复核/)).toBeVisible();
+  const edit = page.getByRole('button', { name: '编辑学习目标' });
+  expect((await edit.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await expect(page.locator('.login-success-message')).toBeHidden();
+  await screenshot(page, testInfo, 'rejected-draft');
+  await edit.press('Enter');
+  const input = page.getByRole('textbox', { name: '学习目标' });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(goal);
+  await expect(input).toBeInViewport();
+  await input.fill('解释什么时候停止查找');
+  await screenshot(page, testInfo, 'revise-goal');
+  await expect(page.locator('.study-artifact')).toHaveCount(0);
+  expect(starts).toBe(0);
+});
