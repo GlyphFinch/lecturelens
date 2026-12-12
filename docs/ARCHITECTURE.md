@@ -69,7 +69,9 @@ Java 在源事务中写 `evidence_index_sync`，合并同课程的待同步工�
 
 Java 先验证当前用户、课程存在、处理成功及索引 READY，再签名调用 Python。Session 固定 owner/course/revision，同一 Session 最多一个活跃 Run。创建 Session/Run 使用 `request_key` 幂等；同 key 改内容或在已有活跃 Run 的 Session 再启动会返回冲突。每个 Python 进程有一个后台 worker，依次领取 PostgreSQL 持久队列中的任务。
 
-模型通过标准 `tool_calls` 选择检索、相邻证据补读、受限计算、练习草稿或证据不足报告。工具结果以配对的 `tool_call_id` 回填下一次决策；每个响应最多三个调用，顺序执行并分别 checkpoint，产物工具必须在批次末尾。首次决策只开放检索，取得证据后才开放后续工具。
+普通跟课页使用 [single 单题流程](ll2/exercise.md)。Python 选取授权材料，先生成问题，再交给独立上下文求解。保存作答和请求反馈是两个显式动作。[单题反馈](ll2/feedback.md)只使用问题、被选中的一版作答和 Java 回读的题目原文。一次 review 调用生成学生原句、有效推理或起点、引导问题及来源，也可拒答。发布前再核对证据。
+
+以下多步决策和修订机制用于旧的双题工作流。模型通过标准 `tool_calls` 选择检索、相邻证据补读、受限计算、练习草稿或证据不足报告。工具结果以配对的 `tool_call_id` 回填下一次决策；每个响应最多三个调用，顺序执行并分别 checkpoint，产物工具必须在批次末尾。首次决策只开放检索，取得证据后才开放后续工具。
 
 上下文最多保留八条候选引用；发送模型时按时间区间去重，每条最多 600 字符。决策内短编号必须映射回可见集合中的 canonical Evidence ID，不能作为持久来源。补读窗口同样受固定上限和当前授权约束。每次工具或生成上下文前后重新核验 Java owner/course/revision；Java 不可用时拒绝继续使用缓存证据。
 

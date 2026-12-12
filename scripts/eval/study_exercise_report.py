@@ -54,16 +54,22 @@ def blind_item(run, segments):
     return {"status": run["status"], "artifact": artifact, "answers": answers}
 
 
-def reconcile(data, journal):
+def verify_inputs(data, *, feedback=False):
+    expected = {"rules.md", "rubric.json", "courses.json"}
+    if feedback:
+        expected.update({"grades.json", "blind.json"})
     manifest = {}
     for line in (data / "SHA256SUMS").read_text().splitlines():
         digest, name = line.split()
-        check(
-            name in {"rules.md", "rubric.json", "courses.json"} and name not in manifest
-        )
+        check(name in expected and name not in manifest)
         check(sha256((data / name).read_bytes()).hexdigest() == digest)
         manifest[name] = digest
-    check(len(manifest) == 3)
+    check(manifest.keys() == expected)
+    return manifest
+
+
+def reconcile(data, journal):
+    manifest = verify_inputs(data)
     courses = read(data / "courses.json")
     grades, blind = read(data / "grades.json"), read(data / "blind.json")
     check(

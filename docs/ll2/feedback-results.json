@@ -1,0 +1,287 @@
+{
+  "trial_date_shanghai": "2026-12-13",
+  "provider": "api.deepseek.com",
+  "auth": "project API key",
+  "rates_nanoUSD_per_token_hit_miss_output": {
+    "deepseek-flash": [
+      3,
+      150,
+      600
+    ],
+    "deepseek-v4-pro": [
+      22,
+      660,
+      1980
+    ]
+  },
+  "concurrency": 1,
+  "automatic_resends": 0,
+  "requests_sha256": "1744f5b7f03afcb2d7829f31f139ec78781df172f11fa49d5f675f17200cbc72",
+  "holdout": {
+    "candidate": "study-content-64c1dedf1ca24d7c",
+    "courses": {
+      "c1": {
+        "PASS": 3,
+        "UNDELIVERED": 1,
+        "assigned": 4
+      },
+      "c2": {
+        "FAIL": 1,
+        "PASS": 3,
+        "assigned": 4
+      }
+    },
+    "delivered": 7,
+    "delivered_median_seconds": 9.189,
+    "inputs": {
+      "blind.json": "6287a10f5a4231aa41ecdad7dfdf0745cee5bc7a2628e2caf3b3330f09f751bf",
+      "courses.json": "56f897c0179207dbf02669fcfc7137f2de835bbd1fa577db1ff27c99816c0089",
+      "grades.json": "27408e93d7ca01452804cc08662e9a0b1596dfe3f95170d6dde19b4efce6d5c0",
+      "rubric.json": "c485ab88e3220f007828ad1f07072c0058476d3518996ecd0ff663b26d217364",
+      "rules.md": "1507241456fd3b8901eb268cd28c45547ea3525449bfa46915e72cff6345fcfe"
+    },
+    "sends": 8
+  },
+  "real_chromium": {
+    "starts": 1,
+    "reveals": 1,
+    "checks": 2,
+    "history": 2,
+    "seek": "00:00:56",
+    "actual": 56,
+    "overflow": false
+  },
+  "ledger": {
+    "C": {
+      "sends": 4,
+      "unknown": 0,
+      "hit": 0,
+      "miss": 10216,
+      "output": 933,
+      "tokens": 11149,
+      "start": "2026-12-12T16:31:49+00:00",
+      "end": "2026-12-12T16:32:01+00:00",
+      "limit": 8,
+      "by_model": {
+        "deepseek-v4-pro": {
+          "sends": 4,
+          "usage_records": 4,
+          "hit": 0,
+          "miss": 10216,
+          "output": 933
+        }
+      },
+      "candidate": "study-content-294a75c81ed14744",
+      "requests_with_usage": 4,
+      "estimated_nanoUSD_known_only": 8589900,
+      "runs": {
+        "old": {
+          "status": "succeeded",
+          "code": null,
+          "calls": 4,
+          "elapsed": 11.822
+        }
+      }
+    },
+    "D": {
+      "sends": 4,
+      "unknown": 0,
+      "hit": 512,
+      "miss": 3600,
+      "output": 3557,
+      "tokens": 7669,
+      "start": "2026-12-12T16:35:38+00:00",
+      "end": "2026-12-12T16:36:07+00:00",
+      "limit": 4,
+      "by_model": {
+        "deepseek-flash": {
+          "sends": 2,
+          "usage_records": 2,
+          "hit": 512,
+          "miss": 1560,
+          "output": 1380
+        },
+        "deepseek-v4-pro": {
+          "sends": 2,
+          "usage_records": 2,
+          "hit": 0,
+          "miss": 2040,
+          "output": 2177
+        }
+      },
+      "candidate": "study-content-69af4fae966ace2a",
+      "requests_with_usage": 4,
+      "estimated_nanoUSD_known_only": 6720396,
+      "runs": {
+        "deepseek-flash-0": {
+          "status": "succeeded",
+          "code": null,
+          "calls": 1,
+          "elapsed": 2.858
+        },
+        "deepseek-flash-1": {
+          "status": "succeeded",
+          "code": null,
+          "calls": 1,
+          "elapsed": 3.864
+        },
+        "deepseek-v4-pro-0": {
+          "status": "succeeded",
+          "code": null,
+          "calls": 1,
+          "elapsed": 8.781
+        },
+        "deepseek-v4-pro-1": {
+          "status": "succeeded",
+          "code": null,
+          "calls": 1,
+          "elapsed": 12.593
+        }
+      }
+    },
+    "E": {
+      "sends": 4,
+      "unknown": 0,
+      "hit": 640,
+      "miss": 3784,
+      "output": 2827,
+      "tokens": 7251,
+      "start": "2026-12-12T16:36:36+00:00",
+      "end": "2026-12-12T16:37:01+00:00",
+      "limit": 4,
+      "by_model": {
+        "deepseek-flash": {
+          "sends": 2,
+          "usage_records": 2,
+          "hit": 640,
+          "miss": 1588,
+          "output": 932
+        },
+        "deepseek-v4-pro": {
+          "sends": 2,
+          "usage_records": 2,
+          "hit": 0,
+          "miss": 2196,
+          "output": 1895
+        }
+      },
+      "candidate": "study-content-d812aed918029dbc",
+      "requests_with_usage": 4,
+      "estimated_nanoUSD_known_only": 6000780,
+      "runs": {
+        "deepseek-flash-0": {
+          "status": "succeeded",
+          "code": null,
+          "calls": 1,
+          "elapsed": 2.513
+        },
+        "deepseek-flash-1": {
+          "status": "succeeded",
+          "code": null,
+          "calls": 1,
+          "elapsed": 2.118
+        },
+        "deepseek-v4-pro-0": {
+          "status": "succeeded",
+          "code": null,
+          "calls": 1,
+          "elapsed": 12.518
+        },
+        "deepseek-v4-pro-1": {
+          "status": "succeeded",
+          "code": null,
+          "calls": 1,
+          "elapsed": 6.787
+        }
+      }
+    },
+    "H": {
+      "sends": 3,
+      "unknown": 1,
+      "hit": 0,
+      "miss": 2258,
+      "output": 1834,
+      "tokens": 4092,
+      "start": "2026-12-12T16:37:44+00:00",
+      "end": "2026-12-12T16:38:13+00:00",
+      "limit": 8,
+      "by_model": {
+        "deepseek-v4-pro": {
+          "sends": 3,
+          "usage_records": 2,
+          "hit": 0,
+          "miss": 2258,
+          "output": 1834
+        }
+      },
+      "candidate": "study-content-64c1dedf1ca24d7c",
+      "requests_with_usage": 2,
+      "estimated_nanoUSD_known_only": 5121600,
+      "stop": "Process received SIGTERM. One call without returned usage. No resend."
+    },
+    "H2": {
+      "sends": 5,
+      "unknown": 0,
+      "hit": 3840,
+      "miss": 1814,
+      "output": 4141,
+      "tokens": 9795,
+      "start": "2026-12-12T16:40:53+00:00",
+      "end": "2026-12-12T16:41:37+00:00",
+      "limit": 5,
+      "by_model": {
+        "deepseek-v4-pro": {
+          "sends": 5,
+          "usage_records": 5,
+          "hit": 3840,
+          "miss": 1814,
+          "output": 4141
+        }
+      },
+      "candidate": "study-content-64c1dedf1ca24d7c",
+      "requests_with_usage": 5,
+      "estimated_nanoUSD_known_only": 9480900,
+      "stop": "Only the five untouched positions of H. Aggregate cap H+H2 is 8."
+    },
+    "V": {
+      "sends": 4,
+      "unknown": 0,
+      "hit": 2560,
+      "miss": 1603,
+      "output": 6433,
+      "tokens": 10596,
+      "start": "2026-12-12T16:43:03+00:00",
+      "end": "2026-12-12T16:44:20+00:00",
+      "limit": 4,
+      "by_model": {
+        "deepseek-v4-pro": {
+          "sends": 4,
+          "usage_records": 4,
+          "hit": 2560,
+          "miss": 1603,
+          "output": 6433
+        }
+      },
+      "candidate": "study-content-f7f0ddf42f4a9b26",
+      "requests_with_usage": 4,
+      "estimated_nanoUSD_known_only": 13851640,
+      "provider_seconds": [
+        35.344,
+        9.974,
+        7.248,
+        6.64
+      ]
+    },
+    "total": {
+      "sends": 24,
+      "unknown": 1,
+      "hit": 7552,
+      "miss": 23275,
+      "output": 19725,
+      "tokens": 50552,
+      "requests_with_usage": 23,
+      "estimated_nanoUSD_known_only": 49765216,
+      "billed_usd": "UNKNOWN"
+    }
+  }
+}

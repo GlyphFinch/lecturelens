@@ -1,6 +1,6 @@
 # Project direction
 
-LectureLens is a course-grounded Study Agent project, currently experimental. The user's priority is Agent application engineering. Use [current product evidence](docs/ll2/exercise.md) and the [ownership contract](docs/AGENT_PRODUCT_CONTRACT.md) when choosing the next implementation step.
+LectureLens is a course-grounded Study Agent project, currently experimental. The user's priority is Agent application engineering. Use [current product evidence](docs/ll2/feedback.md) and the [ownership contract](docs/AGENT_PRODUCT_CONTRACT.md) when choosing the next implementation step.
 
 ## Ownership
 
@@ -12,7 +12,7 @@ LectureLens is a course-grounded Study Agent project, currently experimental. Th
 
 ## Feature acceptance
 
-- Use the simplest workflow that fits the learner goal. Single exercises use a fixed problem/solution sequence. Require evidence that a model-selected action changes the outcome before adding a planning loop.
+- Use the simplest workflow that fits the learner goal. Single exercises use a fixed problem/solution sequence. Assess only the saved attempt the learner selected. Keep grading keys out of the coaching request and check whether guidance leaves the next inference to the learner. Require evidence that a model-selected action changes the outcome before adding a planning loop.
 - For an Agent capability, identify the learner goal, model-selected tools, observations that affect the next decision, stored outcome, and failure/stop conditions.
 - Keep tool calls bounded, authorized and replayable. Preserve cancellation, persistent budgets, version fences, idempotency and checkpoint recovery.
 - Report execution/protocol tests separately from real-model task quality. Deterministic providers verify mechanics, not model intelligence.
@@ -20,7 +20,7 @@ LectureLens is a course-grounded Study Agent project, currently experimental. Th
 - Frozen evaluation candidates (AU, Phase 1-E/E3) are historical evidence: never edit them. A product behavior change creates a new candidate with independent fresh holdout data. A frozen trial's protocol limits bind only that trial. Historical Study Agent status in [FINAL_AU](eval/phase-completion/FINAL_AU.md).
 - Every length, count or deadline limit needs a product, UI, cost or safety reason. Define it once and share it across schema, prompt and tests. Do not fit output to a limit with compression prompts, truncation or repair loops.
 - For Study identity run `.venv/bin/python -c "from lecturelens_agent.study.acceptance_cost import DEVELOPMENT_AGENT, verify_development_agent; print(DEVELOPMENT_AGENT, verify_development_agent())"` in `agent-service/`. For Tutor record the Git commit and `flash_ledger.build_digest()`. Preserve earlier manifests and their verification fixtures.
-- Use [the latest trial report](docs/ll2/exercise.md) to separate exploratory comparisons from independent evaluations. Report every assigned item, including non-delivery. Score retrieval, factual support, learning goals and execution separately. Do not use a known goal as fresh holdout evidence.
+- Use [the latest trial report](docs/ll2/feedback.md) to separate exploratory comparisons from independent evaluations. Report every assigned item, including non-delivery. Score retrieval, factual support, learning goals and execution separately. Do not use a known goal as fresh holdout evidence.
 - Prefer changes that improve the Agent learning flow, observations, context, tools or measured task outcomes. Backend-only platform expansion needs a concrete dependency in that flow.
 
 ## Verification and communication

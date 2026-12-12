@@ -1513,7 +1513,7 @@ items 为统一 CourseEvidence，包含来源 ID 和引用链、task/course ID�
 | `RUNS` | `session_id` | 最近20个练习 Run：run_id/goal/status/created_at；不含反馈 Run |
 | `SAVE_ATTEMPT` | `session_id`, `run_id`, `artifact_id`, `question_index`, `request_key`, `expected_version`, `answer_text` | `attempt`：attempt_id/artifact_id/question_index/version/answer_text/created_at |
 | `ATTEMPT_HISTORY` | session/run/artifact/question；可选 `before_version` | 倒序20条 `attempts`，及 `next_before_version` |
-| `START_FEEDBACK` | session/run/artifact/question（指练习Run）, `attempt_id`, `request_key` | 新反馈 `run`，成功后有独立 `feedback` |
+| `START_FEEDBACK` | session/run/artifact/question（指练习Run）, `attempt_id`, `request_key` | 新建或返回已有反馈 `run`，成功后有独立 `feedback` |
 | `SAVE_FEEDBACK_NOTE` | `session_id`, `run_id`（反馈Run）, `feedback_id`, `request_key`, `expected_version`, `disposition`, `note_text` | 保存的 `note` |
 | `FEEDBACK_NOTES` | session/反馈run/feedback_id；可选 `before_version` | 倒序20条 `notes`，及 `next_before_version` |
 
@@ -1521,7 +1521,9 @@ items 为统一 CourseEvidence，包含来源 ID 和引用链、task/course ID�
 
 练习 READ 增加最新逐题 `attempts`、`feedback_enabled` 和最近20条 `feedback_runs`（含 question_index、answer_version、attempt_id、状态及成功反馈）。不带 run_id 的 READ 仍恢复最近练习。反馈Run支持原 READ/CANCEL/EVENTS/SSE，返回 task_kind=feedback；它没有练习ANSWERS。
 
-`feedback`包含 feedback_id、精确作答快照及版本、content、最新note。content.kind为guidance或insufficient_evidence；前者含observations（learner_quote/observation/next_step/evidence_id/evidence_quote），后者含reason；两者含citations/mode/policy。引用正文由权威片段回填；ID存在性和原文一致不自动证明语义正确。
+对于 `practice_format=single`，同一已保存版本在同一运行模式下复用执行中、待审批或已成功的单题反馈，审批设置冲突返回 REQUEST_KEY_CONFLICT。调用结果未知或预留模型调用后取消、超期时，反馈 Run 和父练习的 `feedback_runs[]` 可返回 `resend_blocked=true`。换请求键仍返回原 Run。客户端以返回的 run_id 为准。见[单题反馈](ll2/feedback.md)。
+
+`feedback`包含 feedback_id、精确作答快照及版本、content、最新note。content.kind为guidance或insufficient_evidence；前者含observations（learner_quote/observation/next_step/evidence_id/evidence_quote），后者含reason；两者含 citations 和 mode，policy 可选。引用正文由权威片段回填；ID存在性和原文一致不自动证明语义正确。
 
 核对 `disposition` 为 disputed 或 acknowledged，`note_text` 非空白、最多2000字符，单独版本化。模型原反馈不会被用户意见覆盖，用户原始作答也不会被模型或核对记录改写。没有成绩或长期记忆接口。
 
