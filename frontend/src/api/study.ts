@@ -29,7 +29,9 @@ export interface StudyApproval {
   preview?: { explanation?: string; title?: string; reason?: string; questions?: PracticeQuestion[];
     observations?: { observation: string; next_step?: string }[] };
 }
+export type StudyTrial = { blocked: string } | { calls_left: number; practice_calls: number; feedback_calls: number };
 export interface StudyResponse {
+  study_trial?: StudyTrial;
   approval?: StudyApproval | null;
   session_id?: string; revision?: number; mode?: string; events?: StudyEvent[];
   sessions?: { session_id: string; revision: number; created_at?: string }[];

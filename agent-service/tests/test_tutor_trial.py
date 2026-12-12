@@ -30,7 +30,7 @@ ANSWER = "answered\nBFS visits each frontier before the next [e1].\n\n```python\
 
 
 @pytest.fixture
-def trial(light_lab, tmp_path, monkeypatch):  # noqa: F811
+def receipt(light_lab, tmp_path, monkeypatch):  # noqa: F811
     old_store, authority, _, old_scope = light_lab
     with old_store.connect() as conn:
         conn.execute(TARGET_SCHEMA)
@@ -58,6 +58,13 @@ def trial(light_lab, tmp_path, monkeypatch):  # noqa: F811
     path.write_text(grant.model_dump_json())
     path.chmod(0o600)
     monkeypatch.setenv("TUTOR_TRIAL_RECEIPT_FILE", str(path))
+    return old_store, authority, grant, path
+
+
+@pytest.fixture
+def trial(receipt):
+    old_store, authority, grant, path = receipt
+    scope = grant.scope
     requests = []
 
     def respond(request):
@@ -284,7 +291,7 @@ def test_combined_trial_fails_closed_before_worker_startup(monkeypatch, invalid)
         pytest.fail("incomplete opt-in cannot start either worker")
 
 
-def test_combined_trial_keeps_model_routes_and_grant_separate(trial, monkeypatch):
+def test_tutor_only_receipt_cannot_enable_real_study(trial, monkeypatch):
     lab, _, _, requests = trial
     for key, value in {
         "TUTOR_WITH_REAL_STUDY": "true",
@@ -303,9 +310,9 @@ def test_combined_trial_keeps_model_routes_and_grant_separate(trial, monkeypatch
     ):
         pytest.fail("Study configuration cannot turn an offline grant into a live one")
     transport = httpx.MockTransport(lambda _: pytest.fail("no request during startup"))
-    with TestClient(app.create_app(retriever=object(), secret="s" * 32, trial_transport=transport)) as client:
-        state = client.app.state
-        assert state.study.provider.mode == "real"
-        assert state.tutor.provider.offline
-        assert state.tutor.store.grant.scope.model_dump() == lab[3]
-        assert requests == []
+    with (
+        pytest.raises(RuntimeError, match="TUTOR_STUDY_GRANT_REQUIRED"),
+        TestClient(app.create_app(retriever=object(), secret="s" * 32, trial_transport=transport)),
+    ):
+        pytest.fail("a Tutor receipt cannot enable the Study queue")
+    assert requests == []

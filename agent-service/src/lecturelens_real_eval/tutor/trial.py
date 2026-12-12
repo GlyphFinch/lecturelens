@@ -5,7 +5,7 @@ import stat
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, TypeAdapter, model_validator
 
 from lecturelens_agent.study.contracts import StudyScope
 from lecturelens_agent.study.store import StudyError
@@ -28,6 +28,12 @@ class TrialAuthorization(FlashAuthorization):
         if self.dataset_sha256 != digest(self.scope.model_dump_json().encode()):
             raise ValueError("Invalid Tutor trial scope digest")
         return self
+
+
+class PairedAuthorization(TrialAuthorization):
+    version: Literal["lecturelens-light-study-trial-v2"]
+    study_candidate: str
+    study_request_limit: Annotated[int, Field(gt=0)]
 
 
 class TrialStore(FlashLedgerStore):
@@ -121,7 +127,7 @@ def create_trial(dsn, authority, *, transport=None, search_authority=None):
             raw = stream.read(8193)
         if len(raw) > 8192:
             raise ValueError
-        grant = TrialAuthorization.model_validate_json(raw)
+        grant = TypeAdapter(TrialAuthorization | PairedAuthorization).validate_json(raw)
     except (KeyError, OSError, ValueError):
         raise RuntimeError("TUTOR_TRIAL_RECEIPT_REQUIRED") from None
     if grant.mode != ("offline-fake" if transport is not None else "real"):

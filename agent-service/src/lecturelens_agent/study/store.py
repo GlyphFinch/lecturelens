@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS study_run (
 CREATE UNIQUE INDEX IF NOT EXISTS study_one_active_run ON study_run(session_id)
     WHERE status IN ('queued','running','awaiting_approval');
 ALTER TABLE study_run ADD COLUMN IF NOT EXISTS model_config jsonb;
+ALTER TABLE study_run ADD COLUMN IF NOT EXISTS trial_hash text;
 ALTER TABLE study_run ADD COLUMN IF NOT EXISTS learning_scope jsonb;
 ALTER TABLE study_run ADD COLUMN IF NOT EXISTS practice_format text NOT NULL DEFAULT 'open';
 CREATE UNIQUE INDEX IF NOT EXISTS study_one_active_scope_run ON study_run(session_id)
@@ -100,7 +101,9 @@ def reservation_error(row, kind, tokens=0, **context):
 
 
 class StudyStore:
-    def __init__(self, dsn, model_resolver=None):
+    def __init__(self, dsn, model_resolver=None, *, trial=None):
+        self.trial = trial
+        self.trial_hash = trial.grant_hash if trial else None
         self.dsn = dsn
         self.model_resolver = model_resolver
 
@@ -149,6 +152,16 @@ class StudyStore:
             from .choice import SCHEMA as CHOICE_SCHEMA
 
             conn.execute(CHOICE_SCHEMA)
+            if self.trial:
+                self.trial.initialize(conn)
+
+    def model_snapshot(self, conn, command, mode, fmt):
+        if self.trial:
+            self.trial.admit(conn, command, fmt)
+        if mode == "real" and self.model_resolver:
+            config = self.model_resolver(command.owner_id)
+            return Jsonb(config) if config else None
+        return None
 
     @staticmethod
     def _session(conn, command):
@@ -184,7 +197,7 @@ class StudyStore:
                     WHERE owner_id=%s AND course_id=%s AND revision=%s ORDER BY created_at DESC LIMIT 20""",
                     (command.owner_id, command.course_id, command.revision),
                 ).fetchall()
-                return {"sessions": rows, "mode": mode}
+                return {"sessions": rows, "mode": mode} | self.trial_status(conn, command)
             if command.operation in {"DUE_CARDS", "READ_CARD", "REVIEW_CARD"}:
                 from .flashcards import card_command
 
@@ -236,19 +249,18 @@ class StudyStore:
                 ).fetchone():
                     raise StudyError("SESSION_BUSY")
                 run_id = str(uuid.uuid4())
-                config = (
-                    self.model_resolver(command.owner_id) if mode == "real" and self.model_resolver else None
-                )
+                config = self.model_snapshot(conn, command, mode, practice_format)
                 row = conn.execute(
-                    """INSERT INTO study_run(run_id,session_id,request_key,goal,model_mode,model_config,approval_required,learning_scope,status,task_kind,practice_format)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+                    """INSERT INTO study_run(run_id,session_id,request_key,goal,model_mode,model_config,trial_hash,approval_required,learning_scope,status,task_kind,practice_format)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
                     (
                         run_id,
                         command.session_id,
                         command.request_key,
                         command.goal,
                         mode,
-                        Jsonb(config) if config else None,
+                        config,
+                        self.trial_hash,
                         command.approval_required,
                         Jsonb(frozen_scope) if frozen_scope is not None else None,
                         stored_status(
@@ -338,7 +350,10 @@ class StudyStore:
                 for event in rows:
                     event["payload"] = {k: v for k, v in event["payload"].items() if k != "_trace"}
                 return {"events": rows, "status": public_status(run["status"])}
-            return self._view(conn, run)
+            return self._view(conn, run) | self.trial_status(conn, command)
+
+    def trial_status(self, conn, command):
+        return {"study_trial": self.trial.summary(conn, command)} if self.trial else {}
 
     @staticmethod
     def _view(conn, row):
@@ -443,8 +458,12 @@ class StudyStore:
 
     def candidates(self):
         with self.connect() as conn:
-            return conn.execute(f"""SELECT r.*,s.owner_id,s.course_id,s.revision FROM study_run r JOIN study_session s USING(session_id)
-                WHERE r.status IN ({POLL_SQL}) ORDER BY r.created_at LIMIT 20""").fetchall()
+            return conn.execute(
+                f"""SELECT r.*,s.owner_id,s.course_id,s.revision FROM study_run r JOIN study_session s USING(session_id)
+                WHERE r.status IN ({POLL_SQL}) AND r.trial_hash IS NOT DISTINCT FROM %s
+                ORDER BY r.created_at LIMIT 20""",
+                (self.trial_hash,),
+            ).fetchall()
 
     @contextmanager
     def execution_lock(self, session_id):
@@ -464,7 +483,12 @@ class StudyStore:
     def claim(self, run_id, token, seconds):
         with self.connect() as conn:
             row = conn.execute("SELECT * FROM study_run WHERE run_id=%s FOR UPDATE", (run_id,)).fetchone()
-            if not row or row["status"] in TERMINAL or public_status(row["status"]) == "awaiting_approval":
+            if (
+                not row
+                or row["trial_hash"] != self.trial_hash
+                or row["status"] in TERMINAL
+                or public_status(row["status"]) == "awaiting_approval"
+            ):
                 raise RunStopped()
             conn.execute(
                 """UPDATE study_run SET status=%s,worker_token=%s,

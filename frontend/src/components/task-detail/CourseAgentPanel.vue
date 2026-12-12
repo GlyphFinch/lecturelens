@@ -54,6 +54,23 @@ const maxGoalLength = 1000;
 const tutorRequest = ref<TutorPractice>();
 const basis = ref<{ taskId: string; revision: number; ids: string[]; tutor?: TutorPractice }>();
 const studyMode = ref<string>();
+const trial = ref<StudyResponse["study_trial"]>();
+const trialLoading = ref(false);
+const noPractice = computed(() => trial.value && ("blocked" in trial.value || trial.value.calls_left < trial.value.practice_calls));
+const noFeedback = computed(() => trial.value && ("blocked" in trial.value || trial.value.calls_left < trial.value.feedback_calls));
+
+async function refreshTrial() {
+  if (trialLoading.value) return;
+  const current = version;
+  const previous = trial.value;
+  trialLoading.value = true;
+  try {
+    const list = await studyCommand(props.taskId, { operation: "LIST" });
+    if (current === version && previous === trial.value && list.study_trial) trial.value = list.study_trial;
+  } catch {
+    if (current === version) error.value = "试学次数暂时无法刷新，已保存记录不受影响。";
+  } finally { if (current === version) trialLoading.value = false; }
+}
 function fromTutor(request: TutorPractice) {
   if (!props.demoPractice && props.taskId === request.taskId) tutorRequest.value = request;
 }
@@ -122,6 +139,7 @@ function acceptProgress(response: StudyResponse) {
     progressError.value = "学习进度暂时无法读取，请刷新重试；已保存记录不受影响。";
     return false;
   }
+  if (response.study_trial) trial.value = response.study_trial;
   progressRows.value = rows!; progressError.value = "";
   feedbackRuns.value = response.feedback_runs ?? [];
   observeAttempts(response.attempts ?? rows!.flatMap(row => row.attempt ? [row.attempt] : []));
@@ -268,8 +286,8 @@ watch([tutorRequest, loading, active, submitting], ([request, restoring, running
   if (!goal.value.trim() || goal.value === run.value?.goal || goal.value === request.question) acceptTutor(request);
   void editGoal();
 }, { flush: "post" });
-watch(() => props.taskId, () => { detachTutor(); goal.value = ""; studyMode.value = undefined; });
-const canStart = computed(() => !tutorRequest.value && effectiveScope.value !== null && enabled.value && ready.value && !active.value && !submitting.value && goal.value.trim().length > 0);
+watch(() => props.taskId, () => { detachTutor(); goal.value = ""; studyMode.value = undefined; trial.value = undefined; });
+const canStart = computed(() => !noPractice.value && !tutorRequest.value && effectiveScope.value !== null && enabled.value && ready.value && !active.value && !submitting.value && goal.value.trim().length > 0);
 const progressText = computed(() => {
   if (!single.value || !active.value || run.value?.status === "awaiting_approval") return "";
   const stage = [...events.value].reverse().find(event => event.event_type === "model_started")?.payload.exercise_stage;
@@ -321,7 +339,7 @@ async function load(fresh = false, selectedSession?: string, selectedRun?: strin
   controller = null; cursor = 0;
   enabled.value = null; ready.value = false; loading.value = true; error.value = "";
   progressSequence++; progressRows.value = null; progressLoading.value = false; progressError.value = "";
-  submitting.value = false; revealing.value = false;
+  trialLoading.value = false; submitting.value = false; revealing.value = false;
   sessionId.value = ""; sourceRevision.value = undefined; run.value = null; artifact.value = null; events.value = []; answers.value = null; attempts.value = [];
   requestKey = ""; requestGoal = ""; sessionKey = randomUuid();
   recentRuns.value = []; historyLoaded.value = false;
@@ -344,6 +362,8 @@ async function load(fresh = false, selectedSession?: string, selectedRun?: strin
       const list = await studyCommand(task, { operation: "LIST" });
       if (current !== version) return;
       studyMode.value = list.mode;
+      trial.value = list.study_trial;
+      if (trial.value) practiceFormat.value = "single";
       sessions.value = list.sessions ?? [];
       const candidates = selectedSession ? [selectedSession] : sessions.value.slice(0, 20).map(session => session.session_id);
       for (const candidate of candidates) {
@@ -390,6 +410,7 @@ async function refresh(current: number, task: string, expectedKey?: string, sele
   // A completion snapshot can predate a save followed by a newer progress read,
   // including its feedback status and persisted check note.
   if (progressAtRead === progressSequence) {
+    if (response.study_trial) trial.value = response.study_trial;
     if (artifact.value?.questions.length) acceptProgress(response);
   }
   if (!goal.value && run.value) goal.value = run.value.goal;
@@ -400,7 +421,13 @@ async function start() {
   if (hasDrafts.value && !window.confirm("开始新的练习会离开本次未保存作答或核对文字。请先保存，或确认放弃这些修改。")) return;
   const current = ++version; const task = props.taskId; const text = goal.value.trim();
   controller?.abort(); clearTimeout(timer); revealing.value = false;
-  submitting.value = true; error.value = ""; progressSequence++; progressRows.value = null; progressLoading.value = false; progressError.value = ""; artifact.value = null; answers.value = null; events.value = []; attempts.value = []; cursor = 0;
+  trialLoading.value = false; submitting.value = true; error.value = ""; progressSequence++;
+  function clearPrevious() {
+    progressRows.value = null; progressLoading.value = false; progressError.value = "";
+    artifact.value = null; answers.value = null; events.value = []; attempts.value = []; cursor = 0;
+  }
+  // A different tab can consume the allowance between LIST and START.
+  if (!trial.value) clearPrevious();
   const selectedScope = effectiveScope.value ? JSON.parse(JSON.stringify(effectiveScope.value)) as LearningScope : undefined;
   const fingerprint=JSON.stringify([text, selectedScope, approvalRequired.value, practiceFormat.value]);
   if (requestGoal !== fingerprint || !requestKey) { requestKey = randomUuid(); requestGoal = fingerprint; }
@@ -419,6 +446,7 @@ async function start() {
       ...(selectedScope ? { learning_scope: selectedScope } : {}),
     });
     if (current !== version) return;
+    if (trial.value) clearPrevious();
     run.value = response.run ?? null; artifact.value = response.artifact ?? null;
     approval.value = response.approval ?? null;
     attempts.value = response.attempts ?? [];
@@ -429,6 +457,14 @@ async function start() {
   } catch (failure) {
     if (current === version) {
       error.value = modelError(failure, toUserFriendlyError(failure, "执行未能确认，可重试同一请求。"));
+      if (trial.value) {
+        const code = (failure as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        if (code?.startsWith("MODEL_TRIAL_")) {
+          await refreshTrial();
+          return;
+        }
+        clearPrevious();
+      }
       // A lost START response may already have created a run. Recover it before allowing another start.
       if (sessionId.value) {
         try { run.value = null; await refresh(current, task, requestKey); if (current === version && active.value) connect(current, task); } catch { /* Preserve original error. */ }
@@ -477,6 +513,7 @@ async function cancel() {
   try {
     const response = await studyCommand(props.taskId, { operation: "CANCEL", session_id: sessionId.value, run_id: run.value.run_id });
     if (current !== version) return;
+    if (response.study_trial) trial.value = response.study_trial;
     run.value = response.run ?? null; controller?.abort();
   } catch (failure) { if (current === version) error.value = toUserFriendlyError(failure, "取消未确认，请重试"); }
   finally { if (current === version) submitting.value = false; }
@@ -514,6 +551,15 @@ async function reveal() {
       <ChoiceReviewPanel v-if="courseRevision !== undefined && !demoPractice" :task-id="taskId" :revision="courseRevision" :refresh-key="choiceReviewVersion" @open="openReviewQuestion" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" @access-failure="$emit('accessFailure')" />
       <div v-if="!ready" role="status"><p>{{ readinessText }}</p><el-button text @click="$emit('navigate', 'overview')">查看处理进度</el-button><el-button text @click="load()">刷新状态</el-button></div>
       <p v-if="!lesson && run?.model_mode === 'mock' && !artifact" class="mode-label">演示模式：固定测试模型，用于验证流程。</p>
+      <div v-if="trial && !active" class="model-notice" role="status">
+        <span v-if="'blocked' in trial">{{ modelError(new Error(trial.blocked), "试学暂不可用，请联系维护者核对。") }}</span>
+        <template v-else>
+          练习模型还可调用 {{ trial.calls_left }} 次。出题需 {{ trial.practice_calls }} 次，检查思路需 {{ trial.feedback_calls }} 次。
+          <span v-if="noFeedback">可继续保存作答和订正。</span>
+          <span v-else-if="noPractice">剩余次数可用于检查思路。</span>
+        </template>
+        <el-button text :disabled="trialLoading" @click="refreshTrial">刷新次数</el-button>
+      </div>
       <div v-if="run && (!lesson || !artifact?.questions.length || active)" class="run-progress" :class="{ 'run-progress--ready': artifact }" aria-live="polite">
         <strong>{{ compact && artifact?.questions.length && run.status === 'succeeded' ? '练习已生成' : progressText || stateText }}</strong><small v-if="!lesson && artifact && run.model_mode === 'mock'">Mock 流程测试</small>
         <p v-if="!artifact" class="run-goal">{{ run.goal }}</p>
@@ -525,6 +571,7 @@ async function reveal() {
           </li>
         </ol></details>
         <p v-if="run.error_code === 'COURSE_UNAVAILABLE_OR_CHANGED'">课程已更新或不可用，请检查课程后开启新会话。</p>
+        <p v-else-if="trial && 'blocked' in trial && run.status === 'failed'">本次练习未完成，未发布新题。</p>
         <div v-else-if="run.error_code === 'SINGLE_EXERCISE_REJECTED' || run.error_code === 'MODEL_TOOL_CONTRACT' || run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">
           <p v-if="run.error_code === 'SINGLE_EXERCISE_REJECTED'">根据引用片段无法确认题目有可靠解答，已停止出题。请选中讲解方法和条件的片段，或调整学习目标。</p>
           <p v-else-if="run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">修改后的草稿仍未通过复核，没有发布练习。可以把目标缩小到一个具体步骤。</p>
@@ -571,7 +618,7 @@ async function reveal() {
           </header>
           <p v-else class="question-text"><strong>{{ index + 1 }}.</strong> {{ question.question }}</p>
           <component :is="question.kind === 'choice' ? PracticeChoiceForm : PracticeAnswerForm" v-bind="question.kind === 'choice' ? { question, sourceRevision, lesson, demoPractice } : {}" :ref="el => { if (el) answerForms.set(index, el as unknown as { showHistory: () => Promise<void> }); else answerForms.delete(index); }" v-if="run" :key="`${artifact.artifact_id}:${index}`" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact-id="artifact.artifact_id" :question-index="index" :attempt="attempts.find(a => a.question_index === index)" @draft-change="questionDrafts[index] = $event" @access-failure="$emit('accessFailure')" @saved="savedAttempt" @seek="(milliseconds: number, context: EvidenceSeekContext) => $emit('seek', milliseconds, context)" />
-          <PracticeFeedbackPanel :study-mode="studyMode" :single="single" :ref="el => { if (el) feedbackPanels.set(index, el as unknown as { showFeedback: (row: StudyFeedbackRun) => Promise<void> }); else feedbackPanels.delete(index); }" v-if="question.kind !== 'choice' && run && (!single || attempts.length) && (feedbackEnabled || feedbackRuns.some(f => f.question_index === index))" :key="`feedback:${artifact.artifact_id}:${index}`" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact-id="artifact.artifact_id" :question-index="index" :source-revision="sourceRevision" :enabled="feedbackEnabled" :answer-dirty="questionDrafts[index]" @draft-change="feedbackDrafts[index] = $event" :approval-required="approvalRequired" :attempt="attempts.find(a => a.question_index === index)" :initial="feedbackRuns.find(f => f.question_index === index)" :history="feedbackRuns.filter(f => f.question_index === index)" @progress-change="refreshProgress" @revise="single && (answers = null); chooseQuestion(index)" @access-failure="$emit('accessFailure')" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" />
+          <PracticeFeedbackPanel :study-mode="studyMode" :single="single" :ref="el => { if (el) feedbackPanels.set(index, el as unknown as { showFeedback: (row: StudyFeedbackRun) => Promise<void> }); else feedbackPanels.delete(index); }" v-if="question.kind !== 'choice' && run && (!single || attempts.length) && (feedbackEnabled || feedbackRuns.some(f => f.question_index === index))" :key="`feedback:${artifact.artifact_id}:${index}`" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact-id="artifact.artifact_id" :question-index="index" :source-revision="sourceRevision" :enabled="feedbackEnabled && !noFeedback" :answer-dirty="questionDrafts[index]" @draft-change="feedbackDrafts[index] = $event" :approval-required="approvalRequired" :attempt="attempts.find(a => a.question_index === index)" :initial="feedbackRuns.find(f => f.question_index === index)" :history="feedbackRuns.filter(f => f.question_index === index)" @progress-change="refreshProgress" @revise="single && (answers = null); chooseQuestion(index)" @access-failure="$emit('accessFailure')" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" />
           <p v-else-if="!single && question.kind !== 'choice' && !feedbackEnabled">证据反馈尚未启用，已保存作答和修改记录仍可查看。</p>
           <template v-if="single">
             <div v-if="answers?.[index]" class="answer single-key" :ref="el => { solutionRegion = el as HTMLElement | undefined }" tabindex="-1" role="region" aria-label="解题步骤">
@@ -625,7 +672,7 @@ async function reveal() {
         <p v-else-if="practiceFormat === 'open'">每组包含一道概念题和一道应用题。点击“解释并出题”才会开始生成，未保存的输入只保留在本页。</p>
       <div v-if="recruiterDemoEnabled && taskId === recruiterDemo.taskId" class="sample-goals"><p>Sample Course · 无需上传。先选一个目标，再执行；完成后可作答、查看反馈和 Trace。</p><el-button v-for="sample in demoGoals" :key="sample.label" :disabled="Boolean(active || submitting || basis || tutorRequest)" @click="goal = sample.goal">{{ sample.label }}</el-button><RouterLink to="/demo">演示说明与课程来源</RouterLink></div>
       <el-input v-model="goal" type="textarea" :rows="3" :maxlength="maxGoalLength" :placeholder="practiceFormat === 'single' ? '例如，给我一个新例子，练习判断下一步该怎么做。' : '例如，解释算法为什么需要停止条件，并结合课程给我两道题。'" aria-label="学习目标" />
-      <label v-if="!basis" class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting || basis || tutorRequest)"><option value="single">单题 · 分步解答</option><option value="open">两题 · 概念与应用（实验）</option><option v-if="run?.model_mode !== 'real'" value="choice">原文辨认与开放题（仅演示）</option></select></label>
+      <label v-if="!basis && !trial" class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting || basis || tutorRequest)"><option value="single">单题 · 分步解答</option><option value="open">两题 · 概念与应用（实验）</option><option v-if="run?.model_mode !== 'real'" value="choice">原文辨认与开放题（仅演示）</option></select></label>
       <p v-if="practiceFormat === 'choice'">选择题提交后显示结果；开放题提供反馈。</p>
       <label class="practice-approval"><input v-model="approvalRequired" type="checkbox" :disabled="Boolean(active) || practiceFormat === 'choice'" />发布前由我审批</label>
 

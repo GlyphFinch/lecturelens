@@ -97,17 +97,18 @@ def start_feedback(store, conn, parent, command, mode):
         (parent["session_id"],),
     ).fetchone():
         raise StudyError("SESSION_BUSY")
-    config = store.model_resolver(command.owner_id) if mode == "real" and store.model_resolver else None
+    config = store.model_snapshot(conn, command, mode, fmt)
     row = conn.execute(
-        "INSERT INTO study_run(run_id,session_id,request_key,goal,model_mode,model_config,task_kind,source_attempt_id,approval_required,learning_scope,practice_format,status) "
-        "VALUES (%s,%s,%s,%s,%s,%s,'feedback',%s,%s,%s,%s,%s) RETURNING *",
+        "INSERT INTO study_run(run_id,session_id,request_key,goal,model_mode,model_config,trial_hash,task_kind,source_attempt_id,approval_required,learning_scope,practice_format,status) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,'feedback',%s,%s,%s,%s,%s) RETURNING *",
         (
             str(uuid.uuid4()),
             parent["session_id"],
             command.request_key,
             f"第 {attempt['question_index'] + 1} 题第 {attempt['version']} 版作答的课程证据反馈",
             mode,
-            Jsonb(config) if config else None,
+            config,
+            store.trial_hash,
             command.attempt_id,
             command.approval_required,
             Jsonb(parent["learning_scope"]) if parent.get("learning_scope") is not None else None,

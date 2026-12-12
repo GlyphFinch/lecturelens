@@ -36,6 +36,7 @@ def create_app(*, tutor=None, trial_transport=None, **kwargs):
         configured = tutor is None and os.environ.get("TUTOR_ENABLED", "false").lower() == "true"
         # Reject before the base lifespan can initialize or start any provider worker.
         trial = None
+        app.state.study_trial = None
         java_url = os.environ.get("AGENT_JAVA_BASE_URL", "http://127.0.0.1:8080")
         combined = os.environ.get("TUTOR_WITH_REAL_STUDY", "false").lower() == "true"
         engine = os.environ.get("TUTOR_ENGINE", "p8")
@@ -55,7 +56,7 @@ def create_app(*, tutor=None, trial_transport=None, **kwargs):
             require_mock(os.environ.get("AGENT_LLM_MODE"))
         if configured:
             if live_trial:
-                from .trial import create_trial
+                from .trial import PairedAuthorization, create_trial
 
                 secret = kwargs.get("secret")
                 if secret is None:
@@ -68,6 +69,23 @@ def create_app(*, tutor=None, trial_transport=None, **kwargs):
                     transport=trial_transport,
                     search_authority=EvidenceAuthority(java_url, secret),
                 )
+                grant = trial.store.grant
+                if combined:
+                    from lecturelens_agent.study.acceptance_cost import (
+                        DEVELOPMENT_AGENT,
+                        verify_development_agent,
+                    )
+
+                    from .paired import PairedStudy
+
+                    if not isinstance(grant, PairedAuthorization) or grant.mode != "real":
+                        raise RuntimeError("TUTOR_STUDY_GRANT_REQUIRED")
+                    if grant.study_candidate != DEVELOPMENT_AGENT:
+                        raise RuntimeError("TUTOR_STUDY_BUILD_CHANGED")
+                    await run_in_threadpool(verify_development_agent)
+                    app.state.study_trial = PairedStudy(trial.store)
+                elif isinstance(grant, PairedAuthorization):
+                    raise RuntimeError("TUTOR_COMBINED_CONFIGURATION_INVALID")
                 # Reject the wrong target before the base app can run any DDL there.
                 await run_in_threadpool(trial.initialize)
             elif provider != "mock" or trial_transport is not None:

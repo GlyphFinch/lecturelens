@@ -197,6 +197,8 @@ def begin(store, run_id, token, key, tokens, metadata, detail):
         )
         if error:
             raise error
+        if store.trial:
+            store.trial.reserve(conn, run, key, metadata.get("exercise_stage"), fingerprint)
         metadata = {**metadata, "attempt": run["model_calls"] + 1, "operation_key": key}
         conn.execute(
             "UPDATE study_run SET model_calls=model_calls+1,reserved_tokens=reserved_tokens+%s "
@@ -224,6 +226,8 @@ def complete(store, run_id, token, key, metadata, payload, *, response=None, err
                 key,
             ),
         )
+        if store.trial and response is not None and error is None:
+            store.trial.complete(conn, run_id, key)
         store._event(conn, run_id, "model_finished" if error is None else "model_failed", metadata | payload)
 
 

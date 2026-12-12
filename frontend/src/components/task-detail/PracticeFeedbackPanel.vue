@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { modelError } from "../../api/models";
 import { studyCommand } from "../../api/study";
 import type { FeedbackNote, StudyAttempt, StudyCommand, StudyFeedbackRun, StudyResponse } from "../../api/study";
 import StudyApprovalPanel from "./StudyApprovalPanel.vue";
@@ -148,7 +149,7 @@ async function start() {
   } catch (failure) {
     if (current !== generation) return;
     if (mayHaveLostCourseAccess(failure)) emit("accessFailure");
-    message.value = "反馈请求未确认。请等待当前学习任务结束，或重试同一请求。";
+    message.value = modelError(failure, "反馈请求未确认。请等待当前学习任务结束，或重试同一请求。");
     try {
       const result = await studyCommand(props.taskId, { ...scope(), operation: "READ" });
       if (current !== generation) return;
@@ -238,7 +239,9 @@ defineExpose({ showFeedback });
     </div>
     <small v-if="single && offerFeedback && studyMode !== 'mock'">检查会将本版作答、题目和引用原文发送给练习模型。</small>
     <StudyApprovalPanel v-if="currentRun?.status === 'awaiting_approval' && approval" :task-id="taskId" :session-id="sessionId" :run-id="currentRun.run_id" :approval="approval" @decided="refresh" />
-    <p v-if="currentRun && ['failed', 'cancelled', 'budget_exceeded'].includes(currentRun.status)" role="status">{{ single && currentRun.resend_blocked ? '本次检查已停止。为避免重复调用，本版作答不会再次发送。' : currentRun.status === 'cancelled' ? '反馈已取消。' : '本次未完成可靠反馈，可以重试。' }}已保存作答不受影响。</p>
+    <p v-if="currentRun?.error_code?.startsWith('MODEL_TRIAL_')" role="status">{{ modelError(new Error(currentRun.error_code)) }}已保存作答不受影响。</p>
+    <p v-else-if="!enabled && currentRun?.status === 'failed' && !currentRun.resend_blocked" role="status">本次检查未完成，仍可查看已保存的作答。</p>
+    <p v-else-if="currentRun && ['failed', 'cancelled', 'budget_exceeded'].includes(currentRun.status)" role="status">{{ single && currentRun.resend_blocked ? '本次检查已停止。为避免重复调用，本版作答不会再次发送。' : currentRun.status === 'cancelled' ? '反馈已取消。' : '本次未完成可靠反馈，可以重试。' }}已保存作答不受影响。</p>
     <article v-if="feedback" :key="feedback.feedback_id" aria-live="polite">
       <h4>第 {{ feedback.answer_version }} 版作答的证据反馈</h4>
       <p v-if="feedback.content.mode === 'mock'">演示反馈，不代表模型判断。</p>

@@ -763,3 +763,83 @@ it('recovers a failed terminal read via the saved event cursor without starting 
     expect(vi.mocked(studyCommand).mock.calls.map(call => call[1].operation)).toEqual(['LIST', 'READ', 'READ', 'READ']);
   } finally { wrapper.unmount(); vi.useRealTimers(); }
 });
+
+it("shows the paired allowance before drafting and preserves the draft on revocation", async () => {
+  const study_trial = { calls_left: 3, practice_calls: 2, feedback_calls: 1 };
+  vi.mocked(studyCommand).mockResolvedValue({ mode: "real", sessions: [], study_trial });
+  const wrapper = mount(CourseAgentPanel, { props: { taskId: "task" }, global: { stubs } });
+  await flushPromises();
+  expect(wrapper.text()).toContain("练习模型还可调用 3 次");
+  expect(wrapper.find('select[aria-label="练习形式"]').exists()).toBe(false);
+  const goal = wrapper.get('textarea[aria-label="学习目标"]');
+  await goal.setValue("我想练习边界条件");
+  const button = (label: string) => wrapper.findAll("button").find(b => b.text() === label)!;
+  expect(button("出一道题").attributes("disabled")).toBeUndefined();
+  vi.mocked(studyCommand).mockResolvedValue({ study_trial: { blocked: "MODEL_TRIAL_CLOSED" } });
+  await button("刷新次数").trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("本次试学已结束");
+  expect(button("出一道题").attributes("disabled")).toBeDefined();
+  expect((goal.element as HTMLTextAreaElement).value).toBe("我想练习边界条件");
+  expect(vi.mocked(studyCommand).mock.calls.every(([, c]) => c.operation === "LIST")).toBe(true);
+  wrapper.unmount();
+});
+
+it("keeps the last call for coaching, then leaves the saved answer readable", async () => {
+  const study_trial = { calls_left: 1, practice_calls: 2, feedback_calls: 1 };
+  const attempt = { attempt_id: "a1", version: 1, question_index: 0, answer_text: "my reasoning", artifact_id: "artifact", created_at: "2026-12-12" };
+  vi.mocked(studyCommand).mockResolvedValue({
+    mode: "real", sessions: [{ session_id: "session", revision: 1 }], study_trial,
+    run: { ...run, practice_format: "single" }, artifact: { ...artifact, questions: artifact.questions.slice(0, 1) },
+    attempts: [attempt], feedback_enabled: true, practice_results: [{ question_index: 0, attempt, feedback_run: null, latest_feedback_status: null }],
+  });
+  const wrapper = mount(CourseAgentPanel, { props: { taskId: "task" }, global: { stubs } });
+  await flushPromises();
+  expect(wrapper.text()).toContain("剩余次数可用于检查思路");
+  expect(wrapper.text()).toContain("检查我的思路");
+  expect(wrapper.findAll("button").find(b => b.text() === "出一道题")!.attributes("disabled")).toBeDefined();
+  vi.mocked(studyCommand).mockResolvedValue({ study_trial: { ...study_trial, calls_left: 0 } });
+  await wrapper.findAll("button").find(b => b.text() === "刷新次数")!.trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("检查我的思路");
+  expect(wrapper.text()).toContain("可继续保存作答和订正");
+  expect(wrapper.findAll("textarea").some(item => item.element.value === attempt.answer_text)).toBe(true);
+  wrapper.unmount();
+});
+
+it("keeps the open exercise when another tab uses the remaining allowance before START", async () => {
+  let left = 3;
+  vi.mocked(studyCommand).mockImplementation(async (_task, command) => {
+    if (command.operation === "START") {
+      left = 1;
+      throw { response: { status: 409, data: { message: "MODEL_TRIAL_LIMIT" } } };
+    }
+    return {
+      mode: "real", sessions: [{ session_id: "session", revision: 1 }],
+      study_trial: { calls_left: left, practice_calls: 2, feedback_calls: 1 },
+      run: { ...run, practice_format: "single" }, artifact: { ...artifact, questions: artifact.questions.slice(0, 1) },
+    };
+  });
+  const wrapper = mount(CourseAgentPanel, { props: { taskId: "task" }, global: { stubs } });
+  await flushPromises();
+  await wrapper.get('textarea[aria-label="学习目标"]').setValue("新练习");
+  await wrapper.findAll("button").find(b => b.text() === "出一道题")!.trigger("click");
+  await flushPromises();
+  expect(wrapper.get(".study-artifact").text()).toContain("为什么需要停止条件");
+  expect(wrapper.text()).toContain("剩余次数可用于检查思路");
+  expect(vi.mocked(studyCommand).mock.calls.filter(([, c]) => c.operation === "START")).toHaveLength(1);
+  wrapper.unmount();
+});
+
+it("does not invite retries after the trial has an unknown provider outcome", async () => {
+  vi.mocked(studyCommand).mockResolvedValue({
+    mode: "real", sessions: [{ session_id: "session", revision: 1 }],
+    study_trial: { blocked: "MODEL_TRIAL_PENDING" },
+    run: { ...run, practice_format: "single", status: "failed", error_code: "MODEL_TIMEOUT" },
+  });
+  const wrapper = mount(CourseAgentPanel, { props: { taskId: "task" }, global: { stubs } });
+  await flushPromises();
+  expect(wrapper.text()).toContain("已暂停新的调用");
+  expect(wrapper.text()).not.toContain("稍后重试");
+  wrapper.unmount();
+});

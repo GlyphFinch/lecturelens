@@ -348,3 +348,32 @@ test('a rejected study draft can be revised without starting another run', async
   await expect(page.locator('.study-artifact')).toHaveCount(0);
   expect(starts).toBe(0);
 });
+
+test('paired trial checks the next exercise before sending and keeps a draft after stop', async ({ page }, testInfo) => {
+  let status = { calls_left: 3, practice_calls: 2, feedback_calls: 1 };
+  const commands = [];
+  await page.route('**/study/*command', async route => {
+    const { operation } = route.request().postDataJSON();
+    commands.push(operation);
+    if (operation !== 'LIST') return route.fallback();
+    return route.fulfill({ json: { code: '0', data: { mode: 'real', sessions: [], study_trial: status } } });
+  });
+  await openCourse(page, 'agent');
+  await expect(page.getByText(/练习模型还可调用 3 次/)).toBeVisible();
+  const input = page.getByRole('textbox', { name: '学习目标' });
+  const start = page.getByRole('button', { name: '出一道题', exact: true });
+  await input.fill('请让我自己判断循环何时结束');
+  await expect(start).toBeEnabled();
+  status = { calls_left: 1, practice_calls: 2, feedback_calls: 1 };
+  await page.getByRole('button', { name: '刷新次数' }).click();
+  await expect(start).toBeDisabled();
+  await expect(page.getByText('剩余次数可用于检查思路。')).toBeVisible();
+  status = { blocked: 'MODEL_TRIAL_CLOSED' };
+  await page.getByRole('button', { name: '刷新次数' }).click();
+  await expect(page.getByText(/本次试学已结束/)).toBeVisible();
+  await expect(input).toHaveValue('请让我自己判断循环何时结束');
+  await expect(start).toBeDisabled();
+  expect(commands.filter(op => ['START', 'START_FEEDBACK', 'CREATE_SESSION'].includes(op))).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  await screenshot(page, testInfo, 'trial-stopped');
+});

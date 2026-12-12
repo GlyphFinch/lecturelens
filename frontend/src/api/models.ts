@@ -28,6 +28,12 @@ export async function modelCommand<T = ModelCatalog>(command: Record<string, unk
   return response.data.data;
 }
 const messages: Record<string, string> = {
+  MODEL_TRIAL_SCOPE: "此账号或课程版本未开放练习试学。仍可阅读课程和已有记录。",
+  MODEL_TRIAL_LIMIT: "剩余试学次数不足，无法开始这次任务。你仍可保存作答和订正。",
+  MODEL_TRIAL_CLOSED: "本次试学已结束。你仍可回看记录和保存订正。",
+  MODEL_TRIAL_PENDING: "有练习调用尚未确认，已暂停新的调用。请刷新次数，若仍未确认请联系维护者核对。",
+  MODEL_TRIAL_SINGLE_ONLY: "本次试学只开放单题练习和对应的思路检查。",
+  MODEL_TRIAL_BUSY: "另一个练习任务尚未结束。请先完成或取消该任务。",
   MODEL_MANAGEMENT_DISABLED: "模型管理尚未启用，请先启用学习助手服务。",
   MODEL_MANAGEMENT_UNAVAILABLE: "模型管理服务暂不可用，请稍后重试。",
   MODEL_ORIGIN_NOT_ALLOWED: "此服务地址尚未开放，请由部署管理员加入允许的模型服务地址。",

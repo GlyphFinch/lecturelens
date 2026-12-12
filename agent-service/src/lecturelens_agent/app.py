@@ -116,10 +116,23 @@ def create_app(
                 lanes = bounded_setting(
                     "AGENT_RUN_CONCURRENCY", DEFAULT_RUN_CONCURRENCY, 1, MAX_RUN_CONCURRENCY
                 )
+                trial = getattr(app.state, "study_trial", None)
+                if flag("TUTOR_WITH_REAL_STUDY") and trial is None:
+                    raise RuntimeError("TUTOR_STUDY_GRANT_REQUIRED")
                 app.state.models = ModelRegistry(os.environ["AGENT_DATABASE_URL"], key)
                 await run_in_threadpool(app.state.models.initialize)
+                store = StudyStore(
+                    os.environ["AGENT_DATABASE_URL"], model_resolver=app.state.models.freeze, trial=trial
+                )
+                if mode == "real" and trial is None:
+                    # Do not turn an isolated trial into an unrestricted queue on restart.
+                    with store.connect() as conn:
+                        if conn.execute("SELECT to_regclass('tutor_flash_trial') AS ledger").fetchone()[
+                            "ledger"
+                        ]:
+                            raise RuntimeError("TUTOR_STUDY_GRANT_REQUIRED")
                 app.state.study = StudyRuntime(
-                    StudyStore(os.environ["AGENT_DATABASE_URL"], model_resolver=app.state.models.freeze),
+                    store,
                     course_authority(os.environ.get("AGENT_JAVA_BASE_URL", "http://127.0.0.1:8080"), key),
                     MockProvider() if mode == "mock" else RegistryProvider(app.state.models),
                     seconds=seconds,
@@ -332,6 +345,8 @@ def create_app(
         except ValidationError:
             raise HTTPException(422, "MODEL_CONFIGURATION_INVALID") from None
         try:
+            if getattr(app.state, "study_trial", None) and command.operation in {"PROBE", "DISCOVER"}:
+                raise StudyError("MODEL_TRIAL_SCOPE")
             result = await run_in_threadpool(app.state.models.command, command)
             return {"owner_id": command.owner_id, **result}
         except StudyError as error:
