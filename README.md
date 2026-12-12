@@ -1,6 +1,6 @@
 # LectureLens
 
-[本地候选与完整学习流程](docs/ll2/release.md) · [单题反馈、实测与局限](docs/ll2/feedback.md) · [2.0 设计与迁移计划](docs/ll2/README.md) · [单题练习、独立盲评与限制](docs/ll2/exercise.md) · [上轮 AI 实测](docs/ll2/ai-round.md) · [首轮工程基线](docs/ll2/verification.md) · Local development candidate. No deployment.
+[单用户试学边界](docs/ll2/paired-trial.md) · [本地候选与完整学习流程](docs/ll2/release.md) · [单题反馈、实测与局限](docs/ll2/feedback.md) · [2.0 设计与迁移计划](docs/ll2/README.md) · [单题练习、独立盲评与限制](docs/ll2/exercise.md) · [上轮 AI 实测](docs/ll2/ai-round.md) · [首轮工程基线](docs/ll2/verification.md) · Local development candidate. No deployment.
 
 LectureLens is an experimental Study Agent that helps you study lecture videos through synchronized transcripts, timestamped Tutor answers, and practice grounded in the course.
 
@@ -34,6 +34,7 @@ python3 scripts/demo/round3/launch.py down
 
 ## Known limitations
 
+- [Paired trials](docs/LIGHT_TUTOR_TRIAL.md#同时使用真实练习模型) require an isolated instance. One account can use single exercises and coaching within a separate call allowance for one course revision. Study has no shared monetary cap with Tutor.
 - The walkthrough uses scripted Tutor responses, fixed exercise content, and deterministic grading. It demonstrates the browser workflow. [Round 3 fixtures](fixtures/demo/round3/) · [Browser checks](frontend/tests/browser/round3Lesson.spec.mjs)
 - Real-model Tutor and Study Agent quality remains experimental. Evaluation results apply to their recorded courses, candidates, and configurations. [Tutor trial](docs/LIGHT_TUTOR_TRIAL.md) · [Study Agent evaluation](eval/phase-completion/FINAL_AU.md)
 - Long-course generation has not been validated. Open-ended automatic grading and long-term learner memory are planned. [Product scope and evaluation limits](docs/AGENT_PRODUCT_CONTRACT.md)

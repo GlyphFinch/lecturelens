@@ -1,6 +1,6 @@
 # Light Tutor 正常用户试学
 
-试学使用现有 Java 网关、课程上传、Vue Tutor 面板与 Python/PostgreSQL。DeepSeek 默认为关闭。一次试学收据只绑定一个用户、一门已导入的课程和一个 Evidence revision，在所有对话中累计最多 **3 次生成**、**USD 1**，有效期最多 24 小时。纯文本协议使用非流式 Chat Completions。费用遵循操作者当前授权和防循环规则。每次试学仍须提供有效收据。面板按已预留请求数显示剩余次数上限，换对话不会重置。 [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) [DeepSeek 模型与价格](https://api-docs.deepseek.com/quick_start/pricing/)
+试学使用现有 Java 网关、课程上传、Vue Tutor 面板与 Python/PostgreSQL。DeepSeek 默认为关闭。一次试学收据只绑定一个用户、一门已导入的课程和一个 Evidence revision，Tutor 在所有对话中累计最多 **3 次生成**、**USD 1**，有效期最多 24 小时。纯文本协议使用非流式 Chat Completions。费用遵循操作者当前授权和防循环规则。每次试学仍须提供有效收据。面板按已预留请求数显示剩余次数上限，换对话不会重置。 [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) [DeepSeek 模型与价格](https://api-docs.deepseek.com/quick_start/pricing/)
 
 ## 准备独立课程
 
@@ -18,15 +18,16 @@
 
 由独立栈操作者在收到明确的新授权后签发收据。以本人登录的 `GET /api/me` 返回的 `userId`、课程 URL 中的 task ID 和 `GET /api/tasks/<id>/evidence` 返回的 `revision` 为准。复核模型和峰值费率。原 E3 的库、收据与标记属于历史验收。 [DeepSeek 模型与价格](https://api-docs.deepseek.com/quick_start/pricing/)
 
-以下示例在 `agent-service/` 执行，使用已指向本次独立栈的 `AGENT_DATABASE_URL`。将前三个参数换成真实 scope，第四个参数使用稳定的私有绝对目录。数据库目标仅预置一次，重复执行会因唯一约束失败。收据示例有效一小时。
+以下示例在 `agent-service/` 执行，使用已指向本次独立栈的 `AGENT_DATABASE_URL`。将前三个参数换成真实 scope，第四个参数使用稳定的私有绝对目录。数据库目标仅预置一次，重复执行会因唯一约束失败。收据示例有效一小时。默认仅授权 Tutor。仅在[联用试学](#同时使用真实练习模型)时把下方的 `study_calls=0` 改为明确授权的练习模型调用次数，例如 `study_calls=3`。先确定模式再创建目标库记录。
 
 ```bash
 mkdir -m 700 /absolute/private-trial-state
+study_calls=0
 tutor_trial_owner=1
 tutor_trial_task=task_replace_with_your_course_id
 tutor_trial_revision=5
 .venv/bin/python - "$tutor_trial_owner" "$tutor_trial_task" "$tutor_trial_revision" \
-  /absolute/private-trial-state/receipt.json <<'PY'
+  /absolute/private-trial-state/receipt.json "$study_calls" <<'PY'
 import os
 import sys
 import uuid
@@ -37,7 +38,18 @@ import psycopg
 from lecturelens_agent.study.contracts import StudyScope
 from lecturelens_real_eval.tutor.flash_ledger import TARGET_SCHEMA, build_digest
 from lecturelens_real_eval.tutor.flash_provider import MODEL, MODEL_VERSION, PRICE_ID, digest
-from lecturelens_real_eval.tutor.trial import TrialAuthorization
+from lecturelens_real_eval.tutor.trial import PairedAuthorization, TrialAuthorization
+from lecturelens_agent.study.acceptance_cost import DEVELOPMENT_AGENT, verify_development_agent
+
+limit = int(sys.argv[5])
+if limit < 0:
+    raise SystemExit("Study allowance must be nonnegative")
+options = dict(version="lecturelens-light-tutor-trial-v1")
+if limit:
+    verify_development_agent()
+    options = dict(version="lecturelens-light-study-trial-v2", study_request_limit=limit,
+                   study_candidate=DEVELOPMENT_AGENT)
+authorization = PairedAuthorization if limit else TrialAuthorization
 
 scope = StudyScope(owner_id=int(sys.argv[1]), course_id=sys.argv[2], revision=int(sys.argv[3]))
 path = Path(sys.argv[4])
@@ -50,8 +62,8 @@ with psycopg.connect(os.environ["AGENT_DATABASE_URL"]) as conn:
     conn.execute(TARGET_SCHEMA)
     target, = conn.execute("INSERT INTO tutor_flash_target DEFAULT VALUES RETURNING target_id").fetchone()
 now = datetime.now(timezone.utc)
-receipt = TrialAuthorization(
-    version="lecturelens-light-tutor-trial-v1", mode="real",
+receipt = authorization(
+    **options, mode="real",
     grant_id=uuid.uuid4().hex, target_id=str(target), build_sha256=build_digest(),
     dataset_sha256=digest(scope.model_dump_json().encode()), scope=scope,
     model=MODEL, model_version=MODEL_VERSION, price_id=PRICE_ID,
@@ -74,7 +86,7 @@ PY
   printf '\n'
   TUTOR_FLASH_API_KEY="$tutor_trial_secret" \
   TUTOR_TRIAL_RECEIPT_FILE=/absolute/private-trial-state/receipt.json \
-  TUTOR_ENABLED=true TUTOR_ENGINE=light TUTOR_PROVIDER=deepseek-flash AGENT_LLM_MODE=mock \
+  TUTOR_ENABLED=true TUTOR_ENGINE=light TUTOR_PROVIDER=deepseek-flash TUTOR_WITH_REAL_STUDY=false AGENT_LLM_MODE=mock \
   exec .venv/bin/python -m uvicorn lecturelens_real_eval.tutor.app:create_app --factory \
     --host 127.0.0.1 --port 8090
 )
@@ -84,20 +96,32 @@ PY
 
 ## 同时使用真实练习模型
 
-仅供隔离的单用户测试实例。上面的默认命令将 Study 留在 Mock 模式。要验证[从一次回答到订正](ll2/release.md)，保留上面所有 Tutor 设置和有效收据，将命令中的 `AGENT_LLM_MODE=mock` 改为以下环境配置。
+仅用于独立的单用户试学实例。先排空旧队列，停止同库的其他 Agent 进程。按[模型配置](DEPLOYMENT.md)准备独立的 Study 路由、凭据和加密密钥。联用期间模型管理的网络探测和模型发现都关闭。按上节签发 v2 联用收据，保留 Tutor 环境配置，将启动命令中的 `TUTOR_WITH_REAL_STUDY=false AGENT_LLM_MODE=mock` 替换成下面四项。
 
 ```bash
 TUTOR_WITH_REAL_STUDY=true AGENT_LLM_MODE=real STUDY_AGENT_ENABLED=true STUDY_FEEDBACK_ENABLED=true
 ```
 
-- 启动前先排空旧任务。按 [Agent 模型配置](DEPLOYMENT.md) 单独配置 Study 的模型、凭据、加密密钥及额度。勿使用有其他用户或待执行任务的数据库。Study 能执行该实例的其他授权任务，**Tutor 收据只约束 Tutor**，其次数、金额、课程限制不会覆盖 Study。Study 也不会从 Tutor 读取密钥。
-- 仅 Light Tutor + deepseek-flash 且显式开启上述联用开关才允许这种组合。开启联用后缺少必要的模式设置、目标库不匹配、收据无效等情况会在 Study worker 启动前失败。代码摘要变更需使用匹配的新收据和独立试学库，保留旧记录供对账。
-- 练习从一个已完成回答中取得问题和证据引用，由学习者明确启动。检查思路另行调用，先向学习者说明数据发送和费用。单独打开练习页也能启动 Study。在共享服务提供独立的按用户授权、结算和停用机制之前，请勿向公众开放该组合。
-- 停止新任务并核对在途请求，关闭 `TUTOR_WITH_REAL_STUDY`，恢复 `AGENT_LLM_MODE=mock` 后重启。需要完全停用 Tutor 时一并关闭 `TUTOR_ENABLED`。真实 Study 的历史任务仍须按原模型配置和结算状态处理。
+- 两个服务共用收据的账号、课程、修订、有效期和停用标记。Tutor 仍有自己的次数和美元上限。Study 只限制单题和思路检查的模型调用次数，使用自己的模型和预算。普通媒体处理、课程 QA 和其他服务的费用不在收据内。
+- 练习可从课程页或指定 Tutor 引用开始。单题先为出题和求解检查两次余量，检查一版作答需要一次。按实际预留扣次，提前判定证据不足时可能少用。整个试学库一次只接受一个在途 Study 任务，等待审批也占用位置。页面可刷新剩余次数。未授权的账号或课程看不到余额。保存作答、订正和回看已有反馈继续受课程权限控制，不扣次。
+- 仅 v2 收据与匹配的 Study 代码、Tutor 摘要和数据库能开启联用。v1 收据无法升级权限。不要在已登记 Tutor 试学的库上启动普通真实 Study 服务。升级代码使用新的隔离试学库和收据，保留旧实例和外置记录供对账。
+
+### 停用、对账与回退
+
+在独立试学库执行下面的更新并确认一行。更新与模型调用预留竞争同一把行锁。提交后不再允许新预留。已经取得预留的调用仍可能发送或返回，停用不会撤回已发送的数据，也不会自动取消已入队的任务。
+
+```sql
+UPDATE tutor_flash_trial SET stop_code=coalesce(stop_code,'OPERATOR_STOP') WHERE singleton;
+SELECT count(*) AS reserved, count(completed_at) AS observed FROM trial_study_call;
+```
+
+保留 0600 的收据和同目录下的 `<grant_id>.dispatch/`、`<grant_id>.study/`，独立于数据库备份。Study 的外置标记是预留意图摘要。按 `run_id, operation_key` 关联 `study_model_call` 私下核对结果。取消、超时、进程中断或模型错误可能留下未确认项。未确认、标记缺失或恢复旧快照造成的差异都会暂停后续 Study 调用。只读对账，不删标记、不清零续跑。已观察的模型返回也不证明实际扣款。课程清理后不含课文和答案的扣次记录保留。
+
+停用后核对并结束在途任务。回到离线模式时同时关闭 `TUTOR_ENABLED`、`TUTOR_WITH_REAL_STUDY`，设置 `AGENT_LLM_MODE=mock` 后重启。需回退代码时先停止全部进程，核对待审批、排队和执行中任务。旧程序不识别新授权，禁止在试学库上运行旧真实 worker。保留新增的可空 `study_run.trial_hash` 和联用库的 `trial_study_call`，不回滚用户数据。
 
 ## 费用、权限和评审证据
 
-- 每个调用在发送前持久预留 **USD 0.319488**，根据供应商返回的有效 usage 结算。PostgreSQL 按收据串行控制累计请求和费用。超限、过期、未发布的已发送回合或未结算责任阻止下一次发送。外置发送标记须与账本一致，原位置应保留在数据库快照之外。
+- 每个 Tutor 调用在发送前持久预留 **USD 0.319488**，根据供应商返回的有效 usage 结算。PostgreSQL 按收据串行控制累计请求和费用。超限、过期、未发布的已发送回合或未结算责任阻止下一次发送。外置发送标记须与账本一致，原位置应保留在数据库快照之外。
 - Java 每次按登录用户和当前 revision 鉴权，Python 再校验收据 scope，并重新读取当前 Evidence 后发布。取消后回合不发布，已发请求仍可结算。重启可继续发布已接收的检查点，`reserved` 状态会停止。无检索证据的固定拒答不发生成请求。
 - 操作者从私有 PG 读取 `tutor_turn.checkpoint` 内的 `messages`、`provider_content`、`evidence`，并对照公开回合中的答复和 `citations`。按 `turn_id` 关联 `tutor_flash_call` 可取得请求与响应摘要、usage、费用、错误和发布状态。使用收据绑定版本的 `payload(messages, text_reply=True)` 可复算请求摘要。私有检查点随课程删除清理。人工评审分别记录教学完整性、引导质量、拒答和引用是否支持相邻陈述。
 - 本地预留约束使用公开峰值价格，供应商账单与模型路由仍需单独核对。离线 Mock 只验证执行、协议和权限。[联合实测](ll2/release.md)使用合成课程，尚无真人教学效果结论。
