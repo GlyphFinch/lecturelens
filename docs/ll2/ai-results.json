@@ -1,0 +1,148 @@
+{
+  "browser": {
+    "completion_tokens": 661,
+    "estimate_nano_usd": 1758936,
+    "prompt_cache_hit_tokens": 256,
+    "prompt_cache_miss_tokens": 3214,
+    "sends": 2,
+    "total_tokens": 4131
+  },
+  "fresh": {
+    "arms": {
+      "D": {
+        "all_turns_median_seconds": 1.778,
+        "answerable": 4,
+        "delivered": 5,
+        "grades": {
+          "factual": 1,
+          "pass": 4
+        },
+        "pass_by_task": {
+          "absent": 1,
+          "cross": 1,
+          "direct": 1,
+          "follow": 1,
+          "here": 0
+        },
+        "refusals": 1,
+        "required_in_citations": 4,
+        "required_in_context": 4,
+        "usage": {
+          "completion_tokens": 591,
+          "estimate_nano_usd": 2752572,
+          "prompt_cache_hit_tokens": 512,
+          "prompt_cache_miss_tokens": 6801,
+          "sends": 5,
+          "total_tokens": 7904
+        }
+      }
+    },
+    "sha256": {
+      "courses.json": "2e9c7d400910143622abb6f708feb685cbece273be2373c434db4c9353bf1395",
+      "rubric.json": "e640d5035f48c0023ef678d40355be47cfb353816c316d3cee73ce5c68d00c72",
+      "rules.md": "12e7ed213b43aeff6392cd1d2f140cd94148b95c50c6e0e92e5eeb49648fde17"
+    }
+  },
+  "paired": {
+    "arms": {
+      "A": {
+        "all_turns_median_seconds": 2.7035,
+        "answerable": 8,
+        "delivered": 8,
+        "grades": {
+          "coverage": 1,
+          "factual": 1,
+          "grounding": 1,
+          "pass": 5,
+          "product": 2
+        },
+        "pass_by_task": {
+          "absent": 2,
+          "cross": 0,
+          "direct": 2,
+          "follow": 1,
+          "here": 0
+        },
+        "refusals": 2,
+        "required_in_citations": 6,
+        "required_in_context": 7,
+        "usage": {
+          "completion_tokens": 2405,
+          "estimate_nano_usd": 8828124,
+          "prompt_cache_hit_tokens": 2304,
+          "prompt_cache_miss_tokens": 19761,
+          "sends": 10,
+          "total_tokens": 24470
+        }
+      },
+      "B": {
+        "all_turns_median_seconds": 2.13,
+        "answerable": 8,
+        "delivered": 10,
+        "grades": {
+          "factual": 1,
+          "grounding": 3,
+          "pass": 6
+        },
+        "pass_by_task": {
+          "absent": 2,
+          "cross": 0,
+          "direct": 2,
+          "follow": 0,
+          "here": 2
+        },
+        "refusals": 2,
+        "required_in_citations": 7,
+        "required_in_context": 7,
+        "usage": {
+          "completion_tokens": 1323,
+          "estimate_nano_usd": 5505912,
+          "prompt_cache_hit_tokens": 1152,
+          "prompt_cache_miss_tokens": 13038,
+          "sends": 10,
+          "total_tokens": 15513
+        }
+      }
+    },
+    "sha256": {
+      "courses.json": "c02cdae516ca8777c1633f6808d82275024ad7e500ccf43e3ae88460ea6eea55",
+      "rubric.json": "579bf77702316bedee4502b9f42dff00b584c0fb124b5bfb9c77d0b2007ec7a5",
+      "rules.md": "97976d6d0bf68970544d3dbc0a988578a8471ce315ce91db9e974ef2cb4e0699"
+    }
+  },
+  "price_id": "deepseek-flash-peak-usd-2026-11-09",
+  "study": {
+    "error": "MODEL_TOOL_CONTRACT",
+    "protocol_corrections": 1,
+    "tool_calls": 3,
+    "usage": {
+      "completion_tokens": 1163,
+      "estimate_nano_usd": 4413756,
+      "prompt_cache_hit_tokens": 5376,
+      "prompt_cache_miss_tokens": 9953,
+      "sends": 5,
+      "total_tokens": 16492
+    }
+  },
+  "study2": {
+    "error": "QUALITY_REPAIR_EXHAUSTED",
+    "protocol_corrections": 0,
+    "tool_calls": 6,
+    "usage": {
+      "completion_tokens": 3905,
+      "estimate_nano_usd": 9274236,
+      "prompt_cache_hit_tokens": 9856,
+      "prompt_cache_miss_tokens": 15097,
+      "sends": 9,
+      "total_tokens": 28858
+    }
+  },
+  "total": {
+    "completion_tokens": 10048,
+    "estimate_nano_usd": 32533536,
+    "prompt_cache_hit_tokens": 19456,
+    "prompt_cache_miss_tokens": 67864,
+    "sends": 41,
+    "total_tokens": 97368
+  }
+}

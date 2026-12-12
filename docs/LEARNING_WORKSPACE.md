@@ -4,6 +4,8 @@
 
 The default lesson keeps video and transcript next to the learning tools on desktop. At 1024px and below, switch between transcript and learning panels. Opening a Tutor source checks the course revision. Reviewing text or starting a note keeps playback in place. Use replay to move the player. The older continuous and classic views remain available.
 
+On a capable Light Tutor server, choose a subtitle or attach the current playhead to a question. The time stays fixed while playback advances. Remove the chip to send a course-wide question. The previous explicit focus may supply context for one follow-up. It does not seek the player or authorize any other source. If no subtitle covers the selected time, recover the draft and choose a different time. [Trial results](ll2/ai-round.md).
+
 Tutor uses course context. The strict scope picker belongs to QA and Study, not Tutor. Switching to notes and back within the same course preserves the next scope in memory. A saved Run retains its original scope. Only explicit learning actions start new work. Saved answer revisions remain immutable. Feedback can abstain or refer to a previous revision.
 
 ## State and recovery

@@ -61,6 +61,8 @@ Study re-route tuning 身份（7f97823，2026-11-13 起部署在线上做开发�
 
 `agent-service/tests/test_agent_lanes.py` 使用事件和屏障构造并发：如果路径仍是串行，测试会死锁并超时失败，而不是靠 sleep 判断。覆盖：其他课程建索引期间检索照常返回；查询槽位占满时建索引不受影响、查询仍有界拒绝；N 个查询同时处于 Embedding 中、第 N+1 个被拒；两个 Session 的 Run 同时处于模型 I/O 中，且预算计数、引用、答案隐藏、证据范围与串行一致；同一 Session 的 Run 按顺序串行；通道数上限；取消只影响一个 Run；事件流的增量、终止、续传、关闭默认值和鉴权。
 
-当前源码身份为 `study-content-fce4d4e7cf91a757`（`study/study_decision_agent_manifest.json`，66 个模块）。Study 决策模块负责工具参数、引用和 checkpoint 调用数据。运行时负责调度、预算和持久化。上一版由 `verify_study_evidence_transport_agent` 校验，测试夹具 `study-decision-prior-source.tar.gz` 保留了该版运行时源码。
+第二轮开发身份为 `study-content-5d4d80ff828f0da0`，由 `study/study_routing_agent_manifest.json` 核对。真实运行限制见[第二轮报告](ll2/ai-round.md)。
+
+此前源码身份为 `study-content-fce4d4e7cf91a757`（`study/study_decision_agent_manifest.json`，66 个模块）。Study 决策模块负责工具参数、引用和 checkpoint 调用数据。运行时负责调度、预算和持久化。上一版由 `verify_study_evidence_transport_agent` 校验，测试夹具 `study-decision-prior-source.tar.gz` 保留了该版运行时源码。
 
 Evidence 传输解耦版本为 `study-content-e027ef9e7ebd4d32`（`study/study_evidence_transport_agent_manifest.json`，65 个模块）。应用启动时选择 Evidence 传输，Study 使用共享 Evidence 契约。上一版 `study-content-b3b463fe687163cb` 由 `verify_study_error_boundary_agent` 和原始清单核对，测试从 `tests/fixtures/study-evidence-transport-prior-source.tar.gz` 恢复对应源码，再接续已有的历史夹具链。运行时在重新检索后仍拒绝已关闭的模板工具。首次拒答只有在检索工具可用且剩余调用足以完成检索和最终复核时才会触发改写检索。历史 T2/T3 仍对应 `study-content-2131d025b61561e5`，由 `verify_study_content_agent` 校验。

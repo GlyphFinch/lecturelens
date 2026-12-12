@@ -2,7 +2,9 @@
 
 ## 2.0 本地候选
 
-从本仓库根目录运行 `python3 scripts/demo/round3/launch.py up`。默认沿用 `ll-p07-round3`。独立测试请先导出唯一的 `LECTURELENS_ROUND3_INSTANCE`，用同一环境运行 `python3 scripts/demo/round3/launch.py down`。新实例沿用默认端口 5196，启动前检查占用。通用演示的 `LECTURELENS_DEMO_INSTANCE` 是另一套实例名。两者依次运行。启动时重新构建前端，已有 Java JAR 则直接复用，Java 改动后先执行 Maven package。普通栈的 `--real` 不会自动启用 Light Tutor。具体检查和已知限制见[本地复验](ll2/verification.md)。
+从本仓库根目录运行 `python3 scripts/demo/round3/launch.py up`。默认沿用 `ll-p07-round3`。独立测试请先导出唯一的 `LECTURELENS_ROUND3_INSTANCE`，用同一环境运行 `python3 scripts/demo/round3/launch.py down`。新实例沿用默认端口 5196，启动前检查占用。通用演示的 `LECTURELENS_DEMO_INSTANCE` 是另一套实例名。两者依次运行。启动时重新构建前端，当 JAR 缺失，或 pom.xml、src/main 文件时间晚于 JAR 时重新打包。切换到旧时间戳源码、删除类或跨分支回滚后，先在 backend 下运行 `bash mvnw -DskipTests clean package`。普通栈的 `--real` 不会自动启用 Light Tutor。具体检查和已知限制见[本地复验](ll2/ai-round.md)。
+
+Round 3 使用 MySQL outbox 认领和本地投递，无需启动 RocketMQ。只在回环地址、Mock ASR、关闭 broker、开启 Flyway 和处理管线的配置下启用。不要把该设置用于生产。常规演示仍走 RocketMQ。切换版本时先停止独立实例，保留卷，避免混用不同版本的 worker。
 
 本文说明如何在本机部署 LectureLens，并使用部署者自己的基础设施密码和 AI Provider 凭据。产品能力与验证数据见[项目主页](../README.md)。只想在本机看一遍完整流程时，`scripts/demo/up.sh`（默认 Mock，`--real` 使用自己的 OpenAI-compatible key）会自动完成下面的大部分步骤，见[一键启动](../README.md#一键启动)。
 

@@ -1,6 +1,6 @@
 # LectureLens
 
-[2.0 设计与迁移计划](docs/ll2/README.md) · [浏览器、性能与测试证据](docs/ll2/verification.md) · Local development candidate, not deployed.
+[2.0 设计与迁移计划](docs/ll2/README.md) · [AI 实测、失败案例和上线条件](docs/ll2/ai-round.md) · [首轮工程基线](docs/ll2/verification.md) · Local development candidate. No deployment.
 
 LectureLens is an experimental Study Agent that helps you study lecture videos through synchronized transcripts, timestamped Tutor answers, and practice grounded in the course.
 
