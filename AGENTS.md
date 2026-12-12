@@ -1,6 +1,6 @@
 # Project direction
 
-LectureLens is a course-grounded Study Agent project, currently experimental. The user's priority is Agent application engineering. Use [the product and architecture contract](docs/AGENT_PRODUCT_CONTRACT.md) when choosing the next implementation step.
+LectureLens is a course-grounded Study Agent project, currently experimental. The user's priority is Agent application engineering. Use [current product evidence](docs/ll2/exercise.md) and the [ownership contract](docs/AGENT_PRODUCT_CONTRACT.md) when choosing the next implementation step.
 
 ## Ownership
 
@@ -12,19 +12,20 @@ LectureLens is a course-grounded Study Agent project, currently experimental. Th
 
 ## Feature acceptance
 
+- Use the simplest workflow that fits the learner goal. Single exercises use a fixed problem/solution sequence. Require evidence that a model-selected action changes the outcome before adding a planning loop.
 - For an Agent capability, identify the learner goal, model-selected tools, observations that affect the next decision, stored outcome, and failure/stop conditions.
 - Keep tool calls bounded, authorized and replayable. Preserve cancellation, persistent budgets, version fences, idempotency and checkpoint recovery.
 - Report execution/protocol tests separately from real-model task quality. Deterministic providers verify mechanics, not model intelligence.
 - Preserve failed evaluation trials, frozen candidate identity and held-out data boundaries. Do not relabel evaluated incorrect outputs as successes to pass a gate.
-- Frozen evaluation candidates (AU, Phase 1-E/E3) are historical evidence: never edit them. A product behavior change creates a new candidate with independent fresh holdout data. A frozen trial's protocol limits bind only that trial. Current Study Agent status: [FINAL_AU](eval/phase-completion/FINAL_AU.md).
+- Frozen evaluation candidates (AU, Phase 1-E/E3) are historical evidence: never edit them. A product behavior change creates a new candidate with independent fresh holdout data. A frozen trial's protocol limits bind only that trial. Historical Study Agent status in [FINAL_AU](eval/phase-completion/FINAL_AU.md).
 - Every length, count or deadline limit needs a product, UI, cost or safety reason. Define it once and share it across schema, prompt and tests. Do not fit output to a limit with compression prompts, truncation or repair loops.
 - For Study identity run `.venv/bin/python -c "from lecturelens_agent.study.acceptance_cost import DEVELOPMENT_AGENT, verify_development_agent; print(DEVELOPMENT_AGENT, verify_development_agent())"` in `agent-service/`. For Tutor record the Git commit and `flash_ledger.build_digest()`. Preserve earlier manifests and their verification fixtures.
-- Use [the latest trial report](docs/ll2/ai-round.md) to separate exploratory comparisons from independent evaluations. Report every assigned item, including non-delivery. Score retrieval, factual support, learning goals and execution separately. Do not use a known goal as fresh holdout evidence.
+- Use [the latest trial report](docs/ll2/exercise.md) to separate exploratory comparisons from independent evaluations. Report every assigned item, including non-delivery. Score retrieval, factual support, learning goals and execution separately. Do not use a known goal as fresh holdout evidence.
 - Prefer changes that improve the Agent learning flow, observations, context, tools or measured task outcomes. Backend-only platform expansion needs a concrete dependency in that flow.
 
 ## Verification and communication
 
-- For Agent runtime changes, use meaningful Python tests and a separate PostgreSQL test database. Skipped database tests are not a complete pass. Follow the linked L2 documents for real-provider evaluation.
+- For Agent runtime changes, use meaningful Python tests and a separate PostgreSQL test database. Skipped database tests are not a complete pass. For new exercise trials, freeze the candidate and course materials before execution. Use the offline reconciliation instructions in the latest trial report.
 - Each worktree uses its own `agent-service/.venv` (`uv sync --frozen --offline`); another worktree's venv imports that worktree's code. The test database must be named `lecturelens_agent_test`. Report failures caused by missing frozen fixtures (`PHASE1D_FAILURE_ZIP`, the acceptance database) separately from regressions.
 - Run checks appropriate to the changed layer; documentation-only edits do not require starting the service stack.
 - For long local development checks, use `scripts/dev/run_check.py` and [the process execution guide](docs/LOCAL_CHECK_EXECUTION.md). Cancel the new supervisor and wait for its terminal record; do not suspend a sudo child or use broad process-name matching. Keep frozen evaluation runners and evidence unchanged.

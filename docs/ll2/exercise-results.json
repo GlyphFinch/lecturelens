@@ -1,0 +1,208 @@
+{
+  "early": {
+    "candidate": "study-content-388fd8584f1e7bb5",
+    "inputs": {
+      "courses.json": "3958cf2a89db0ea8b1a610571fd7280e40f54a086002bf40d5de8a52a93e8183",
+      "rubric.json": "a6c7428670814b12b45110878b77ce94b757368a446d7a83ec87a4e4b9e5db6a",
+      "rules.md": "f620cda0c11dbc1216f8b019e93a294973b3f861387a0acc393d64baf5b4a7bf"
+    },
+    "median_seconds": 5.8335,
+    "sends": 10,
+    "supported": {
+      "FAIL": 1,
+      "PASS": 2,
+      "UNDELIVERED": 1,
+      "assigned": 4,
+      "exercises": 3
+    },
+    "unsupported": {
+      "PASS": 2,
+      "assigned": 2,
+      "exercises": 0
+    }
+  },
+  "final": {
+    "candidate": "study-content-294a75c81ed14744",
+    "inputs": {
+      "courses.json": "fafd443161f3d5b48dc2f356857e0fcd4465b5d54835e76dd0ed1e53f1ad4f20",
+      "rubric.json": "05764bdeab3f119a01b087ce34c9c363402761a36c2fe0cbe27afb706a075e0f",
+      "rules.md": "f620cda0c11dbc1216f8b019e93a294973b3f861387a0acc393d64baf5b4a7bf"
+    },
+    "median_seconds": 18.2415,
+    "sends": 10,
+    "supported": {
+      "PASS": 4,
+      "assigned": 4,
+      "exercises": 4
+    },
+    "unsupported": {
+      "PASS": 2,
+      "assigned": 2,
+      "exercises": 0
+    }
+  },
+  "development": [
+    {
+      "model": "deepseek-flash",
+      "context": "timeline",
+      "goal_index": 0,
+      "accepted": true,
+      "passed": false
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "context": "timeline",
+      "goal_index": 0,
+      "accepted": true,
+      "passed": false
+    },
+    {
+      "model": "deepseek-flash",
+      "context": "rank",
+      "goal_index": 1,
+      "accepted": true,
+      "passed": false
+    },
+    {
+      "model": "deepseek-flash",
+      "context": "rank",
+      "goal_index": 0,
+      "accepted": true,
+      "passed": true
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "context": "rank",
+      "goal_index": 1,
+      "accepted": true,
+      "passed": false
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "context": "timeline",
+      "goal_index": 1,
+      "accepted": false,
+      "passed": true
+    },
+    {
+      "model": "deepseek-flash",
+      "context": "timeline",
+      "goal_index": 1,
+      "accepted": true,
+      "passed": false
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "context": "rank",
+      "goal_index": 0,
+      "accepted": false,
+      "passed": true
+    }
+  ],
+  "browser": {
+    "starts": 1,
+    "reveals": 2,
+    "history": 2,
+    "seek": true,
+    "actual": 136,
+    "overflow": false
+  },
+  "usage": {
+    "M": {
+      "hit": 3712,
+      "miss": 14149,
+      "output": 8051,
+      "tokens": 25912,
+      "requests": 16,
+      "nanoUSD": 14461654,
+      "start": "2026-12-12T15:44:59+00:00",
+      "end": "2026-12-12T15:45:59+00:00",
+      "limit": 16
+    },
+    "G": {
+      "hit": 2048,
+      "miss": 9706,
+      "output": 1570,
+      "tokens": 13324,
+      "requests": 5,
+      "nanoUSD": 9559616,
+      "start": "2026-12-12T15:46:19+00:00",
+      "end": "2026-12-12T15:46:38+00:00",
+      "limit": 12
+    },
+    "W": {
+      "hit": 384,
+      "miss": 5702,
+      "output": 2919,
+      "tokens": 9005,
+      "requests": 7,
+      "nanoUSD": 6291792,
+      "start": "2026-12-12T15:54:43+00:00",
+      "end": "2026-12-12T15:56:00+00:00",
+      "limit": 8
+    },
+    "H": {
+      "hit": 3328,
+      "miss": 5225,
+      "output": 1967,
+      "tokens": 10520,
+      "requests": 10,
+      "nanoUSD": 7416376,
+      "start": "2026-12-12T15:57:17+00:00",
+      "end": "2026-12-12T15:57:50+00:00",
+      "limit": 12
+    },
+    "R": {
+      "hit": 0,
+      "miss": 3744,
+      "output": 21637,
+      "tokens": 25381,
+      "requests": 4,
+      "nanoUSD": 45312300,
+      "start": "2026-12-12T16:00:39+00:00",
+      "end": "2026-12-12T16:04:45+00:00",
+      "limit": 6
+    },
+    "L": {
+      "hit": 1664,
+      "miss": 916,
+      "output": 4072,
+      "tokens": 6652,
+      "requests": 3,
+      "nanoUSD": 8703728,
+      "start": "2026-12-12T16:04:57+00:00",
+      "end": "2026-12-12T16:05:48+00:00",
+      "limit": 4
+    },
+    "B": {
+      "hit": 5120,
+      "miss": 4600,
+      "output": 6892,
+      "tokens": 16612,
+      "requests": 10,
+      "nanoUSD": 16794800,
+      "start": "2026-12-12T16:07:45+00:00",
+      "end": "2026-12-12T16:09:30+00:00",
+      "limit": 12
+    },
+    "V": {
+      "hit": 1024,
+      "miss": 1042,
+      "output": 2615,
+      "tokens": 4681,
+      "requests": 2,
+      "nanoUSD": 5887948,
+      "start": "2026-12-12T16:09:54+00:00",
+      "end": "2026-12-12T16:10:28+00:00",
+      "limit": 2
+    },
+    "total": {
+      "hit": 17280,
+      "miss": 45084,
+      "output": 49723,
+      "tokens": 112087,
+      "requests": 57,
+      "nanoUSD": 114428214
+    }
+  }
+}

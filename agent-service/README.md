@@ -15,7 +15,9 @@ Python/FastAPI + LangGraph + PostgreSQL/pgvector，负责课程学习任务的�
 
 浏览器请求经 Java 鉴权和课程就绪检查后进入签名命令入口。Session 固定 owner/course/revision，同一 Session 最多一个活跃 Run；每个进程的一个后台 worker 从 PostgreSQL 队列依次领取任务。
 
-执行循环是 **model → tool → observation → 下一次决策或停止**。模型通过标准 `tool_calls` 选择检索、相邻证据补读、有界计算、练习草稿或证据不足报告；草稿经过目标条件、字段引用、答案一致性与课程方法范围复核，最多提交两份候选。程序保存解释、练习与私有答案，或保存证据不足产物。受限 Python AST 工具没有导入、I/O、循环或任意方法执行能力；计算正确不等于课程支持。
+普通跟课页通过 START 的 `practice_format=single` 使用[单题工作流](../docs/ll2/exercise.md)。整课使用混合检索及相邻原文，选段只取选中证据。决策模型生成题面或报告证据不足，复核模型独立求解或拒绝，最多两次生成。单题的 LangGraph 节点复用调用日志和审批，不主动修复或改题。必须同步部署 Java 检索及 Python MCP 契约。未指定题型的旧调用仍使用开放题组。
+
+实验性两题模式的执行循环是 **model → tool → observation → 下一次决策或停止**。模型通过标准 `tool_calls` 选择检索、相邻证据补读、有界计算、练习草稿或证据不足报告；草稿经过目标条件、字段引用、答案一致性与课程方法范围复核，最多提交两份候选。程序保存解释、练习与私有答案，或保存证据不足产物。受限 Python AST 工具没有导入、I/O、循环或任意方法执行能力；计算正确不等于课程支持。
 
 作答保存为不可变版本。反馈是引用精确 `source_attempt_id` 的独立 Run，复用队列、预算、模型快照和恢复协议。`STUDY_FEEDBACK_ENABLED` 未设置时默认关闭；示例模板显式设置为 true。真实浏览器及用户人工审阅尚未完成。课程所有者保存作答后主动请求反馈，不自动调用模型、不对其他用户开放课程，也不作为成绩。见[工具与执行协议](../docs/L2_STUDY_AGENT.md)、[复核机制](../docs/L2_QUALITY_REVIEW.md)及[学习交互](../docs/L3_LEARNING_FLOW.md)。
 
@@ -71,7 +73,7 @@ AGENT_TEST_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:PORT/lecturelens_a
 
 测试使用确定性模型/向量夹具和真实 PostgreSQL，覆盖权限、取消、幂等、进程恢复、预算及删除。未设置测试数据库时相关用例会 skip，不能报告为完整通过。CI 提供独立数据库；真实模型质量按[质量评测说明](../docs/L2_QUALITY_EVALUATION.md)单独验证，Java `DenseRetrievalLiveIT` 只验证检索契约。
 
-验证 Study 的导入边界时，在 `agent-service/` 用 Import Linter 执行 `PYTHONPATH=src lint-imports --no-cache`。
+验证 Study 的导入边界时，在 `agent-service/` 用 Import Linter 执行 `PYTHONPATH=src uvx --from import-linter lint-imports --no-cache`。
 
 - **Trace / Replay：** `python -m lecturelens_agent.study.trace_cli` 导出私有 Trace、启动授权的新 Run Replay 和比较结果；需要运维数据库访问及 Java 用户登录，读取前后重新授权。[用法与真实失败](../eval/agent-trace-phase-b/README.md)
 - **持久记录指标：** `python -m lecturelens_agent.study.metrics_report --records FILE.jsonl --output-dir NEW_DIR` 或 `--database` 只读汇总 Run 终态、工具结局、模型用量与延迟；每项附样本量/UTC 范围，未记录金额和节点耗时标不可得。[统一口径与命令](../docs/STUDY_METRICS.md)

@@ -1,6 +1,6 @@
 # LectureLens
 
-[2.0 设计与迁移计划](docs/ll2/README.md) · [AI 实测、失败案例和上线条件](docs/ll2/ai-round.md) · [首轮工程基线](docs/ll2/verification.md) · Local development candidate. No deployment.
+[2.0 设计与迁移计划](docs/ll2/README.md) · [单题练习、独立盲评与限制](docs/ll2/exercise.md) · [上轮 AI 实测](docs/ll2/ai-round.md) · [首轮工程基线](docs/ll2/verification.md) · Local development candidate. No deployment.
 
 LectureLens is an experimental Study Agent that helps you study lecture videos through synchronized transcripts, timestamped Tutor answers, and practice grounded in the course.
 
@@ -13,7 +13,7 @@ LectureLens is an experimental Study Agent that helps you study lecture videos t
 - **Watch and read together.** Follow the translated transcript as the video plays, switch to bilingual text, or jump to a chapter or transcript segment. [Course navigation](docs/COURSE_POSITION.md)
 - **Ask Tutor and replay the evidence.** Ask a course question, open a timestamped source to read the excerpt, then replay that point in the lecture. [Tutor](docs/P8_TUTOR.md)
 - **Recall before replay.** Turn a verified source into your own question, hide your explanation, then check it and mark whether to revisit. These notes stay in this browser, scoped to the account and course.
-- **Practice and review.** Submit a course-based multiple-choice exercise, see the result and its supporting excerpt, and revisit missed questions. [Exercises](docs/P9_EVIDENCE_CHOICE.md) · [Review](docs/P10_CHOICE_REVIEW.md)
+- **Practice and revise.** In the ordinary lesson view, start a single exercise from a question, save an attempt, compare the worked solution and return to the cited video. Multiple choice is a Mock demonstration. [Exercises](docs/P9_EVIDENCE_CHOICE.md) · [Review](docs/P10_CHOICE_REVIEW.md)
 - **Prepare your own material.** Import a lecture video, use embedded subtitles when available or run speech recognition, and prepare translations and study materials. [Media ingestion](docs/ARCHITECTURE.md#媒体摄取与异步任务)
 
 ## Quick start
@@ -81,13 +81,13 @@ flowchart LR
     J -->|"课程问答 RAG"| LLM["模型 Provider"]
     J -->|"签名请求"| A["Python / FastAPI / LangGraph"]
     A -->|"Light Tutor 生成"| LLM
-    A -->|"Study Agent 选择工具并复核"| LLM
+    A -->|"单题出题与求解，或实验性多步任务"| LLM
     A -->|"CHECK / SEARCH / READ / WINDOW<br/>每次调用由 Java 校验"| J
     A --> PG[("PostgreSQL / pgvector<br/>Session · Run · checkpoint · 向量索引")]
 ```
 
 - **Java 管课程事实与权限，Python 管执行。** Java 校验课程所有权及 Evidence 版本和删除状态。Python 管理 Agent 执行与派生索引。
-- **课程问答、Tutor 与 Study Agent 各有独立路径。** 课程问答走检索增强生成；Light Tutor 走单次生成；Study Agent 根据检索或工具结果决定下一步，并在发布学习产物前复核。
+- **课程问答、Tutor 与 Study Agent 各有独立路径。** 课程问答走检索增强生成。Light Tutor 走单次生成。普通跟课页默认提供单题练习，由两次独立调用分别出题和求解。实验性两题模式保留模型多步选工具的能力。
 - **Study Run 的预算与恢复状态持久化。** 调用前记录预算，恢复后继续沿用；未通过复核的草稿不发布。取消、恢复与执行记录见[审批与恢复](docs/STUDY_APPROVAL_RECOVERY.md)。
 
 参见[架构文档](docs/ARCHITECTURE.md)、[设计取舍](docs/DESIGN_TRADEOFFS.md)和[仓库导览](docs/PROJECT_MAP.md)。
@@ -95,7 +95,7 @@ flowchart LR
 ### 能力状态与验证
 
 - **已实现。** 视频摄取与资料导出、字幕定位、课程问答、Evidence 权限与版本校验，以及 Study Session / Run 持久化。课程问答需要有效的当前课程引用。引用通过系统校验后，读者仍应核对原文是否支持回答。 [课程问答评测](eval/l4-benchmark/README.md) · [跨用户隔离实验](eval/multi-user-phase-e/README.md)
-- **实验性。** Study Agent 的解释与练习、Light Tutor、作答后的证据反馈。Round 3 多轮 Tutor、证据闪卡和错题回看使用 Mock 数据。 [Study Agent](docs/L2_STUDY_AGENT.md) · [学习交互](docs/L3_LEARNING_FLOW.md) · [证据闪卡](docs/P7_EVIDENCE_FLASHCARDS.md)
+- **实验性。** [随堂练习与分步订正](docs/ll2/exercise.md)、Study Agent 的解释与练习、Light Tutor、作答后的证据反馈。Round 3 多轮 Tutor、证据闪卡和错题回看使用 Mock 数据。 [Study Agent](docs/L2_STUDY_AGENT.md) · [学习交互](docs/L3_LEARNING_FLOW.md) · [证据闪卡](docs/P7_EVIDENCE_FLASHCARDS.md)
 - **计划中。** 开放题自动评分、长期学习记忆、在未见课程上的系统性评测。 [产品阶段](docs/PRODUCT_STAGES.md)
 
 [L4 基准](eval/l4-benchmark/README.md)保留课程问答、Light Tutor 和 Study Agent 在固定数据及配置上的历史对照，包括产品失败和引用核查限制。[评测索引](eval/README.md)保留候选、冻结数据和失败试验。[CI 配置](.github/workflows/ci.yml)记录自动化检查与文档变更的触发规则。长时课程生成尚未验证。
