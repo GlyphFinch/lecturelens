@@ -309,35 +309,6 @@ def feedback_graph(runtime, run, token, saver, provider, state_type):
         return evidence
 
     def call(messages, schemas, review=False):
-        # Retry transport failures once, never invalid content or review rejection.
-        # Each attempt goes through reserve(); the Run's model-call/token/deadline
-        # limits remain authoritative, including checkpoint recovery.
-        for attempt in range(2):
-            try:
-                return call_once(messages, schemas, review)
-            except StudyError as error:
-                row = guard()
-                if (
-                    attempt
-                    or error.code not in {"MODEL_TIMEOUT", "MODEL_UNAVAILABLE"}
-                    or row["model_calls"] >= RUN_MODEL_CALL_LIMIT
-                    or (row["deadline"] - datetime.now(timezone.utc)).total_seconds() <= 5
-                ):
-                    raise
-                store.event(
-                    run["run_id"],
-                    token,
-                    "model_retry_scheduled",
-                    {
-                        "retry": 1,
-                        "task_kind": "feedback",
-                        "error_code": error.code,
-                        "failure_category": failure_category(error.code),
-                    },
-                )
-        raise AssertionError("unreachable")
-
-    def call_once(messages, schemas, review=False):
         row = guard()
         max_tokens = 900
         tokens = (
@@ -390,8 +361,7 @@ def feedback_graph(runtime, run, token, saver, provider, state_type):
             if not isinstance(response, dict):
                 raise StudyError("MODEL_FEEDBACK_CONTRACT")
         except (StudyError, BudgetExceeded) as error:
-            # A per-call timeout is recoverable only while the persisted Run
-            # deadline, cancellation and revision guards still allow progress.
+            # A timeout does not prove the provider discarded the request.
             guard()
             code = "MODEL_TIMEOUT" if isinstance(error, BudgetExceeded) else error.code
             complete(

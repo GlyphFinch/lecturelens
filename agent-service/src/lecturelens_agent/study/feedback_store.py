@@ -55,6 +55,22 @@ def start_feedback(store, conn, parent, command, mode):
         ):
             raise StudyError("REQUEST_KEY_CONFLICT")
         return store._view(conn, prior)
+    single = parent["practice_format"] == "single"
+    if single:
+        # The parent row is locked. A second tab can attach to the first assessment
+        # even with a different request key. Never repeat an uncertain provider call.
+        existing = conn.execute(
+            f"""SELECT * FROM study_run WHERE source_attempt_id=%s AND practice_format='single'
+                AND model_mode=%s AND (status IN ({ACTIVE_SQL},'succeeded')
+                OR error_code IN ('MODEL_TIMEOUT','MODEL_UNAVAILABLE','MODEL_OUTCOME_UNKNOWN','MODEL_INPUT_CHANGED','MODEL_JOURNAL_VERSION_CHANGED'))
+                ORDER BY created_at DESC LIMIT 1""",
+            (command.attempt_id, mode),
+        ).fetchone()
+        if existing:
+            if existing["approval_required"] != command.approval_required:
+                raise StudyError("REQUEST_KEY_CONFLICT")
+            return store._view(conn, existing)
+    fmt = "single" if single else "open"
     if conn.execute(
         f"SELECT 1 FROM study_run WHERE session_id=%s AND status IN ({ACTIVE_SQL})",
         (parent["session_id"],),
@@ -62,8 +78,8 @@ def start_feedback(store, conn, parent, command, mode):
         raise StudyError("SESSION_BUSY")
     config = store.model_resolver(command.owner_id) if mode == "real" and store.model_resolver else None
     row = conn.execute(
-        "INSERT INTO study_run(run_id,session_id,request_key,goal,model_mode,model_config,task_kind,source_attempt_id,approval_required,learning_scope,status) "
-        "VALUES (%s,%s,%s,%s,%s,%s,'feedback',%s,%s,%s,%s) RETURNING *",
+        "INSERT INTO study_run(run_id,session_id,request_key,goal,model_mode,model_config,task_kind,source_attempt_id,approval_required,learning_scope,practice_format,status) "
+        "VALUES (%s,%s,%s,%s,%s,%s,'feedback',%s,%s,%s,%s,%s) RETURNING *",
         (
             str(uuid.uuid4()),
             parent["session_id"],
@@ -74,7 +90,8 @@ def start_feedback(store, conn, parent, command, mode):
             command.attempt_id,
             command.approval_required,
             Jsonb(parent["learning_scope"]) if parent.get("learning_scope") is not None else None,
-            stored_status(parent, "queued"),
+            fmt,
+            stored_status(parent | {"task_kind": "feedback", "practice_format": fmt}, "queued"),
         ),
     ).fetchone()
     store._event(conn, row["run_id"], "run_queued", {})

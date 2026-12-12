@@ -1154,6 +1154,7 @@ async function confirmRetryTask() {
 @media (max-width: 1024px) {
   .follow-lesson { --lesson-width: min(720px, 100vw - 28px); width: var(--lesson-width); padding-top: 14px; }
   /* Keep the first step and the revised answer below the pinned player and lesson tabs. */
+  .course-layout--follow.with-single-exercise :deep(.practice-feedback),
   .course-layout--follow.with-single-exercise :deep(.single-key),
   .course-layout--follow.with-single-exercise :deep(.practice-answer textarea) {
     scroll-margin-top: calc(var(--lesson-mobile-header-height) + var(--lesson-width) * 9 / 16 + 60px);

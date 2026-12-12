@@ -27,20 +27,28 @@ class LearningScope(Contract):
         return self
 
 
-ACTIVE_SQL = "'queued','running','awaiting_approval','queued_scoped_v1','running_scoped_v1','awaiting_approval_scoped_v1','queued_cards_v1','running_cards_v1','queued_choice_v1','running_choice_v1','queued_single_v1','running_single_v1','awaiting_approval_single_v1'"
+_SUFFIXES = ("", "_scoped_v1", "_cards_v1", "_choice_v1", "_single_v1", "_coach_v1")
+POLL_SQL = ",".join(f"'{state}{suffix}'" for suffix in _SUFFIXES for state in ("queued", "running"))
+ACTIVE_SQL = (
+    POLL_SQL
+    + ","
+    + ",".join(
+        f"'awaiting_approval{suffix}'" for suffix in _SUFFIXES if suffix not in ("_cards_v1", "_choice_v1")
+    )
+)
 
 
 def public_status(status):
-    return (
-        status.removesuffix("_scoped_v1")
-        .removesuffix("_cards_v1")
-        .removesuffix("_choice_v1")
-        .removesuffix("_single_v1")
-    )
+    for suffix in _SUFFIXES[1:]:
+        if status.endswith(suffix):
+            return status.removesuffix(suffix)
+    return status
 
 
 def stored_status(run, status):
     # Old workers only poll queued/running; they cannot claim a protocol they cannot enforce.
+    if run.get("task_kind") == "feedback" and run.get("practice_format") == "single":
+        return f"{status}_coach_v1"
     if run.get("practice_format") in ("single", "choice") and run.get("task_kind", "practice") == "practice":
         return f"{status}_{run['practice_format']}_v1"
     if run.get("task_kind") == "flashcards":

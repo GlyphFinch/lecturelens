@@ -327,7 +327,7 @@ class StudyRuntime:
             from .flashcard_graph import graph
 
             return graph(self, run, token, saver, provider, State)
-        if run.get("task_kind") == "feedback":
+        if run.get("task_kind") == "feedback" and run.get("practice_format") != "single":
             from .feedback import feedback_graph
 
             return feedback_graph(self, run, token, saver, provider, State)

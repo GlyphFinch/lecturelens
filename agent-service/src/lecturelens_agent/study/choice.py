@@ -54,22 +54,19 @@ def judge(question, selected_option_id, citations):
 
 
 SCHEMA = f"""
-CREATE UNIQUE INDEX IF NOT EXISTS study_one_active_single_run ON study_run(session_id) WHERE status IN ({ACTIVE_SQL});
-CREATE UNIQUE INDEX IF NOT EXISTS study_one_active_choice_run ON study_run(session_id)
-    WHERE status IN ('queued','running','awaiting_approval','queued_scoped_v1','running_scoped_v1',
-      'awaiting_approval_scoped_v1','queued_cards_v1','running_cards_v1','queued_choice_v1','running_choice_v1');
+CREATE UNIQUE INDEX IF NOT EXISTS study_one_active_coach_run ON study_run(session_id) WHERE status IN ({ACTIVE_SQL});
 CREATE OR REPLACE FUNCTION study_choice_worker_fence() RETURNS trigger AS $$
 BEGIN
     IF TG_OP='UPDATE' AND NEW.practice_format IS DISTINCT FROM OLD.practice_format THEN
         RAISE EXCEPTION 'Practice format is immutable';
     END IF;
     IF NEW.practice_format NOT IN ('open','choice','single') OR
-       (NEW.practice_format='single' AND NEW.task_kind<>'practice') OR
+       (NEW.practice_format='single' AND NEW.task_kind NOT IN ('practice','feedback')) OR
        (NEW.practice_format='choice' AND (NEW.task_kind<>'practice' OR NEW.model_mode<>'mock' OR NEW.approval_required)) THEN
         RAISE EXCEPTION 'Unsupported practice format';
     END IF;
     IF NEW.practice_format='single' AND NEW.status IN ('queued','running','awaiting_approval') THEN
-        NEW.status := NEW.status || '_single_v1';
+        NEW.status := NEW.status || CASE WHEN NEW.task_kind='feedback' THEN '_coach_v1' ELSE '_single_v1' END;
     END IF;
     IF NEW.practice_format='choice' AND NEW.status IN ('queued','running') THEN
         NEW.status := NEW.status || '_choice_v1';

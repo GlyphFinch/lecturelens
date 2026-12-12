@@ -58,7 +58,7 @@ def view(feedback):
     return store.command(StudyCommand(**(scope | {"run_id": run["run_id"]}), operation="READ"), "mock")
 
 
-def test_stalled_basis_retries_within_persisted_budget_and_still_reviews(feedback):
+def test_stalled_basis_is_not_resent(feedback):
     store, _, runtime, _, _, _, run, calls = feedback
     original = runtime.provider.feedback
     stalled = False
@@ -75,11 +75,11 @@ def test_stalled_basis_retries_within_persisted_budget_and_still_reviews(feedbac
     runtime.provider.feedback = transient
     runtime.execute(run)
     result = view(feedback)
-    assert result["run"]["status"] == "succeeded"
-    assert result["run"]["model_calls"] == 5
-    assert result["feedback"] is not None
-    assert all(0 < value <= 20 for value in timeouts)
-    assert any(review and "candidate" in body for review, body in calls)
+    assert result["run"]["error_code"] == "MODEL_TIMEOUT"
+    assert result["run"]["model_calls"] == 2
+    assert result["feedback"] is None
+    assert len(timeouts) == 2 and all(0 < value <= 20 for value in timeouts)
+    assert not any(review for review, body in calls)
     with store.connect() as conn:
         failed = conn.execute(
             "SELECT payload FROM study_event WHERE run_id=%s AND event_type='model_failed'", (run["run_id"],)
@@ -87,7 +87,7 @@ def test_stalled_basis_retries_within_persisted_budget_and_still_reviews(feedbac
     assert [row["payload"]["error_code"] for row in failed] == ["MODEL_TIMEOUT"]
 
 
-def test_repeated_transport_timeout_stops_after_one_retry_without_feedback(feedback):
+def test_transport_failure_stops_without_feedback(feedback):
     _, _, runtime, _, _, _, run, _ = feedback
 
     def unavailable(*args, **kwargs):
@@ -96,7 +96,7 @@ def test_repeated_transport_timeout_stops_after_one_retry_without_feedback(feedb
     runtime.provider.feedback = unavailable
     runtime.execute(run)
     result = view(feedback)
-    assert result["run"]["model_calls"] == 2
+    assert result["run"]["model_calls"] == 1
     assert result["run"]["error_code"] == "MODEL_UNAVAILABLE"
     assert result["feedback"] is None
 

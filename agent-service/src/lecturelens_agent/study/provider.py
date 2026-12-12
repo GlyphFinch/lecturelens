@@ -694,8 +694,24 @@ class MockProvider:
         }
 
     def exercise(self, messages, schemas, timeout, *, review=False):
-        course = json.loads(messages[-1]["content"])["course"]
+        body = json.loads(messages[-1]["content"])
+        course = body["course"]
         label = next(iter(course))
+        if schemas[0]["function"]["name"] == "guide_answer":
+            return {
+                "calls": [
+                    {
+                        "name": "guide_answer",
+                        "arguments": {
+                            "learner_quote": body["answer"],
+                            "action": "clarify",
+                            "credit_or_starting_point": "演示模式仅展示反馈流程，未判断对错。",
+                            "guiding_question": "哪一句原文可以支持你的理由？",
+                            "sources": [label],
+                        },
+                    }
+                ]
+            }
         call = (
             {
                 "name": "solve_problem",

@@ -10,7 +10,7 @@ import { mayHaveLostCourseAccess } from "../../api/courseAccess";
 import type { EvidenceSeekContext } from "./evidenceSeekGuard";
 
 const props = defineProps<{
-  readOnly?: boolean;
+  readOnly?: boolean; single?: boolean;
   sourceRevision?: number;
   taskId: string; sessionId: string; runId: string; artifactId: string; questionIndex: number;
   answerDirty?: boolean; approvalRequired?: boolean; enabled: boolean; attempt?: StudyAttempt; initial?: StudyFeedbackRun; history?: StudyFeedbackRun[];
@@ -44,6 +44,10 @@ const historyRuns = computed(() => {
   if (currentRun.value) rows.set(currentRun.value.run_id, currentRun.value);
   return [...rows.values()].filter(row => row.question_index === props.questionIndex);
 });
+const uncertain = (run?: StudyFeedbackRun) => ["MODEL_OUTCOME_UNKNOWN", "MODEL_UNAVAILABLE", "MODEL_TIMEOUT", "MODEL_INPUT_CHANGED", "MODEL_JOURNAL_VERSION_CHANGED"].includes(run?.error_code ?? "");
+const assessed = computed(() => props.single && historyRuns.value.some(row =>
+  row.attempt_id === props.attempt?.attempt_id && (row.status === "succeeded" || uncertain(row))));
+const offerFeedback = computed(() => props.enabled && !props.readOnly && (!props.single || (!assessed.value && !active.value)));
 const historyStatus = { awaiting_approval: "等待发布审批", queued: "等待开始", running: "进行中", succeeded: "已完成", cancelled: "已取消", failed: "未完成", budget_exceeded: "达到执行上限" };
 const scope = () => ({ session_id: props.sessionId, run_id: props.runId, artifact_id: props.artifactId, question_index: props.questionIndex });
 
@@ -56,6 +60,8 @@ watch(() => [props.taskId, props.sessionId, props.runId, props.artifactId, props
   else if (props.readOnly && currentRun.value) void refresh();
 }, { immediate: true });
 watch(() => props.initial, value => {
+  // A parent progress refresh must not switch back to the newest assessment while reading an earlier version.
+  if (props.single && currentRun.value && currentRun.value.run_id !== value?.run_id) return;
   if (value && !starting.value && !active.value && !noteDirty.value) currentRun.value = value;
   if (props.readOnly && value) void refresh();
   if (active.value) schedule();
@@ -120,7 +126,7 @@ async function refresh() {
   finally { if (current === generation && request === readSequence && active.value) schedule(); }
 }
 async function start() {
-  if (props.readOnly || props.answerDirty) return;
+  if (!offerFeedback.value || props.answerDirty || noteDirty.value) return;
   if (!props.enabled || !props.attempt || active.value || currentRun.value?.status === "awaiting_approval" || starting.value || savingNote.value) return;
   const current = generation;
   const answer = props.attempt;
@@ -134,6 +140,7 @@ async function start() {
     if (current !== generation) return;
     if (result.run) {
       rememberRun();
+      previewRun.value = undefined;
       currentRun.value = { run_id: result.run.run_id, status: result.run.status, error_code: result.run.error_code,
         attempt_id: answer.attempt_id, answer_version: answer.version, question_index: props.questionIndex, feedback: result.feedback ?? null };
       pendingStart = null; pendingNote = null; noteText.value = ""; notes.value = null;
@@ -214,34 +221,39 @@ defineExpose({ showFeedback });
 </script>
 
 <template>
-  <section ref="feedbackElement" class="practice-feedback" tabindex="-1" :aria-label="`第 ${questionIndex + 1} 题证据反馈`">
+  <section ref="feedbackElement" class="practice-feedback" :class="{ 'single-feedback': single }" tabindex="-1" :aria-label="`第 ${questionIndex + 1} 题证据反馈`">
     <label v-if="historyRuns.length > 1" class="feedback-history">最近反馈
       <select :value="currentRun?.run_id" :aria-label="`第 ${questionIndex + 1} 题反馈记录`" :disabled="Boolean(active) || starting || savingNote || loadingNotes" @change="changeFeedback">
         <option v-for="(previous, index) in historyRuns" :key="previous.run_id" :value="previous.run_id">{{ index + 1 }} · 第 {{ previous.answer_version }} 版作答 · {{ historyStatus[previous.status] }}</option>
       </select>
     </label>
-    <div class="feedback-actions">
-      <el-button v-if="enabled && !readOnly" :type="feedback ? 'default' : 'primary'" :disabled="answerDirty || !attempt || Boolean(active) || currentRun?.status === 'awaiting_approval' || starting || savingNote" :loading="starting" @click="start">{{ currentRun ? '重新获取证据反馈' : '获取证据反馈' }}</el-button>
-      <span v-if="answerDirty" role="status">请先保存本页修改，再获取新版反馈；下方已有反馈仍对应其已保存版本。</span>
-      <span v-else-if="attempt" class="feedback-version">将使用已保存第 {{ attempt.version }} 版作答</span>
+    <div v-if="offerFeedback || active || answerDirty || !single" class="feedback-actions">
+      <el-button v-if="offerFeedback" :type="single || !feedback ? 'primary' : 'default'" :disabled="noteDirty || answerDirty || !attempt || Boolean(active) || currentRun?.status === 'awaiting_approval' || starting || savingNote" :loading="starting" @click="start">{{ single ? '检查我的思路' : currentRun ? '重新获取证据反馈' : '获取证据反馈' }}</el-button>
+      <span v-if="noteDirty && offerFeedback" role="status">请先保存或清空核对意见。</span>
+      <span v-else-if="single && answerDirty" role="status">保存修改后可以检查新版本。</span>
+      <span v-else-if="answerDirty" role="status">请先保存本页修改，再获取新版反馈；下方已有反馈仍对应其已保存版本。</span>
+      <span v-else-if="attempt && offerFeedback" class="feedback-version">将使用已保存第 {{ attempt.version }} 版作答</span>
       <span v-if="!attempt">先保存作答，再结合课程证据获取建议。</span>
-      <span v-if="active" role="status">{{ currentRun?.status === 'awaiting_approval' ? '等待发布审批' : '正在阅读证据并复核反馈…' }}</span>
+      <span v-if="active" role="status">{{ currentRun?.status === 'awaiting_approval' ? '等待发布审批' : single ? '正在对照课程原文检查第 ' + currentRun?.answer_version + ' 版作答…' : '正在阅读证据并复核反馈…' }}</span>
       <el-button v-if="active" @click="cancel">取消反馈</el-button>
     </div>
     <StudyApprovalPanel v-if="currentRun?.status === 'awaiting_approval' && approval" :task-id="taskId" :session-id="sessionId" :run-id="currentRun.run_id" :approval="approval" @decided="refresh" />
-    <p v-if="currentRun && ['failed', 'cancelled', 'budget_exceeded'].includes(currentRun.status)" role="status">{{ currentRun.status === 'cancelled' ? '反馈已取消。' : '本次未完成可靠反馈，可以重试。' }}已保存作答不受影响。</p>
-    <article v-if="feedback">
+    <p v-if="currentRun && ['failed', 'cancelled', 'budget_exceeded'].includes(currentRun.status)" role="status">{{ currentRun.status === 'cancelled' ? '反馈已取消。' : single && uncertain(currentRun) ? '未能确认模型结果，同一版作答不会再次发送。' : '本次未完成可靠反馈，可以重试。' }}已保存作答不受影响。</p>
+    <article v-if="feedback" :key="feedback.feedback_id" aria-live="polite">
       <h4>第 {{ feedback.answer_version }} 版作答的证据反馈</h4>
       <p v-if="feedback.content.mode === 'mock'">演示反馈，不代表模型判断。</p>
-      <p v-else>实验阶段的学习建议，可核对和更正，不作为成绩或掌握程度记录。</p>
+      <p v-else-if="!single">实验阶段的学习建议，可核对和更正，不作为成绩或掌握程度记录。</p>
       <p v-if="attempt && feedback.attempt_id !== attempt.attempt_id" role="status">你已保存新版作答，下面反馈仅对应旧版。</p>
-      <el-button @click="$emit('revise')">修订本题作答</el-button>
+      <el-button v-if="!single" @click="$emit('revise')">修订本题作答</el-button>
       <details><summary>查看本次反馈对应的作答</summary><p>{{ feedback.answer_text }}</p></details>
       <p v-if="feedback.content.kind === 'insufficient_evidence'">{{ feedback.content.reason }}</p>
       <p v-if="feedback.content.human_guidance">人工修改建议：{{ feedback.content.human_guidance }}</p>
       <div v-for="(item, index) in feedback.content.observations" :key="index" class="feedback-observation">
-        <p>你的表述：“{{ item.learner_quote }}”</p><p>{{ item.observation }}</p><p>下一步：{{ item.next_step }}</p>
-        <details :open="(item.evidence_ids?.length ?? 1) === 1">
+        <blockquote v-if="single" class="learner-quote">{{ item.learner_quote }}</blockquote>
+        <p v-else>你的表述：“{{ item.learner_quote }}”</p>
+        <p>{{ item.observation }}</p>
+        <p class="next-step"><strong>{{ single ? (item.action === 'retain' ? '试着自检' : '想一想') : '下一步' }}</strong>　{{ item.next_step }}</p>
+        <details :open="!single && (item.evidence_ids?.length ?? 1) === 1">
           <summary>查看课程证据（{{ item.evidence_ids?.length ?? 1 }} 段）</summary>
           <blockquote>{{ item.evidence_quote }}</blockquote>
           <template v-for="(id, citationIndex) in item.evidence_ids ?? [item.evidence_id]" :key="id">
@@ -258,6 +270,10 @@ defineExpose({ showFeedback });
           <el-button text @click="$emit('seek', citation.start_ms, { evidenceId: citation.evidence_id, revision: sourceRevision })">回看这段课程证据</el-button>
         </div>
       </details>
+      <div v-if="single && !readOnly" class="coach-actions">
+        <el-button @click="$emit('revise')">回到我的作答</el-button>
+        <small v-if="feedback.content.mode !== 'mock'">AI 建议，仅供自查</small>
+      </div>
       <div v-if="feedback.note" class="feedback-note"><strong>{{ feedback.note.disposition === 'disputed' ? '你已标记反馈不准确' : '你已核对反馈' }}</strong><p>{{ feedback.note.note_text }}</p></div>
       <details v-if="!readOnly"><summary>核对或更正反馈</summary>
         <label>核对结果 <select v-model="disposition" :disabled="savingNote"><option value="disputed">反馈不准确</option><option value="acknowledged">已核对</option></select></label>
@@ -270,7 +286,7 @@ defineExpose({ showFeedback });
     <aside v-if="previewRun" class="feedback-preview" aria-label="旧版反馈只读预览">
       <p>正在只读查看旧版反馈；新版反馈继续执行，本页核对草稿保留。</p>
       <el-button @click="previewRun = undefined">关闭旧版反馈</el-button>
-      <PracticeFeedbackPanel :key="previewRun.run_id" :read-only="true" :enabled="false" :task-id="taskId" :session-id="sessionId" :run-id="runId" :artifact-id="artifactId" :question-index="questionIndex" :source-revision="sourceRevision" :initial="previewRun" :attempt="attempt" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" @revise="$emit('revise')" @access-failure="$emit('accessFailure')" />
+      <PracticeFeedbackPanel :key="previewRun.run_id" :read-only="true" :single="single" :enabled="false" :task-id="taskId" :session-id="sessionId" :run-id="runId" :artifact-id="artifactId" :question-index="questionIndex" :source-revision="sourceRevision" :initial="previewRun" :attempt="attempt" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" @revise="$emit('revise')" @access-failure="$emit('accessFailure')" />
     </aside>
     <p v-if="message" role="status">{{ message }}</p>
   </section>
@@ -278,6 +294,13 @@ defineExpose({ showFeedback });
 
 <style scoped>
 .practice-feedback { display: grid; gap: 8px; border-top: 1px solid var(--color-border); padding-top: 12px; scroll-margin-top: calc(var(--header-height) + 92px); }
+.single-feedback, .single-feedback > *, .single-feedback select { min-width: 0; max-width: 100%; }
+.single-feedback .feedback-observation { border: 0; padding: 0; margin: 10px 0; }
+.single-feedback .learner-quote { color: var(--color-ink-soft); border-color: var(--color-brand); }
+.single-feedback .next-step { margin-block: 10px; }
+.single-feedback .next-step strong { color: var(--color-brand); }
+.single-feedback .coach-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; color: var(--color-ink-soft); }
+.single-feedback :deep(.el-button.is-text) { margin: 0; white-space: normal; height: auto; text-align: left; line-height: 1.5; }
 .feedback-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 p, blockquote { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
 blockquote { margin: 8px 0; border-left: 3px solid var(--color-border); padding-left: 12px; }
