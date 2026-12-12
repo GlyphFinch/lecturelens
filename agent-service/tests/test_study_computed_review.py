@@ -148,6 +148,9 @@ def test_search_completes_short_missing_caption_through_authority_and_journals_w
             }
         assert len(body["evidence"]) == 3
         assert body["practice_kind"] == "interval_halving"
+        instructions = messages[0]["content"]
+        assert "continuous real intervals" in instructions and "array indices" in instructions
+        assert "selection method" not in instructions and "repeated lookups" not in instructions
         return {
             "name": "report_insufficient_evidence",
             "arguments": {"reason": "No course support for the requested different topic."},

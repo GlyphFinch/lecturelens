@@ -16,6 +16,9 @@ from .errors import StudyError
 from .quality import AbstentionVerdict, repair_review, review_contract, review_schema, review_wire_messages
 from .store import BudgetExceeded
 
+# A decision must fit both the pre-dispatch reservation and the provider response cap.
+DECISION_OUTPUT_TOKENS = 900
+
 
 def bailian_nonthinking(url, model):
     """Only apply the verified Qwen profile to Alibaba's own compatible endpoints.
@@ -338,7 +341,7 @@ class ChatProvider:
 
     def decide(self, messages, timeout):
         schemas = decision_schemas(messages)
-        response = self._request(messages, schemas, timeout, 900)
+        response = self._request(messages, schemas, timeout, DECISION_OUTPUT_TOKENS)
         try:
             for call in response["calls"]:
                 # Observed provider transport defect: an optional object was JSON

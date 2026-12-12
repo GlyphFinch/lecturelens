@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from lecturelens_agent.study.contracts import tool_schemas
-from lecturelens_agent.study.provider import ChatProvider
+from lecturelens_agent.study.provider import DECISION_OUTPUT_TOKENS, ChatProvider
 from lecturelens_agent.study.store import BudgetExceeded, StudyError
 
 
@@ -83,7 +83,7 @@ def test_first_model_decision_exposes_only_search(monkeypatch):
         payload = json.loads(request.content)
         assert [tool["function"]["name"] for tool in payload["tools"]] == ["search_course_evidence"]
         assert "start_ms" not in payload["tools"][0]["function"]["parameters"]["properties"]
-        assert payload["max_tokens"] == 900
+        assert payload["max_tokens"] == DECISION_OUTPUT_TOKENS
         return httpx.Response(
             200,
             json={

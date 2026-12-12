@@ -143,7 +143,7 @@ class SearchArgs(Contract):
             "search_cost",
         ],
         Field(
-            description="Choose subject: linear_points for checking points against linear equations, row-picture/origin/common-point exercises (not solution-set classification); python_strings for string immutability/rebinding; python_strings_or_code for other Python code; interval_halving for numeric higher/lower guessing; selection_steps for selection-sort states; search_cost for sorting preparation versus linear/binary query costs; general for other topics including tracing linear scans. Search again to change it."
+            description="Choose the exercise by what the learner must do, not shared vocabulary. linear_points for checking points against linear equations, row-picture/origin/common-point exercises (not solution-set classification); python_strings for string immutability/rebinding; python_strings_or_code for other Python code; interval_halving only for guessing a real number with higher/lower feedback (continuous bounds, no array indices); selection_steps for selection-sort states; search_cost only for comparing sorting preparation and lookup costs; general for tracing or explaining an algorithm on a discrete array, index updates, integer searches and all other topics. Search again to change it."
         ),
     ] = "auto"
     start_ms: Annotated[int, Field(ge=0, le=2**63 - 1)] | None = None

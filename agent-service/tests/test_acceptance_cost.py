@@ -1696,7 +1696,7 @@ def test_offline_policy_cannot_claim_historical_candidate_or_gain_live_permissio
 @pytest.mark.parametrize(
     ("manifest", "verifier"),
     [
-        ("study_decision_agent_manifest.json", verify_development_agent),
+        ("study_routing_agent_manifest.json", verify_development_agent),
         ("study_evidence_transport_agent_manifest.json", verify_study_evidence_transport_agent),
         ("study_error_boundary_agent_manifest.json", verify_study_error_boundary_agent),
         ("study_content_guard_agent_manifest.json", verify_study_content_guard_agent),
