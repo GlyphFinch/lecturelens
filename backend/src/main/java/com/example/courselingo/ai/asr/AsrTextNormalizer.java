@@ -80,7 +80,11 @@ public final class AsrTextNormalizer {
         String previous = "";
         for (TranscribedSegment segment : segments == null ? List.<TranscribedSegment>of() : segments) {
             String current = normalize(segment.text(), language);
-            current = removeBoundaryOverlap(previous, current);
+            // Repetition across consecutive subtitle cues can be the subject of the next sentence.
+            if (segment.timingSource() != TranscriptTimingSource.EMBEDDED_SUBTITLE
+                || (!result.isEmpty() && result.getLast().endMillis() > segment.startMillis())) {
+                current = removeBoundaryOverlap(previous, current);
+            }
             if (current.isBlank()) {
                 continue;
             }

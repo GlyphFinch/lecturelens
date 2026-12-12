@@ -41,7 +41,7 @@ from .goals import refusal_text
 from .intervals import interval_practice
 from .linear import linear_practice
 from .method_scope import latest_coverage, observation_scope, reusable_coverage
-from .provider import DECISION_OUTPUT_TOKENS, decision_schemas, request_reservation
+from .provider import DECISION_OUTPUT_TOKENS, EXERCISE_OUTPUT_TOKENS, decision_schemas, request_reservation
 from .quality import (
     IndependentSolution,
     QualityReview,
@@ -142,7 +142,13 @@ class StudyRuntime:
     def initialize(self):
         self.store.initialize()
         with self.store.connect(autocommit=True) as lock:
-            lock.execute("SELECT pg_advisory_lock(7812252)")
+            # A blocking SELECT holds a snapshot that another initializer's CREATE
+            # INDEX CONCURRENTLY can wait on. Autocommit releases it between probes.
+            deadline = time.monotonic() + 30  # fail startup within the service readiness window
+            while not lock.execute("SELECT pg_try_advisory_lock(7812252) AS acquired").fetchone()["acquired"]:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Study checkpoint initialization is busy")
+                time.sleep(0.1)
             try:
                 with PostgresSaver.from_conn_string(self.store.dsn) as saver:
                     saver.setup()
@@ -339,9 +345,12 @@ class StudyRuntime:
             self.authority.read(run)
             return row
 
-        def model_call(messages, purpose):
+        def model_call(messages, purpose, exercise_tools=None):
             row = guard()
-            if purpose == "review":
+            legacy_review = purpose == "review" and exercise_tools is None
+            if exercise_tools is not None:
+                schemas = exercise_tools
+            elif legacy_review:
                 body = json.loads(messages[-1]["content"])
                 schemas = [
                     review_schema(
@@ -358,10 +367,12 @@ class StudyRuntime:
 
             output_tokens = (
                 review_output_tokens(body.get("review_mode"))
-                if purpose == "review"
+                if legacy_review
+                else EXERCISE_OUTPUT_TOKENS
+                if exercise_tools is not None
                 else DECISION_OUTPUT_TOKENS
             )
-            wire_messages = review_wire_messages(messages) if purpose == "review" else messages
+            wire_messages = review_wire_messages(messages) if legacy_review else messages
             reservation = request_reservation(wire_messages, schemas, output_tokens)
             tokens = sum(reservation[key] for key in ("message_bytes", "schema_bytes", "output_tokens"))
             metadata = {
@@ -369,7 +380,9 @@ class StudyRuntime:
                 "purpose": purpose,
                 "reservation": reservation,
             }
-            if purpose == "review":
+            if exercise_tools is not None:
+                metadata["exercise_stage"] = schemas[0]["function"]["name"]
+            elif legacy_review:
                 metadata["review_stage"] = body.get("review_mode", "candidate_review")
             if hasattr(provider, "identity"):
                 metadata["model_selection"] = provider.identity(purpose)
@@ -390,11 +403,13 @@ class StudyRuntime:
                 guard()
                 return replay(prior)
             started = time.monotonic()
-            method = provider.review if purpose == "review" else provider.decide
             try:
-                response = method(
-                    messages, max(0.1, (row["deadline"] - datetime.now(timezone.utc)).total_seconds())
-                )
+                timeout = max(0.1, (row["deadline"] - datetime.now(timezone.utc)).total_seconds())
+                if exercise_tools is not None:
+                    response = provider.exercise(messages, schemas, timeout, review=purpose == "review")
+                else:
+                    method = provider.review if legacy_review else provider.decide
+                    response = method(messages, timeout)
                 if not isinstance(response, dict):
                     raise StudyError("MODEL_TOOL_CONTRACT")
             except StudyError as error:
@@ -437,6 +452,11 @@ class StudyRuntime:
                 response=response,
             )
             return response
+
+        if run.get("practice_format") == "single":
+            from .single import graph
+
+            return graph(self, run, token, saver, State, guard, model_call)
 
         def observe_methods(evidence, practice_kind="general"):
             # Pre-draft scope is journaled with the search/window result. Recovery

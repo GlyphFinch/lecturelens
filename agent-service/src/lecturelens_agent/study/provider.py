@@ -18,6 +18,8 @@ from .store import BudgetExceeded
 
 # A decision must fit both the pre-dispatch reservation and the provider response cap.
 DECISION_OUTPUT_TOKENS = 900
+# Room for a worked derivation and evidence links, reserved before each call.
+EXERCISE_OUTPUT_TOKENS = 4096
 
 
 def bailian_nonthinking(url, model):
@@ -547,6 +549,9 @@ class ChatProvider:
     def feedback(self, messages, schemas, timeout, *, review=False):
         return self._request(messages, schemas, timeout, 900)
 
+    def exercise(self, messages, schemas, timeout, *, review=False):
+        return self._request(messages, schemas, timeout, EXERCISE_OUTPUT_TOKENS)
+
     def _request(self, messages, schemas, timeout, max_tokens):
         deadline = time.monotonic() + timeout
         payload = {
@@ -681,6 +686,25 @@ class MockProvider:
                 ]
             },
         }
+
+    def exercise(self, messages, schemas, timeout, *, review=False):
+        course = json.loads(messages[-1]["content"])["course"]
+        label = next(iter(course))
+        call = (
+            {
+                "name": "solve_problem",
+                "arguments": {"principle": "请对照原文自查。", "steps": [course[label]], "sources": [label]},
+            }
+            if review
+            else {
+                "name": "set_problem",
+                "arguments": {
+                    "question": "用自己的话概括引用片段的主要内容。（Mock 演示）",
+                    "sources": [label],
+                },
+            }
+        )
+        return {"calls": [call]}
 
     def feedback(self, messages, schemas, timeout, *, review=False):
         # Demo only: it intentionally makes no claim to assess semantic correctness.

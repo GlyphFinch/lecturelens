@@ -30,6 +30,11 @@ class StudyChoiceGatewayTest {
         var start=json.readValue("{\"operation\":\"START\",\"session_id\":\"session\",\"goal\":\"Read course\",\"request_key\":\"start\",\"practice_format\":\"choice\"}",StudyController.Command.class);
         controller.command("course","Bearer preview",start);
         verify(transport).command(captured.capture());assertThat(captured.getValue()).containsEntry("practice_format","choice");
+        clearInvocations(transport);
+        var single=json.readValue(json.writeValueAsString(start).replace("\"choice\"","\"single\""),StudyController.Command.class);
+        controller.command("course","Bearer preview",single);
+        verify(transport).command(captured.capture());
+        assertThat(captured.getValue()).containsEntry("practice_format","single").containsEntry("owner_id",42L);
     }
 
     @Test void emptyMixedAndMisplacedChoiceFieldsNeverReachPython() throws Exception {

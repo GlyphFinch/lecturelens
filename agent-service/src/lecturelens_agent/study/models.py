@@ -473,6 +473,11 @@ class RoutedProvider:
     def review(self, messages, timeout):
         return self.clients["review"].review(messages, timeout)
 
+    def exercise(self, messages, schemas, timeout, *, review=False):
+        return self.clients["review" if review else "decision"].exercise(
+            messages, schemas, timeout, review=review
+        )
+
     def feedback(self, messages, schemas, timeout, *, review=False):
         return self.clients["review" if review else "decision"].feedback(
             messages, schemas, timeout, review=review

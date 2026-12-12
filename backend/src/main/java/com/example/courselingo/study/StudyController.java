@@ -69,7 +69,7 @@ public class StudyController {
                 command.expected_version()==null || command.expected_version()<0 ||
                 (command.selected_option_id()==null ? command.answer_text()==null || command.answer_text().isBlank() || command.answer_text().length()>4000 : command.answer_text()!=null)))
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
-        if (command.practice_format()!=null && (!command.operation().equals("START") || !Set.of("open","choice").contains(command.practice_format())))
+        if (command.practice_format()!=null && (!command.operation().equals("START") || !Set.of("open","choice","single").contains(command.practice_format())))
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         if (command.selected_option_id()!=null && !command.operation().equals("SAVE_ATTEMPT"))
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);

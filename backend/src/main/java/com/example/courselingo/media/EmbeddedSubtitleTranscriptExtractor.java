@@ -2,6 +2,7 @@ package com.example.courselingo.media;
 
 import com.example.courselingo.ai.asr.AsrTextNormalizer;
 import com.example.courselingo.ai.asr.TranscribedSegment;
+import com.example.courselingo.ai.asr.TranscriptTimingSource;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -197,7 +198,7 @@ public class EmbeddedSubtitleTranscriptExtractor {
     ) {
         String normalized = AsrTextNormalizer.normalize(text.toString(), language);
         if (end > start && !normalized.isBlank()) {
-            compacted.add(new TranscribedSegment(compacted.size(), start, end, normalized));
+            compacted.add(new TranscribedSegment(compacted.size(), start, end, normalized, TranscriptTimingSource.EMBEDDED_SUBTITLE, null));
         }
     }
 

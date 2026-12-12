@@ -986,7 +986,7 @@ final class TranscribeAudioStep implements PipelineAnalysisTaskStep {
                 bounded.size(),
                 range.startMillis(),
                 range.endMillis(),
-                segment.text()
+                segment.text(), segment.timingSource(), segment.timingReason()
             ));
         }
         if (bounded.isEmpty()) {

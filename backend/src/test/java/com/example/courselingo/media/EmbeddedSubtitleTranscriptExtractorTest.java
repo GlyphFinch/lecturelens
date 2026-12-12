@@ -3,6 +3,7 @@ package com.example.courselingo.media;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.courselingo.ai.asr.TranscribedSegment;
+import com.example.courselingo.ai.asr.TranscriptTimingSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -83,6 +84,7 @@ class EmbeddedSubtitleTranscriptExtractorTest {
         );
 
         assertThat(compacted).hasSize(3);
+        assertThat(compacted).extracting(TranscribedSegment::timingSource).containsOnly(TranscriptTimingSource.EMBEDDED_SUBTITLE);
         assertThat(compacted).extracting(TranscribedSegment::text)
             .containsExactly("Spring Boot API Gateway", "Docker Compose", "HTTP request");
         assertThat(compacted).extracting(TranscribedSegment::index)

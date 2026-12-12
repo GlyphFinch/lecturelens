@@ -45,7 +45,7 @@ class StudyCommand(StudyScope):
     after: Annotated[int, Field(ge=0)] = 0
     artifact_id: Identifier | None = None
     question_index: Annotated[int, Field(ge=0, le=1, strict=True)] | None = None
-    practice_format: Literal["open", "choice"] | None = None
+    practice_format: Literal["open", "choice", "single"] | None = None
     selected_option_id: Identifier | None = None
     answer_text: Annotated[str, Field(min_length=1, max_length=4000)] | None = None
     expected_version: Annotated[int, Field(ge=0, strict=True)] | None = None

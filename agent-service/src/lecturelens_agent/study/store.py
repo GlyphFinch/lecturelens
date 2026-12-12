@@ -443,7 +443,7 @@ class StudyStore:
     def candidates(self):
         with self.connect() as conn:
             return conn.execute("""SELECT r.*,s.owner_id,s.course_id,s.revision FROM study_run r JOIN study_session s USING(session_id)
-                WHERE r.status IN ('queued','running','queued_scoped_v1','running_scoped_v1','queued_cards_v1','running_cards_v1','queued_choice_v1','running_choice_v1') ORDER BY r.created_at LIMIT 20""").fetchall()
+                WHERE r.status IN ('queued','running','queued_scoped_v1','running_scoped_v1','queued_cards_v1','running_cards_v1','queued_choice_v1','running_choice_v1','queued_single_v1','running_single_v1') ORDER BY r.created_at LIMIT 20""").fetchall()
 
     @contextmanager
     def execution_lock(self, session_id):

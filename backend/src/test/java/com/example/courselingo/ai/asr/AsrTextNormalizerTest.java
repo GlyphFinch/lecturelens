@@ -55,4 +55,14 @@ class AsrTextNormalizerTest {
         assertThat(normalized).extracting(TranscribedSegment::text)
             .containsExactly("Deploy the API Gateway with Docker Compose", "for the Java backend");
     }
+
+    @Test
+    void consecutiveSubtitleCuesKeepRepeatedSubjects() {
+        var original = List.of(
+            new TranscribedSegment(0, 0, 2000, "Now consider a base case.", TranscriptTimingSource.EMBEDDED_SUBTITLE, null),
+            new TranscribedSegment(1, 2000, 4000, "Base case means no recursion.", TranscriptTimingSource.EMBEDDED_SUBTITLE, null)
+        );
+        var once = AsrTextNormalizer.normalizeAndDeduplicate(original, "en");
+        assertThat(AsrTextNormalizer.normalizeAndDeduplicate(once, "en")).isEqualTo(original);
+    }
 }
