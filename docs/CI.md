@@ -35,9 +35,10 @@ the Eval Fixtures test selection in the same change.
 - **Pinned MinIO Images** supplies the two source-built images to both E2E jobs.
 - **MySQL migrations and Mock AI E2E** uses an empty MySQL stack and runs the
   HTTP migration and Mock AI smoke tests.
-- **Mock learning path (desktop and 390px)** runs the demo stack tests, seeds a
-  separate course stack and runs Playwright in both viewports. Both E2E jobs can
-  start as soon as the tested JAR and images are ready.
+- **Mock learning path** runs the standard stack at 1440, 768 and 390px. After
+  shutdown it starts a separate Round 3 lesson and sets its port explicitly for
+  the 1440 and 390px tests. Without that port the lesson spec skips. The fixtures
+  check interactions and permissions. They cannot measure teaching quality.
 
 A manual dispatch with `eval_diff_commit` classifies the specified existing
 commit's first-parent diff, which must qualify for an eval route. If fixtures are

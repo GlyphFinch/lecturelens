@@ -2,6 +2,7 @@
 """Isolated loopback-only Round 3 candidate, using the existing demo stack."""
 import argparse
 import json
+import os
 import sys
 import urllib.request
 from pathlib import Path
@@ -12,7 +13,7 @@ from stack import HTTP, ROOT, Stack, log
 
 PACK = ROOT / "fixtures/demo/round3"
 COURSE = json.loads((PACK / "demo-courses.json").read_text(encoding="utf-8"))["courses"][0]
-INSTANCE = "ll-p07-round3"
+INSTANCE = os.environ.get("LECTURELENS_ROUND3_INSTANCE", "ll-p07-round3")
 WEB_PORT = 5196
 
 
@@ -43,6 +44,7 @@ class Round3Stack(Stack):
         env = super().agent_env(ports, secret, real)
         env.update(
             PYTHONPATH=str(HERE),
+            LECTURELENS_ROUND3_INSTANCE=self.instance,
             ROUND3_DEMO_ORIGIN=f"http://127.0.0.1:{ports['WEB_PORT']}",
         )
         return env
@@ -58,8 +60,7 @@ class Round3Stack(Stack):
     def web_args(self):
         return ["--outDir", str(self.dir / "dist")]
 
-    def build(self):
-        super().build()
+    def build_web(self):
         self.run(
             ["npm", "run", "build", "--", *self.web_args(), "--emptyOutDir"],
             cwd=ROOT / "frontend", env=self.web_env(), name="build-round3",

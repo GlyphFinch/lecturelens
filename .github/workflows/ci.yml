@@ -327,6 +327,7 @@ jobs:
     timeout-minutes: 25
     env:
       LECTURELENS_DEMO_INSTANCE: l3-ci
+      LECTURELENS_ROUND3_INSTANCE: lesson-ci
     steps:
       - uses: actions/checkout@v7
       - name: Test demo stack scripts
@@ -379,9 +380,9 @@ jobs:
         run: |
           docker image load --input "$RUNNER_TEMP/minio-images.tar.gz"
           bash scripts/demo/up.sh
-      - name: Walk the full learning path in both viewports
+      - name: Walk the full learning path in three viewports
         working-directory: frontend
-        run: npm run test:learning-path
+        run: npm run test:learning-path -- mockLearningPath productExperience phase4Repair
       - name: Upload diagnostic logs
         if: failure()
         uses: actions/upload-artifact@v7
@@ -393,3 +394,14 @@ jobs:
       - name: Remove this job's demo instance
         if: always()
         run: bash scripts/demo/down.sh --purge
+      - name: Start the isolated video lesson
+        run: python3 scripts/demo/round3/launch.py up
+      - name: Verify the default lesson including source recall
+        working-directory: frontend
+        run: |
+          port=$(node -p 'require("../.demo/stack-" + process.env.LECTURELENS_ROUND3_INSTANCE + "/state.json").ports.WEB_PORT')
+          [[ "$port" =~ ^[0-9]+$ ]]
+          LECTURELENS_ROUND3_PORT="$port" npm run test:learning-path -- round3Lesson --project=desktop --project=390px
+      - name: Stop the isolated video lesson
+        if: always()
+        run: python3 scripts/demo/round3/launch.py down
