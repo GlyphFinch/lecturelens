@@ -220,10 +220,22 @@ test('opens a course, checks sources, practices, reviews and resumes', async ({ 
     if (!(await flip.isVisible())) await generate.click();
     await flip.click();
     const previousReviews = Number((await reviewed.innerText()).match(/今日已复习 (\d+) 张/)[1]);
-    const savedReviewCount = new RegExp(`今日已复习 ${previousReviews + 1} 张`);
     const good = deck.getByRole('button', { name: /Good/ });
     await capture('18-flash-card', good);
+    const savedRating = page.waitForResponse(response =>
+      response.url().endsWith('/study/command') && response.request().method() === 'POST'
+      && response.request().postDataJSON().operation === 'REVIEW_CARD');
     await good.click();
+    const receipt = await savedRating;
+    expect(receipt.ok()).toBe(true);
+    const { review, replayed } = (await receipt.json()).data;
+    expect(replayed).toBe(false);
+    expect(review.rating).toBe('Good');
+    expect(Date.parse(review.after_state.due)).toBeGreaterThan(Date.parse(review.reviewed_at));
+    // An FSRS learning step can make the same card due again within the UTC day.
+    const day = value => new Date(value).toISOString().slice(0, 10);
+    const repeated = review.before_state.last_review && day(review.before_state.last_review) === day(review.reviewed_at);
+    const savedReviewCount = new RegExp(`今日已复习 ${previousReviews + (repeated ? 0 : 1)} 张`);
     await expect(deck.getByRole('status')).toHaveText('评分已保存，下次复习时间已安排。');
     await expect(reviewed).toHaveText(savedReviewCount);
 

@@ -364,3 +364,19 @@ def test_generation_idempotency_does_not_create_second_run(lab):
         command(lab, "GENERATE_CARDS", request_key="generate", goal="changed goal")
     lab[2].execute(run)
     assert command(lab, "GENERATE_CARDS", request_key="generate")["run"]["run_id"] == run["run_id"]
+
+
+def test_same_card_due_again_counts_once_per_utc_day(lab, monkeypatch):
+    card = generated(lab)["cards"][0]
+    now = (datetime.now(timezone.utc) + timedelta(days=1)).replace(hour=8)
+    monkeypatch.setattr("lecturelens_agent.study.flashcards.utc_now", lambda: now)
+    first = review(lab, card, rating="Again")["review"]
+    now = datetime.fromisoformat(first["after_state"]["due"])
+    assert first["reviewed_at"].date() == now.date()
+    due = command(lab, "DUE_CARDS")
+    assert due["reviewed_today"] == 1
+    repeat = next(c for c in due["cards"] if c["card_id"] == card["card_id"])
+    second = review(lab, repeat, key="repeat")["review"]
+    assert second["before_state"]["last_review"] == first["after_state"]["last_review"]
+    assert second["expected_version"] == first["expected_version"] + 1
+    assert command(lab, "DUE_CARDS")["reviewed_today"] == 1
