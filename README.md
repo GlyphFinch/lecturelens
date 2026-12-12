@@ -1,15 +1,18 @@
 # LectureLens
 
+[2.0 设计与迁移计划](docs/ll2/README.md) · [浏览器、性能与测试证据](docs/ll2/verification.md) · Local development candidate, not deployed.
+
 LectureLens is an experimental Study Agent that helps you study lecture videos through synchronized transcripts, timestamped Tutor answers, and practice grounded in the course.
 
-![LectureLens desktop workspace showing binary search video, transcript, and a Tutor source](docs/media/round3-workspace-desktop.webp)
+![LectureLens desktop workspace showing binary search video, transcript, and a Tutor source](frontend/public/images/lesson-source.png)
 
-[Download the walkthrough (MP4)](docs/media/lecturelens-round3-mock.mp4?raw=true) · Deterministic Mock with a fixed, synthetic binary search lesson and English step captions.
+[Download the earlier walkthrough (MP4)](docs/media/lecturelens-round3-mock.mp4?raw=true) · Deterministic Mock with a fixed, synthetic binary search lesson and English step captions.
 
 ## Core capabilities
 
 - **Watch and read together.** Follow the translated transcript as the video plays, switch to bilingual text, or jump to a chapter or transcript segment. [Course navigation](docs/COURSE_POSITION.md)
 - **Ask Tutor and replay the evidence.** Ask a course question, open a timestamped source to read the excerpt, then replay that point in the lecture. [Tutor](docs/P8_TUTOR.md)
+- **Recall before replay.** Turn a verified source into your own question, hide your explanation, then check it and mark whether to revisit. These notes stay in this browser, scoped to the account and course.
 - **Practice and review.** Submit a course-based multiple-choice exercise, see the result and its supporting excerpt, and revisit missed questions. [Exercises](docs/P9_EVIDENCE_CHOICE.md) · [Review](docs/P10_CHOICE_REVIEW.md)
 - **Prepare your own material.** Import a lecture video, use embedded subtitles when available or run speech recognition, and prepare translations and study materials. [Media ingestion](docs/ARCHITECTURE.md#媒体摄取与异步任务)
 
@@ -35,7 +38,7 @@ python3 scripts/demo/round3/launch.py down
 - Real-model Tutor and Study Agent quality remains experimental. Evaluation results apply to their recorded courses, candidates, and configurations. [Tutor trial](docs/LIGHT_TUTOR_TRIAL.md) · [Study Agent evaluation](eval/phase-completion/FINAL_AU.md)
 - Long-course generation has not been validated. Open-ended automatic grading and long-term learner memory are planned. [Product scope and evaluation limits](docs/AGENT_PRODUCT_CONTRACT.md)
 
-## Round 3 screenshots
+## Earlier Round 3 screenshots
 
 **Desktop exercise result**
 
@@ -49,7 +52,7 @@ python3 scripts/demo/round3/launch.py down
 
 LectureLens 是一个实验性的课程学习助手。导入视频后，系统优先使用内嵌字幕，无字幕时可调用 ASR，再生成译文、章节和学习资料。学习工作区支持视频与字幕双向定位；课程工具提供问答、闪卡、资料和 SRT / VTT / Markdown / JSON 下载。同一浏览器再次进入课程时，可以恢复上次的视图与视频位置。
 
-Round 3 本地演示使用自写合成课程《二分查找：每次划掉一半》。进入课程后，可在「助手」提问，点击时间标记查看原文，再点「回看」定位视频。「笔记」保存在当前浏览器和账号下。「练习」支持提交选择题、查看判分和对应的课程证据。启动与停止命令见 [Quick start](#quick-start)。
+Round 3 本地演示使用自写合成课程《二分查找：每次划掉一半》。进入课程后，可在「助手」提问，点击时间标记查看原文，再点「回看」定位视频。从出处选「用这段自测」，写下你的解释，之后在笔记中先回想再核对。个人笔记与自评只保存在本浏览器，按账号和课程区分。清除网站数据会丢失记录，共享设备上请勿记录敏感信息。「练习」支持提交选择题、查看判分和对应的课程证据。启动与停止命令见 [Quick start](#quick-start)。
 
 ### 一键启动
 
@@ -61,7 +64,7 @@ scripts/demo/up.sh --instance sample
 
 终端会打印课程地址、演示账号、密码文件位置和对应的停止命令。运行 `scripts/demo/down.sh --instance sample` 停止该实例并保留数据卷。需要清理该实例的数据卷和本地密码时可加 `--purge`。
 
-真实模型模式需要自己的 OpenAI-compatible API key。可通过 `LECTURELENS_LLM_BASE_URL` 和 `LECTURELENS_LLM_MODEL` 配置模型地址（HTTPS）与名称。用不同实例名启动，以隔离课程数据和模型配置。
+通用栈的 `--real` 使用基础 Agent 应用，不会自动开通 Tutor 试用。真实模型模式需要自己的 OpenAI-compatible API key。可通过 `LECTURELENS_LLM_BASE_URL` 和 `LECTURELENS_LLM_MODEL` 配置模型地址（HTTPS）与名称。用不同实例名启动，以隔离课程数据和模型配置。
 
 ```bash
 export LECTURELENS_LLM_API_KEY=...

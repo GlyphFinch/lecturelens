@@ -1,5 +1,7 @@
 # LectureLens Frontend UX
 
+Historical R1A baseline. See [the current experience and checks](ll2/verification.md) and [learning workspace](LEARNING_WORKSPACE.md) for the development candidate.
+
 `FRONTEND-UX-REDESIGN-R1A` establishes the shared product shell and the visual baseline for the public, authentication, upload, and course-list routes. It does not change the course detail experience.
 
 ## Visual language

@@ -1,12 +1,16 @@
 # LectureLens 本地部署指南
 
+## 2.0 本地候选
+
+从本仓库根目录运行 `python3 scripts/demo/round3/launch.py up`。默认沿用 `ll-p07-round3`。独立测试请先导出唯一的 `LECTURELENS_ROUND3_INSTANCE`，用同一环境运行 `python3 scripts/demo/round3/launch.py down`。新实例沿用默认端口 5196，启动前检查占用。通用演示的 `LECTURELENS_DEMO_INSTANCE` 是另一套实例名。两者依次运行。启动时重新构建前端，已有 Java JAR 则直接复用，Java 改动后先执行 Maven package。普通栈的 `--real` 不会自动启用 Light Tutor。具体检查和已知限制见[本地复验](ll2/verification.md)。
+
 本文说明如何在本机部署 LectureLens，并使用部署者自己的基础设施密码和 AI Provider 凭据。产品能力与验证数据见[项目主页](../README.md)。只想在本机看一遍完整流程时，`scripts/demo/up.sh`（默认 Mock，`--real` 使用自己的 OpenAI-compatible key）会自动完成下面的大部分步骤，见[一键启动](../README.md#一键启动)。
 
 ## 部署说明
 
 LectureLens 不提供作者托管的后端、共享账号或共享 API Key。MySQL、Redis、MinIO 和 RocketMQ 运行在使用者自己的环境中；ASR、LLM 与 VLM 请求使用部署者向第三方 Provider 申请的凭据，调用费用和数据合规责任也由部署者承担。
 
-系统优先读取视频内覆盖充分的字幕，只有字幕缺失或覆盖不足时才调用外部 ASR。OCR 与 VLM 均为可选能力，关闭后不影响字幕、翻译、章节、学习资料和导出主链路。
+普通流水线优先使用合格的内嵌字幕。已有字幕的视频也可能向配置的 ASR 供应商发送音频，具体条件见下方 ASR 配置。OCR 与 VLM 均为可选能力，关闭后不影响字幕、翻译、章节、学习资料和导出主链路。
 
 [系统模型管理](SYSTEM_MODEL_MANAGEMENT.md)已接入 Java 文本、视觉和 ASR，默认 `SYSTEM_MODEL_CONFIG_ENABLED=false`；未启用时仍走原模型路径。启用需要 `FLYWAY_ENABLED=true` 及进程环境中的 `SYSTEM_MODEL_MASTER_KEY`（Base64 编码的随机 32 字节），缺失主密钥在启动时明确失败。V25 的历史账号默认 USER，首个管理员通过离线 CLI 指定；ASR 绑定支持热切换，管理员页面为 `/admin/settings/models`，仅管理员可见且后端逐接口授权。手动连通性测试默认禁止，部署者可用 `SYSTEM_MODEL_PROBE_ALLOWED_ORIGINS` 指定精确 origin 白名单；仍禁止私有地址、代理和重定向，固定 10 秒 / 每实例两并发 / 64 KiB 响应上限。现有 LangChain4j 路径保持默认关闭；系统层启用时要求关闭它，绑定使用直接 Chat Completions 适配器。
 
@@ -84,7 +88,9 @@ SILICONFLOW_ASR_MODEL=FunAudioLLM/SenseVoiceSmall
 COURSELINGO_ASR_TRANSCRIPT_STRATEGY=EMBEDDED_SUBTITLE_FIRST
 ```
 
-默认策略 `EMBEDDED_SUBTITLE_FIRST` 会先检查内嵌字幕。视频已经包含覆盖充分的字幕时，任务可能没有 ASR 调用记录，这不代表配置失败。
+默认策略 `EMBEDDED_SUBTITLE_FIRST` 在提取音频后检查内嵌字幕。找不到匹配语言的受支持轨道、探测或转换失败、字幕数量或覆盖率不达标时，流水线会尝试 ASR。已冻结静音切分策略的 [V2 任务](PIPELINE_TRANSLATION_V2.md)直接走分片转写路径。成功使用字幕时可能出现 `provider=embedded-subtitle` 的转写记录，不能将它计为外部 ASR 调用。
+
+原视频播放和手动字幕探测依赖 `UPLOAD_CHUNK_STAGING_DIR` 下的合并文件，默认位于 JVM 临时目录的 `courselingo/chunks`。部署时应给它配置持久且仅服务可访问的目录。处理任务可从 MinIO 恢复部分本地缓存，播放接口本身不会执行恢复。
 
 如果要使用其他兼容服务，请填写其实际 Base URL 和模型名，并先确认接口与项目调用方式兼容。
 
