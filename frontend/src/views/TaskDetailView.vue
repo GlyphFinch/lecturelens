@@ -9,9 +9,10 @@ import {
 } from "../api/embeddedSubtitles";
 import { requestTaskPlaybackToken, toReadablePlaybackError } from "../api/media";
 import CourseScopePicker from "../components/task-detail/CourseScopePicker.vue";
+import type { TutorPractice } from "../api/tutor";
 import type { LearningScope } from "../api/learningScope";
 import { mayHaveLostCourseAccess } from "../api/courseAccess";
-import type { LearningTaskPosition } from "../components/task-detail/learningTaskPosition";
+import type { ExerciseStatus, LearningTaskPosition } from "../components/task-detail/learningTaskPosition";
 import { fetchTaskResult } from "../api/result";
 import { getEvidenceIndexStatus } from "../api/qa";
 import { createEvidenceSeekGuard } from "../components/task-detail/evidenceSeekGuard";
@@ -67,12 +68,20 @@ const activeWorkspace = ref<CourseWorkspace>(DEFAULT_LEARNING_WORKSPACE);
 const classicLayout = ref(false);
 const legacyLayout = ref(false);
 const followLayout = computed(() => !classicLayout.value && !legacyLayout.value);
-const practiceRef = ref<{ fromTutor: (question?: string) => void }>();
-async function practiceFromTutor(question?: string) {
+const exerciseStatus = ref<ExerciseStatus>("");
+function updateExerciseStatus(status: ExerciseStatus) {
+  exerciseStatus.value = activeWorkspace.value === "agent" && status !== "running" ? "" : status;
+}
+watch(activeWorkspace, tab => {
+  if (tab === "agent" && exerciseStatus.value !== "running") exerciseStatus.value = "";
+});
+const practiceRef = ref<{ fromTutor: (request: TutorPractice) => void }>();
+async function practiceFromTutor(request: TutorPractice) {
   const course = taskId.value;
+  if (request.taskId !== course) return;
   await switchWorkspace("agent");
   await nextTick();
-  if (taskId.value === course && activeWorkspace.value === "agent") practiceRef.value?.fromTutor(question);
+  if (taskId.value === course && activeWorkspace.value === "agent") practiceRef.value?.fromTutor(request);
 }
 const tutorRef = ref<{ compose: (text?: string, at?: number) => void }>();
 const demo = computed(() => round3Course.value?.taskId === taskId.value && notesAccountId.value !== undefined ? round3Course.value : undefined);
@@ -233,6 +242,7 @@ watch([taskId, () => authStore.user?.userId], ([nextTaskId, account], previous) 
   courseBlocked.value = false;
   workspaceOpened.value = false;
   learningTask.value = null;
+  exerciseStatus.value = "";
   lastLearningWorkspace.value = DEFAULT_LEARNING_WORKSPACE;
   lastLearningFocus = null;
   materialReturn = undefined;
@@ -918,7 +928,7 @@ async function confirmRetryTask() {
             @refresh-video="refreshTaskVideo"
           />
           </div>
-          <CourseLessonNav v-if="followLayout && narrowScreen" mobile :active="activeWorkspace" @change="switchWorkspace" />
+          <CourseLessonNav v-if="followLayout && narrowScreen" :exercise-status="exerciseStatus" mobile :active="activeWorkspace" @change="switchWorkspace" />
           </div>
           <CourseLessonReader v-if="followLayout" :demo-translations="isDemoMode && !demo" v-show="(!narrowScreen || activeWorkspace === 'content') && !reviewingEvidence"
             :key="taskId" :task-id="taskId" :result="result" :position="positionMs" :mobile="narrowScreen"
@@ -933,7 +943,7 @@ async function confirmRetryTask() {
             <div class="lesson-assistant-title">
               <span class="lesson-assistant-icon" aria-hidden="true">✧</span><h2>学习助手</h2>
             </div>
-            <CourseLessonNav :active="learningWorkspace" @change="switchWorkspace" />
+            <CourseLessonNav :exercise-status="exerciseStatus" :active="learningWorkspace" @change="switchWorkspace" />
           </header>
           <Teleport v-if="!followLayout" :to="mobileNavTarget || 'body'" :disabled="classicLayout || !narrowScreen || !mobileNavTarget">
             <div class="learning-modes" :class="{ 'learning-modes--desktop': !classicLayout && !narrowScreen }">
@@ -949,7 +959,7 @@ async function confirmRetryTask() {
             <div v-show="readerVisible && (!followLayout || reviewingEvidence)" ref="evidenceRef" class="evidence-reading">
               <Teleport :to="reviewTarget || 'body'" :disabled="classicLayout || narrowScreen || !reviewTarget">
                 <div v-if="reviewingEvidence" v-show="readerVisible" class="evidence-reading__return">
-                  <span class="evidence-reading__label"><small v-if="isDemoMode && narrowScreen" class="review-mode">本地演示 · 无外部 AI</small>
+                  <span class="evidence-reading__label"><small v-if="isDemoMode && narrowScreen" class="review-mode">课程处理 · 本地演示</small>
                     {{ learningTask && lastLearningWorkspace === 'agent' ? `复习第 ${learningTask.questionIndex + 1} 题：${learningTask.question}` : '回看课程原文，当前提问与草稿保留。' }}
                   </span>
                   <div class="evidence-reading__actions">
@@ -1010,7 +1020,7 @@ async function confirmRetryTask() {
               @lesson-note="lessonNote" @course-qa="switchWorkspace('qa')" @access-failure="loadTaskDetail(taskId)" />
             <CourseFlashcardsPanel v-else-if="learningWorkspace === 'flashcards'" :task-id="taskId" @seek="seekTo" @access-failure="loadTaskDetail(taskId)" />
             <CourseStudyPanel v-else-if="learningWorkspace === 'study'" :task-id="taskId" :status="status" :result="result" @seek="seekTo" />
-            <CourseAgentPanel ref="practiceRef" :lesson="followLayout" :demo-practice="Boolean(demo)" :example-position="demo?.positionMs" :compact="!classicLayout" @position="learningTask = $event" @access-failure="loadTaskDetail(taskId)" :learning-scope="learningScope" @frozen-scope="agentScope = $event" v-else-if="learningWorkspace === 'agent'" :task-id="taskId" :status="status" :learning-ready="learningReady" @seek="(ms, context) => followLayout ? reviewLessonSource(ms, context) : seekTo(ms, context)" @navigate="changeWorkspace" />
+            <CourseAgentPanel ref="practiceRef" @exercise-status="updateExerciseStatus" :lesson="followLayout" :demo-practice="Boolean(demo)" :example-position="demo?.positionMs" :compact="!classicLayout" @position="learningTask = $event" @access-failure="loadTaskDetail(taskId)" :learning-scope="learningScope" @frozen-scope="agentScope = $event" v-else-if="learningWorkspace === 'agent'" :task-id="taskId" :status="status" :learning-ready="learningReady" @seek="(ms, context) => followLayout ? reviewLessonSource(ms, context) : seekTo(ms, context)" @navigate="changeWorkspace" />
             <CourseQaPanel @access-failure="loadTaskDetail(taskId)" :learning-scope="learningScope" @frozen-scope="qaScope = $event" v-else-if="learningWorkspace === 'qa'" :task-id="taskId" @seek="seekTo" />
             <CourseFilesPanel v-else-if="learningWorkspace === 'files'" :task-id="taskId" :status="task?.status" :artifacts="result?.artifacts ?? []" :artifacts-status="result?.artifactsStatus" />
             <CourseTechnicalPanel

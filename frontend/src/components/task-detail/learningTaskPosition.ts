@@ -6,3 +6,5 @@ export interface LearningTaskPosition {
   totalQuestions: number;
   savedQuestions: number;
 }
+
+export type ExerciseStatus = "running" | "ready" | "approval" | "stopped" | "";

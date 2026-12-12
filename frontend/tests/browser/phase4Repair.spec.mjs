@@ -16,7 +16,11 @@ const rows = [
 
 let fixture;
 test.beforeAll(async () => {
-  fixture = await createB1Fixture({ dist: process.env.LECTURELENS_DIST_DIR || path('../../dist'), media: path('../../../fixtures/demo/binary-search-demo.mp4') });
+  const instance = process.env.LECTURELENS_DEMO_INSTANCE;
+  if (instance && !/^[a-z0-9-]{1,32}$/.test(instance)) throw new Error('Invalid Mock instance name');
+  const dist = process.env.LECTURELENS_DIST_DIR || (instance ? path(`../../../.demo/stack-${instance}/dist`) : path('../../dist'));
+  await readFile(`${dist}/index.html`);
+  fixture = await createB1Fixture({ dist, media: path('../../../fixtures/demo/binary-search-demo.mp4') });
 });
 test.afterAll(async () => { await fixture?.close(); });
 

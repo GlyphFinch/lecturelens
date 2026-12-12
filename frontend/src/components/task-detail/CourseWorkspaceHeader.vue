@@ -36,7 +36,7 @@ defineEmits<{
           :label="status === 'SUCCEEDED' ? '可以学习' : courseLearnable(status, learningReady) ? '字幕可学习 · 资料准备中' : getTaskStatusLabel(status)"
         />
       </div>
-      <span v-if="compact && demoMode" class="workspace-mode">本地演示 · 无外部 AI</span>
+      <span v-if="compact && demoMode" class="workspace-mode">课程处理 · 本地演示</span>
       <p v-if="!compact">看课、回看来源，继续你的提问与练习。</p>
     </div>
     <div class="workspace-header__actions" :class="{ 'is-ready': courseLearnable(props.status, props.learningReady) }" aria-label="课程操作">

@@ -309,13 +309,36 @@ test('turns a Tutor question into one exercise, saves, compares, revises and res
   await button('发送').click();
   await expect(page.locator('.tutor--lesson .messages > li').last()).toContainText(question);
   await expect(page.locator('.tutor--lesson .messages > li').last().locator('button.citation').first()).toBeVisible();
-  await button('做一道练习').click();
+  await page.locator('.tutor--lesson .messages > li').last().getByRole('button', { name: '做一道练习' }).click();
   await expect(page.getByRole('textbox', { name: '学习目标' })).toHaveValue(question);
-  await expect(page.getByLabel('练习形式')).toHaveValue('single');
+  await expect(page.locator('.tutor-basis')).toContainText('段原文出题');
   expect(commands).not.toContain('START');
+  // Hold delivery, not the job, so switching tabs races neither a fast Mock nor SSE.
+  let resume;
+  const held = new Promise(resolve => { resume = resolve; });
+  await page.route('**/study/runs/*/events**', async route => {
+    await held;
+    await route.continue();
+  });
+  const readsBeforeStart = commands.filter(op => op === 'READ').length;
+  const startRequest = page.waitForRequest(req => req.url().endsWith('/study/scoped-command') && req.postDataJSON().operation === 'START');
   await button('出一道题').click();
+  const start = (await startRequest).postDataJSON();
+  expect(start.practice_format).toBe('single');
+  expect(start.learning_scope.kind).toBe('segments');
+  expect(start.learning_scope.policy).toBe('strict');
+  expect(start.learning_scope.evidence_ids.length).toBeGreaterThan(0);
+  const nav = page.getByRole('navigation', { name: '课程学习导航' });
+  try {
+    await expect(page.locator('.run-progress')).toContainText('可以继续看课');
+    await nav.getByRole('button', { name: '笔记' }).click();
+    await expect(nav).toContainText('出题中');
+  } finally { resume(); }
+  await expect(nav).toContainText('练习就绪');
+  await nav.getByRole('button', { name: '练习就绪' }).click();
   const answer = page.getByRole('textbox', { name: '第 1 题作答' });
   await expect(answer).toBeVisible();
+  expect(commands.filter(op => op === 'READ')).toHaveLength(readsBeforeStart + 1);
   await expect(page.locator('.question-nav')).toHaveCount(0);
   const coach = page.locator('.single-feedback');
   await expect(coach).toHaveCount(0);
@@ -347,6 +370,7 @@ test('turns a Tutor question into one exercise, saves, compares, revises and res
   await expect(coach.locator('.learner-quote')).toHaveText(revised);
   await page.reload();
   await expect(answer).toHaveValue(revised);
+  await expect(page.locator('.tutor-basis')).toContainText(`仅用已保存的 ${start.learning_scope.evidence_ids.length} 段原文`);
   await expect(coach.locator('.learner-quote')).toHaveText(revised);
   const versions = coach.getByRole('combobox', { name: '第 1 题反馈记录' });
   await versions.selectOption({ index: 1 });

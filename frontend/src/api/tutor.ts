@@ -15,6 +15,15 @@ export interface TutorTurn {
   outcome: "answered" | "socratic_prompt" | "insufficient_evidence" | "failed" | null;
   answer: string | null; evaluation: string | null; citations: Citation[]; error_code: string | null;
 }
+// Carry only learner intent and references. Study reads its own authoritative evidence.
+export interface TutorPractice {
+  taskId: string;
+  revision: number;
+  question: string;
+  anchorMs?: number;
+  sources: Pick<Citation, "evidence_id" | "start_ms" | "end_ms">[];
+}
+
 export type TutorProviderMode = "deepseek-flash" | "mock-http";
 interface TrialInfo { trial_calls_left?: number; provider_mode?: TutorProviderMode }
 interface TutorSessionList extends TrialInfo { supports_focus?: boolean; sessions: TutorSession[]; revision: number }

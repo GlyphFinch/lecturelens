@@ -2,6 +2,8 @@ import { http } from "./http";
 import { authHeader } from "./authToken";
 import type { ApiResponse } from "../types/task";
 
+// The signed Study scope contract permits at most 16 explicitly selected passages.
+export const MAX_SCOPE_SEGMENTS = 16;
 export interface LearningScope { version: 1; kind: "course" | "segments"; policy: "strict" | "course"; revision: number; evidence_ids: string[] }
 export interface ScopeEvidence { evidenceId: string; revision: number; sourceType: string; startMs: number; endMs: number; normalizedText: string; retrievable: boolean }
 export interface ScopePage { learningScopeVersion: number; revision: number; stale: boolean; items: ScopeEvidence[]; nextCursor: string | null }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { fetchScopeEvidence, scopeLabel } from "../../api/learningScope";
+import { fetchScopeEvidence, MAX_SCOPE_SEGMENTS, scopeLabel } from "../../api/learningScope";
 import type { LearningScope, ScopeEvidence } from "../../api/learningScope";
 import { formatMillisRange } from "../../utils/time";
 import type { EvidenceSeekContext } from "./evidenceSeekGuard";
@@ -53,9 +53,9 @@ onBeforeUnmount(() => generation++);
       <template v-else><p>课程版本 {{ frozenScope.revision }}；此范围随执行保存，修改下次范围不会改变它。</p><ul v-if="frozenScope.kind === 'segments'"><li v-for="id in frozenScope.evidence_ids" :key="id">{{ label(id) }}</li></ul></template>
     </details>
     <details class="scope-options" :open="!compact || editing" @toggle="editing = ($event.target as HTMLDetailsElement).open">
-    <summary v-if="compact">下次：{{ modelValue ? scopeLabel(modelValue) : '待确认' }} · 更改</summary>
-    <h3>下次提问或学习的范围</h3>
-    <p>课程问答与解释/练习使用同一范围。已开始的执行保留原范围。</p>
+    <summary v-if="compact">默认范围：{{ modelValue ? scopeLabel(modelValue) : '待确认' }} · 更改</summary>
+    <h3>课程问答与练习的默认范围</h3>
+    <p>从助手回答出题时，优先使用该回答的出处。更改默认范围不会影响已开始的练习。</p>
     <label><input v-model="kind" type="radio" value="course" @change="publish" />整节课程</label>
     <label><input v-model="kind" type="radio" value="segments" @change="publish" />选择课程片段</label>
     <template v-if="kind === 'segments'">
@@ -66,15 +66,15 @@ onBeforeUnmount(() => generation++);
       <input v-model="query" aria-label="筛选已加载课程片段" placeholder="筛选已加载片段" />
       <div class="scope-items">
         <div v-for="item in visible" :key="item.evidenceId" class="scope-item">
-          <label><input type="checkbox" :checked="selected.includes(item.evidenceId)" :disabled="selected.length >= 16 && !selected.includes(item.evidenceId)" @change="select(item.evidenceId, ($event.target as HTMLInputElement).checked)" />{{ formatMillisRange(item.startMs, item.endMs) }} {{ item.normalizedText.slice(0, 160) }}</label>
+          <label><input type="checkbox" :checked="selected.includes(item.evidenceId)" :disabled="selected.length >= MAX_SCOPE_SEGMENTS && !selected.includes(item.evidenceId)" @change="select(item.evidenceId, ($event.target as HTMLInputElement).checked)" />{{ formatMillisRange(item.startMs, item.endMs) }} {{ item.normalizedText.slice(0, 160) }}</label>
           <button type="button" @click="emit('seek', item.startMs, { evidenceId: item.evidenceId, revision: item.revision })">回看</button>
         </div>
       </div>
       <p v-if="!items.length && !loading">没有可选择的有效课程片段；可以使用整节课程。</p>
-      <p>已加载 {{ items.length }} 个可用片段，已选 {{ selected.length }}/16。{{ cursor ? '还有片段尚未加载。' : '' }}</p>
+      <p>已加载 {{ items.length }} 个可用片段，已选 {{ selected.length }}/{{ MAX_SCOPE_SEGMENTS }}。{{ cursor ? '还有片段尚未加载。' : '' }}</p>
       <button v-if="cursor" type="button" :disabled="loading" @click="load(true)">加载更多片段</button>
     </template>
-    <p aria-live="polite">下次使用：{{ modelValue ? scopeLabel(modelValue) : '请确认有效范围后再开始' }}</p>
+    <p aria-live="polite">默认范围：{{ modelValue ? scopeLabel(modelValue) : '请确认有效范围后再开始' }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <button type="button" :disabled="loading" @click="load()">{{ loading ? '正在核对范围…' : '刷新范围' }}</button>
     <button v-if="!modelValue && revision !== undefined" type="button" :disabled="kind === 'segments' && !selected.length" @click="publish">确认当前范围</button>

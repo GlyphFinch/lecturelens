@@ -232,3 +232,21 @@ it("preserves trial history at the shared cap and prevents submitting via Enter"
   await w.get("form").trigger("submit");
   expect(submitTutorTurn).not.toHaveBeenCalled();
 });
+
+it('starts from the chosen answer, excluding answer prose and other turns', async () => {
+  const next = { ...turn, turn_id: "next", ordinal: 2, learner_text: "Another topic" };
+  vi.mocked(getTutorSession).mockResolvedValue({ session, turns: [
+    { ...turn, anchor_ms: 1200 }, next,
+    { ...next, turn_id: "missing", ordinal: 3, outcome: "insufficient_evidence", citations: [] },
+  ] });
+  const panel = mount(CourseTutorPanel, { props: { taskId: "course", lesson: true } });
+  wrappers.push(panel);
+  await flushPromises();
+  const actions = panel.findAll(".practice-shortcut");
+  expect(actions).toHaveLength(2);
+  await actions[0]!.trigger("click");
+  expect(panel.emitted('practice')).toEqual([[{
+    taskId: "course", revision: 7, question: "Explain BFS", anchorMs: 1200,
+    sources: [{ evidence_id: "e1", start_ms: 1000, end_ms: 2000 }],
+  }]]);
+});

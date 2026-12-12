@@ -68,7 +68,10 @@ test('opens a course, checks sources, practices, reviews and resumes', async ({ 
     const goal = page.getByRole('textbox', { name: '学习目标' });
     const newGoal = page.locator('.new-study-goal');
     await expect(newGoal).toBeAttached();
-    if (!(await goal.isVisible())) await newGoal.locator('summary').click();
+    if (!(await goal.isVisible())) await newGoal.locator(':scope > summary').click();
+    // This path starts a full-course set, even after restoring a single scoped exercise.
+    const reset = newGoal.getByRole('button', { name: /改用默认范围/ });
+    if (await reset.isVisible()) await reset.click();
     await goal.fill('解释二分查找为什么每次可以排除一半范围，并给我两道课程练习。');
     await page.getByLabel('练习形式').selectOption(format);
     await page.getByRole('button', { name: '解释并出题', exact: true }).click();

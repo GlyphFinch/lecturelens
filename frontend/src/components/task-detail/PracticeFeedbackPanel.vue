@@ -10,7 +10,7 @@ import { mayHaveLostCourseAccess } from "../../api/courseAccess";
 import type { EvidenceSeekContext } from "./evidenceSeekGuard";
 
 const props = defineProps<{
-  readOnly?: boolean; single?: boolean;
+  readOnly?: boolean; single?: boolean; studyMode?: string;
   sourceRevision?: number;
   taskId: string; sessionId: string; runId: string; artifactId: string; questionIndex: number;
   answerDirty?: boolean; approvalRequired?: boolean; enabled: boolean; attempt?: StudyAttempt; initial?: StudyFeedbackRun; history?: StudyFeedbackRun[];
@@ -236,6 +236,7 @@ defineExpose({ showFeedback });
       <span v-if="active" role="status">{{ currentRun?.status === 'awaiting_approval' ? '等待发布审批' : single ? '正在对照课程原文检查第 ' + currentRun?.answer_version + ' 版作答…' : '正在阅读证据并复核反馈…' }}</span>
       <el-button v-if="active" @click="cancel">取消反馈</el-button>
     </div>
+    <small v-if="single && offerFeedback && studyMode !== 'mock'">检查会将本版作答、题目和引用原文发送给练习模型。</small>
     <StudyApprovalPanel v-if="currentRun?.status === 'awaiting_approval' && approval" :task-id="taskId" :session-id="sessionId" :run-id="currentRun.run_id" :approval="approval" @decided="refresh" />
     <p v-if="currentRun && ['failed', 'cancelled', 'budget_exceeded'].includes(currentRun.status)" role="status">{{ single && currentRun.resend_blocked ? '本次检查已停止。为避免重复调用，本版作答不会再次发送。' : currentRun.status === 'cancelled' ? '反馈已取消。' : '本次未完成可靠反馈，可以重试。' }}已保存作答不受影响。</p>
     <article v-if="feedback" :key="feedback.feedback_id" aria-live="polite">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, nextTick, ref, watch } from "vue";
 import { cancelTutorTurn, createTutorSession, getTutorSession, listTutorSessions, submitTutorTurn } from "../../api/tutor";
-import type { TutorProviderMode, TutorSession, TutorView } from "../../api/tutor";
+import type { TutorProviderMode, TutorPractice, TutorSession, TutorTurn, TutorView } from "../../api/tutor";
 import type { Citation } from "../../api/study";
 import { mayHaveLostCourseAccess } from "../../api/courseAccess";
 import { randomUuid } from "../../utils/randomUuid";
@@ -13,7 +13,7 @@ import CourseSourceCard from "./CourseSourceCard.vue";
 const props = defineProps<{ taskId: string; canNote?: boolean; lesson?: boolean; suggestionsVisible?: boolean;
   playbackMs?: number; courseTitle?: string; demoCourse?: { followups: string[]; questions: string[]; topics: Array<{ question: string; title: string }> } }>();
 const emit = defineEmits<{ seek: [milliseconds: number, context: EvidenceSeekContext]; note: [milliseconds: number, context: EvidenceSeekContext, question?: string];
-  replay: [milliseconds: number, context: EvidenceSeekContext]; practice: [question?: string]; lessonNote: []; courseQa: []; accessFailure: [] }>();
+  replay: [milliseconds: number, context: EvidenceSeekContext]; practice: [request: TutorPractice]; lessonNote: []; courseQa: []; accessFailure: [] }>();
 const view = ref<TutorView | null>(null);
 const sessions = ref<TutorSession[]>([]);
 const providerMode = ref<TutorProviderMode>();
@@ -42,10 +42,15 @@ const editor = ref<HTMLTextAreaElement>();
 const selectedSource = ref<{ turn: string; citation: Citation }>();
 const topicBySession = ref<Record<string, string>>({});
 const namedSessions = computed(() => sessions.value.filter(session => topicBySession.value[session.session_id]));
-const latestQuestion = computed(() => view.value?.turns
-  .filter(turn => turn.status === "completed")
-  .sort((a, b) => b.ordinal - a.ordinal)[0]?.learner_text);
-const followups = computed(() => props.demoCourse?.followups ?? (latestQuestion.value ? [
+function practice(turn: TutorTurn) {
+  if (!view.value || !turn.citations.length) return;
+  emit("practice", {
+    taskId: props.taskId, revision: view.value.session.revision, question: turn.learner_text,
+    anchorMs: turn.anchor_ms ?? undefined,
+    sources: turn.citations.map(({ evidence_id, start_ms, end_ms }) => ({ evidence_id, start_ms, end_ms })),
+  });
+}
+const followups = computed(() => props.demoCourse?.followups ?? (view.value?.turns.some(turn => turn.status === "completed") ? [
   "能用课程里的另一个例子解释刚才的问题吗？",
   "刚才讲到的方法在什么情况下不适用？",
 ] : [
@@ -272,6 +277,9 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
             @note="seek(selectedSource.citation, 'note', turn.learner_text)"
             @replay="emit('replay', selectedSource.citation.start_ms, { evidenceId: selectedSource.citation.evidence_id, revision: view.session.revision })"
             @access-failure="emit('accessFailure')" />
+          <div v-if="turn.citations.length && turn.outcome !== 'insufficient_evidence'" class="lesson-actions">
+            <button type="button" class="practice-shortcut" @click="practice(turn)">做一道练习</button>
+          </div>
         </div>
         <p v-else-if="turn.error_code === 'TUTOR_FOCUS_UNAVAILABLE'" role="status">这个位置没有可用原文。请选择有字幕的位置，或不绑定时间重新提问。
           <button type="button" :disabled="!!draft || busy || !!pending" @click="compose(turn.learner_text)">取回问题</button>
@@ -280,9 +288,8 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         <p v-else role="status">正在查阅课程内容… <button type="button" @click="cancel">停止生成</button></p>
       </li>
     </ol>
-    <div v-if="view?.turns.some(turn => turn.status === 'completed')" class="lesson-actions">
-      <button type="button" class="practice-shortcut" @click="emit('practice', latestQuestion)">做一道练习</button>
-      <button v-if="canNote" type="button" @click="emit('lessonNote')">写播放笔记</button>
+    <div v-if="canNote && view?.turns.some(turn => turn.status === 'completed')" class="lesson-actions">
+      <button type="button" @click="emit('lessonNote')">写播放笔记</button>
     </div>
     <div v-if="(suggestionsVisible || demoCourse?.questions.length) && !loading && !blocked && !exhausted && !trialEnded && !activeTurn" class="followups">
       <template v-if="suggestionsVisible">

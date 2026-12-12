@@ -6,7 +6,7 @@ import { courseLearnable } from "./workspace";
 import { studyCommand as sendStudyCommand, studyEvents, studyStatus } from "../../api/study";
 import type { StudyArtifact, StudyEvent, StudyRun, PracticeQuestion, StudyAttempt, StudyResponse, StudyFeedbackRun, StudyCommand, PracticeResult } from "../../api/study";
 import { mayHaveLostCourseAccess } from "../../api/courseAccess";
-import type { LearningTaskPosition } from "./learningTaskPosition";
+import type { ExerciseStatus, LearningTaskPosition } from "./learningTaskPosition";
 import StudyApprovalPanel from "./StudyApprovalPanel.vue";
 import RunTracePanel from "./RunTracePanel.vue";
 import { recruiterDemo, recruiterDemoEnabled, demoGoals } from "../../recruiterDemo";
@@ -24,9 +24,10 @@ import { randomUuid } from "../../utils/randomUuid";
 
 import type { EvidenceSeekContext } from "./evidenceSeekGuard";
 
-import type { LearningScope } from "../../api/learningScope";
+import { MAX_SCOPE_SEGMENTS, scopeLabel, type LearningScope } from "../../api/learningScope";
+import type { TutorPractice } from "../../api/tutor";
 const props = defineProps<{ taskId: string; status?: string; learningReady?: boolean | null; compact?: boolean; lesson?: boolean; demoPractice?: boolean; examplePosition?: number; learningScope?: LearningScope | null }>();
-const emit = defineEmits<{ frozenScope: [scope: LearningScope | null | undefined]; seek: [startTimeMillis: number, context: EvidenceSeekContext]; navigate: [workspace: "overview" | "content"]; position: [position: LearningTaskPosition | null]; accessFailure: [] }>();
+const emit = defineEmits<{ exerciseStatus: [status: ExerciseStatus]; frozenScope: [scope: LearningScope | null | undefined]; seek: [startTimeMillis: number, context: EvidenceSeekContext]; navigate: [workspace: "overview" | "content"]; position: [position: LearningTaskPosition | null]; accessFailure: [] }>();
 const enabled = ref<boolean | null>(null);
 const readinessText = ref("课程资料正在准备，完成后即可开始学习。");
 const ready = ref(false);
@@ -49,10 +50,51 @@ const recentRuns = ref<NonNullable<StudyResponse['runs']>>([]);
 const approvalRequired = ref(false);
 const practiceFormat = ref<PracticeFormat>(props.lesson && !props.demoPractice ? "single" : "open");
 const single = computed(() => run.value?.practice_format === "single");
-const tutorRequest = ref<string>();
-function fromTutor(question = "") {
-  if (!props.demoPractice) tutorRequest.value = question;
+const maxGoalLength = 1000;
+const tutorRequest = ref<TutorPractice>();
+const basis = ref<{ taskId: string; revision: number; ids: string[]; tutor?: TutorPractice }>();
+const studyMode = ref<string>();
+function fromTutor(request: TutorPractice) {
+  if (!props.demoPractice && props.taskId === request.taskId) tutorRequest.value = request;
 }
+function acceptTutor(request: TutorPractice) {
+  if (props.taskId !== request.taskId) return;
+  goal.value = request.question.length <= maxGoalLength ? request.question : "";
+  basis.value = { taskId: request.taskId, revision: request.revision, ids: request.sources.map(row => row.evidence_id), tutor: request };
+  tutorRequest.value = undefined;
+  practiceFormat.value = "single";
+}
+function detachTutor() {
+  basis.value = undefined;
+  tutorRequest.value = undefined;
+}
+// This override applies to Study only. Never overwrite the shared QA selection,
+// widen a restricted scope or fall back to whole-course retrieval after a reload.
+function restorePracticeScope(saved: StudyRun | null) {
+  const scope = saved?.learning_scope;
+  if (basis.value || tutorRequest.value || props.demoPractice || saved?.practice_format !== "single"
+      || scope?.kind !== "segments" || scope.policy !== "strict" || goal.value !== saved.goal) return;
+  practiceFormat.value = "single";
+  basis.value = { taskId: props.taskId, revision: scope.revision, ids: scope.evidence_ids };
+}
+const sourceIds = computed(() => [...new Set(basis.value?.ids)].sort());
+const basisError = computed(() => {
+  const request = basis.value;
+  if (!request) return "";
+  const scope = props.learningScope;
+  if (!scope) return "请先确认课程范围。";
+  if (request.taskId !== props.taskId || request.revision !== scope.revision || request.revision !== courseRevision.value) return "课程已更新，请回到助手重新提问。";
+  if (!sourceIds.value.length || sourceIds.value.length > MAX_SCOPE_SEGMENTS) return "这些出处无法合并为一次练习，请手动选段。";
+  if (scope.kind === "segments" && sourceIds.value.some(id => !scope.evidence_ids.includes(id))) {
+    return "出题范围包含手动选段以外的内容。请调整默认范围，或改用原来的选段。";
+  }
+  return "";
+});
+const effectiveScope = computed<LearningScope | null | undefined>(() => {
+  if (!basis.value) return props.learningScope;
+  if (basisError.value) return null;
+  return { version: 1, kind: "segments", policy: "strict", revision: basis.value.revision, evidence_ids: sourceIds.value };
+});
 defineExpose({ fromTutor });
 watch(practiceFormat, value => { if (value === "choice") approvalRequired.value = false; });
 const approval = ref<StudyResponse["approval"]>(null);
@@ -159,17 +201,6 @@ async function editGoal() {
   await nextTick();
   goalEditor.value?.querySelector("textarea")?.focus();
 }
-// A cached panel can contain a draft or still be restoring the last run.
-watch([tutorRequest, loading], ([question, restoring]) => {
-  if (restoring || question === undefined) return;
-  tutorRequest.value = undefined;
-  if (active.value || submitting.value) return;
-  if (!goal.value.trim() || goal.value === run.value?.goal) {
-    practiceFormat.value = "single";
-    goal.value = question.length <= 1000 ? question : "";
-  }
-  void editGoal();
-}, { flush: "post" });
 const historyElement = ref<HTMLDetailsElement>();
 const historyLoaded = ref(false);
 async function loadRunHistory() {
@@ -231,7 +262,29 @@ async function studyCommand(task: string, command: StudyCommand) {
   }
 }
 const active = computed(() => run.value !== null && ["queued", "running", "awaiting_approval"].includes(run.value.status));
-const canStart = computed(() => props.learningScope !== null && enabled.value && ready.value && !active.value && !submitting.value && goal.value.trim().length > 0);
+// A cached panel can contain a draft or still be restoring the last run.
+watch([tutorRequest, loading, active, submitting], ([request, restoring, running, sending]) => {
+  if (!request || restoring || running || sending) return;
+  if (!goal.value.trim() || goal.value === run.value?.goal || goal.value === request.question) acceptTutor(request);
+  void editGoal();
+}, { flush: "post" });
+watch(() => props.taskId, () => { detachTutor(); goal.value = ""; studyMode.value = undefined; });
+const canStart = computed(() => !tutorRequest.value && effectiveScope.value !== null && enabled.value && ready.value && !active.value && !submitting.value && goal.value.trim().length > 0);
+const progressText = computed(() => {
+  if (!single.value || !active.value || run.value?.status === "awaiting_approval") return "";
+  const stage = [...events.value].reverse().find(event => event.event_type === "model_started")?.payload.exercise_stage;
+  if (stage === "solve_problem") return "正在独立求解，核对题目条件";
+  if (stage === "set_problem") return "正在用课程原文设计练习";
+  return run.value?.status === "queued" ? "正在等待出题" : "正在核对课程原文";
+});
+watch(() => run.value?.status, (status, previous) => {
+  if (!single.value || !status) { emit("exerciseStatus", ""); return; }
+  if (status === "queued" || status === "running") emit("exerciseStatus", "running");
+  else if (status === "awaiting_approval") emit("exerciseStatus", "approval");
+  else if (previous && ["queued", "running", "awaiting_approval"].includes(previous)) {
+    emit("exerciseStatus", artifact.value?.questions.length ? "ready" : status === "cancelled" ? "" : "stopped");
+  }
+});
 const stateText = computed(() => artifact.value?.kind === "insufficient_evidence" ? "课程证据不足" : ({ awaiting_approval: "等待发布审批", queued: "等待开始", running: "正在学习课程内容", succeeded: single.value ? "单题练习已生成" : "解释与练习已完成", failed: "本次执行未完成", cancelled: "已取消", budget_exceeded: "本次执行已达到时间或调用上限" })[run.value?.status ?? "queued"]);
 const toolText: Record<string, string> = { create_single_exercise: "设计题目并独立求解", search_course_evidence: "查找课程证据", read_evidence_window: "补读片段上下文", check_python_example: "核算例题", create_practice_set: "生成解释与练习", create_python_practice: "生成代码练习", create_interval_practice: "生成区间练习", create_sequence_practice: "生成排序步骤练习", report_insufficient_evidence: "确认课程证据不足" };
 
@@ -242,6 +295,7 @@ onBeforeUnmount(() => { version++; controller?.abort(); clearTimeout(timer); });
 async function openHistory(fresh = false, selectedSession?: string, selectedRun?: string) {
   const goalDraft = goal.value.trim() && goal.value.trim() !== (run.value?.goal ?? "");
   if ((hasDrafts.value || goalDraft) && !window.confirm("切换学习记录会离开本次未保存输入（目标、作答或核对文字）。请先保存，或确认放弃这些修改。")) return false;
+  detachTutor();
   await load(fresh, selectedSession, selectedRun);
   return true;
 }
@@ -289,6 +343,7 @@ async function load(fresh = false, selectedSession?: string, selectedRun?: strin
     if (config.enabled && !fresh) {
       const list = await studyCommand(task, { operation: "LIST" });
       if (current !== version) return;
+      studyMode.value = list.mode;
       sessions.value = list.sessions ?? [];
       const candidates = selectedSession ? [selectedSession] : sessions.value.slice(0, 20).map(session => session.session_id);
       for (const candidate of candidates) {
@@ -310,7 +365,9 @@ async function load(fresh = false, selectedSession?: string, selectedRun?: strin
         recentRuns.value = history.runs ?? [];
       }
     }
-    if (current === version && active.value) connect(current, task);
+    if (current !== version) return;
+    restorePracticeScope(run.value);
+    if (active.value) connect(current, task);
   } catch (failure) {
     if (current === version) {
       error.value = toUserFriendlyError(failure, "学习助手暂不可用");
@@ -344,13 +401,14 @@ async function start() {
   const current = ++version; const task = props.taskId; const text = goal.value.trim();
   controller?.abort(); clearTimeout(timer); revealing.value = false;
   submitting.value = true; error.value = ""; progressSequence++; progressRows.value = null; progressLoading.value = false; progressError.value = ""; artifact.value = null; answers.value = null; events.value = []; attempts.value = []; cursor = 0;
-  const selectedScope = props.learningScope ? JSON.parse(JSON.stringify(props.learningScope)) as LearningScope : undefined;
+  const selectedScope = effectiveScope.value ? JSON.parse(JSON.stringify(effectiveScope.value)) as LearningScope : undefined;
   const fingerprint=JSON.stringify([text, selectedScope, approvalRequired.value, practiceFormat.value]);
   if (requestGoal !== fingerprint || !requestKey) { requestKey = randomUuid(); requestGoal = fingerprint; }
   try {
     if (!sessionId.value) {
       const response = await studyCommand(task, { operation: "CREATE_SESSION", request_key: sessionKey });
       if (current !== version) return;
+      studyMode.value = response.mode;
       sessionId.value = response.session_id!;
       sourceRevision.value = response.revision;
     }
@@ -363,7 +421,7 @@ async function start() {
     if (current !== version) return;
     run.value = response.run ?? null; artifact.value = response.artifact ?? null;
     approval.value = response.approval ?? null;
-  attempts.value = response.attempts ?? [];
+    attempts.value = response.attempts ?? [];
     feedbackEnabled.value = response.feedback_enabled ?? false;
     feedbackRuns.value = response.feedback_runs ?? [];
     requestKey = "";
@@ -384,19 +442,33 @@ function connect(current: number, task: string) {
   controller?.abort();
   const connection = new AbortController(); controller = connection;
   const session = sessionId.value; const id = run.value!.run_id;
+  // A terminal event and EOF usually arrive together. Read one snapshot so a
+  // slower duplicate cannot overwrite a later save or a newer approval state.
+  let settling = false;
+  async function settle() {
+    if (settling || current !== version || connection.signal.aborted) return;
+    settling = true;
+    try {
+      await refresh(current, task);
+      if (current === version && !connection.signal.aborted) error.value = "";
+    } catch (failure) {
+      if (current === version && !connection.signal.aborted) {
+        error.value = toUserFriendlyError(failure, "正在重新读取练习进度…");
+      }
+    }
+    if (current === version && !connection.signal.aborted && active.value && run.value?.status !== "awaiting_approval") {
+      timer = setTimeout(() => connect(current, task), 1500);
+    }
+  }
   void studyEvents(task, session, id, cursor, connection.signal, event => {
-    if (current !== version || connection.signal.aborted) return;
+    if (settling || current !== version || connection.signal.aborted) return;
     cursor = Math.max(cursor, event.sequence);
     if (!events.value.some(e => e.sequence === event.sequence)) events.value.push(event);
     if (event.event_type === "run_started" || event.event_type === "run_resumed") run.value!.status = "running";
-    if (["run_finished", "approval_waiting"].includes(event.event_type)) void refresh(current, task);
+    if (["run_finished", "approval_waiting"].includes(event.event_type)) void settle();
   }).catch(failure => {
-    if (current === version && !connection.signal.aborted) error.value = failure instanceof Error ? failure.message : "正在重新连接…";
-  }).finally(async () => {
-    if (current !== version || connection.signal.aborted) return;
-    try { await refresh(current, task); if (current === version) error.value = ""; } catch { /* Retry with cursor below. */ }
-    if (current === version && active.value) timer = setTimeout(() => connect(current, task), 1500);
-  });
+    if (!settling && current === version && !connection.signal.aborted) error.value = failure instanceof Error ? failure.message : "正在重新连接…";
+  }).finally(settle);
 }
 
 async function cancel() {
@@ -430,7 +502,7 @@ async function reveal() {
 
 <template>
   <section class="agent-panel workspace-panel" :class="{ 'agent-panel--compact': compact, 'has-practice': Boolean(artifact?.questions.length), 'agent-panel--lesson': lesson }" aria-labelledby="agent-title">
-    <header v-if="!lesson || !artifact?.questions.length"><div class="agent-heading"><h2 id="agent-title">{{ compact && artifact?.questions.length ? artifact.title : practiceFormat === 'single' ? '随堂练习' : '解释与练习' }}</h2><button v-if="sessions.length || recentRuns.length" type="button" @click="showHistory">学习记录</button></div><p v-if="!run && !loading">继续已保存的任务，或明确开始一次新练习。单次提问请使用课程问答。</p></header>
+    <header v-if="!lesson || !artifact?.questions.length"><div class="agent-heading"><h2 id="agent-title">{{ compact && artifact?.questions.length ? artifact.title : practiceFormat === 'single' ? '随堂练习' : '解释与练习' }}</h2><button v-if="sessions.length || recentRuns.length" type="button" @click="showHistory">学习记录</button></div><p v-if="!lesson && !run && !loading">继续已保存的任务，或明确开始一次新练习。单次提问请使用课程问答。</p></header>
     <div v-if="loading" role="status">正在打开练习… <el-skeleton v-if="lesson" :rows="4" animated /></div>
     <div v-else-if="preparing" role="status"><p>课程内容尚未处理完成。请先查看处理进度，完成后即可开始学习。</p><el-button @click="$emit('navigate', 'overview')">查看处理进度</el-button></div>
     <div v-else-if="enabled === false" role="status">
@@ -443,8 +515,9 @@ async function reveal() {
       <div v-if="!ready" role="status"><p>{{ readinessText }}</p><el-button text @click="$emit('navigate', 'overview')">查看处理进度</el-button><el-button text @click="load()">刷新状态</el-button></div>
       <p v-if="!lesson && run?.model_mode === 'mock' && !artifact" class="mode-label">演示模式：固定测试模型，用于验证流程。</p>
       <div v-if="run && (!lesson || !artifact?.questions.length || active)" class="run-progress" :class="{ 'run-progress--ready': artifact }" aria-live="polite">
-        <strong>{{ compact && artifact?.questions.length && run.status === 'succeeded' ? '练习已生成' : stateText }}</strong><small v-if="!lesson && artifact && run.model_mode === 'mock'">Mock 流程测试</small>
+        <strong>{{ compact && artifact?.questions.length && run.status === 'succeeded' ? '练习已生成' : progressText || stateText }}</strong><small v-if="!lesson && artifact && run.model_mode === 'mock'">Mock 流程测试</small>
         <p v-if="!artifact" class="run-goal">{{ run.goal }}</p>
+        <p v-if="lesson && progressText" class="mode-label">可以继续看课或记笔记，完成后「练习」标签会提示你。</p>
         <el-button v-if="active" :disabled="submitting" @click="cancel">取消本次执行</el-button>
         <details v-if="events.length"><summary>执行进度详情</summary><ol>
           <li v-for="event in events.filter(e => ['tool_started', 'run_resumed', 'quality_checked', 'protocol_retry_scheduled'].includes(e.event_type))" :key="event.sequence">
@@ -498,7 +571,7 @@ async function reveal() {
           </header>
           <p v-else class="question-text"><strong>{{ index + 1 }}.</strong> {{ question.question }}</p>
           <component :is="question.kind === 'choice' ? PracticeChoiceForm : PracticeAnswerForm" v-bind="question.kind === 'choice' ? { question, sourceRevision, lesson, demoPractice } : {}" :ref="el => { if (el) answerForms.set(index, el as unknown as { showHistory: () => Promise<void> }); else answerForms.delete(index); }" v-if="run" :key="`${artifact.artifact_id}:${index}`" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact-id="artifact.artifact_id" :question-index="index" :attempt="attempts.find(a => a.question_index === index)" @draft-change="questionDrafts[index] = $event" @access-failure="$emit('accessFailure')" @saved="savedAttempt" @seek="(milliseconds: number, context: EvidenceSeekContext) => $emit('seek', milliseconds, context)" />
-          <PracticeFeedbackPanel :single="single" :ref="el => { if (el) feedbackPanels.set(index, el as unknown as { showFeedback: (row: StudyFeedbackRun) => Promise<void> }); else feedbackPanels.delete(index); }" v-if="question.kind !== 'choice' && run && (!single || attempts.length) && (feedbackEnabled || feedbackRuns.some(f => f.question_index === index))" :key="`feedback:${artifact.artifact_id}:${index}`" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact-id="artifact.artifact_id" :question-index="index" :source-revision="sourceRevision" :enabled="feedbackEnabled" :answer-dirty="questionDrafts[index]" @draft-change="feedbackDrafts[index] = $event" :approval-required="approvalRequired" :attempt="attempts.find(a => a.question_index === index)" :initial="feedbackRuns.find(f => f.question_index === index)" :history="feedbackRuns.filter(f => f.question_index === index)" @progress-change="refreshProgress" @revise="single && (answers = null); chooseQuestion(index)" @access-failure="$emit('accessFailure')" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" />
+          <PracticeFeedbackPanel :study-mode="studyMode" :single="single" :ref="el => { if (el) feedbackPanels.set(index, el as unknown as { showFeedback: (row: StudyFeedbackRun) => Promise<void> }); else feedbackPanels.delete(index); }" v-if="question.kind !== 'choice' && run && (!single || attempts.length) && (feedbackEnabled || feedbackRuns.some(f => f.question_index === index))" :key="`feedback:${artifact.artifact_id}:${index}`" :task-id="taskId" :session-id="sessionId" :run-id="run.run_id" :artifact-id="artifact.artifact_id" :question-index="index" :source-revision="sourceRevision" :enabled="feedbackEnabled" :answer-dirty="questionDrafts[index]" @draft-change="feedbackDrafts[index] = $event" :approval-required="approvalRequired" :attempt="attempts.find(a => a.question_index === index)" :initial="feedbackRuns.find(f => f.question_index === index)" :history="feedbackRuns.filter(f => f.question_index === index)" @progress-change="refreshProgress" @revise="single && (answers = null); chooseQuestion(index)" @access-failure="$emit('accessFailure')" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" />
           <p v-else-if="!single && question.kind !== 'choice' && !feedbackEnabled">证据反馈尚未启用，已保存作答和修改记录仍可查看。</p>
           <template v-if="single">
             <div v-if="answers?.[index]" class="answer single-key" :ref="el => { solutionRegion = el as HTMLElement | undefined }" tabindex="-1" role="region" aria-label="解题步骤">
@@ -530,14 +603,34 @@ async function reveal() {
       </article>
       <details v-if="!demoPractice" ref="goalEditor" class="new-study-goal" :open="!run || newGoalOpen" @toggle="newGoalOpen = ($event.target as HTMLDetailsElement).open">
         <summary>{{ practiceFormat === 'single' ? (run ? '再做一道练习' : '随堂练习') : (run ? '开始新的解释与练习' : '开始一次解释与练习') }}</summary>
-        <p v-if="practiceFormat === 'single'">写下想练习的问题。先独立作答，再对照解题步骤，回看课程原文。</p>
+        <div v-if="tutorRequest" class="tutor-basis" role="status">
+          <strong>保留了你正在编辑的目标</strong>
+          <p>来自助手的问题 · {{ tutorRequest.question }}</p>
+          <button type="button" @click="acceptTutor(tutorRequest)">换成这个问题和出处</button>
+          <button type="button" @click="tutorRequest = undefined">继续原来的目标</button>
+        </div>
+        <div v-else-if="basis" class="tutor-basis">
+          <strong v-if="basis.tutor">沿用这次回答的出处<span v-if="basis.tutor.anchorMs != null"> · {{ formatMillisToClock(basis.tutor.anchorMs) }}</span></strong>
+          <strong v-else>沿用上次练习的范围 · 仅用已保存的 {{ sourceIds.length }} 段原文</strong>
+          <details v-if="basis.tutor">
+            <summary>仅用这 {{ sourceIds.length }} 段原文出题</summary>
+            <button v-for="row in basis.tutor.sources" :key="row.evidence_id" type="button" :disabled="Boolean(basisError)"
+              @click="$emit('seek', row.start_ms, { evidenceId: row.evidence_id, revision: basis.revision })">回看 {{ formatMillisRange(row.start_ms, row.end_ms) }}</button>
+          </details>
+          <p v-if="basisError" role="alert">{{ basisError }}</p>
+          <p v-if="basis.tutor && basis.tutor.question.length > maxGoalLength">原问题超过目标字数，请用自己的话写下想练习的部分。</p>
+          <button type="button" :disabled="submitting || !learningScope" @click="detachTutor">改用默认范围 · {{ learningScope ? scopeLabel(learningScope) : '待确认' }}</button>
+        </div>
+        <p v-else-if="practiceFormat === 'single'">写下想练习的问题。先独立作答，再对照解题步骤，回看课程原文。</p>
         <p v-else-if="practiceFormat === 'open'">每组包含一道概念题和一道应用题。点击“解释并出题”才会开始生成，未保存的输入只保留在本页。</p>
-      <div v-if="recruiterDemoEnabled && taskId === recruiterDemo.taskId" class="sample-goals"><p>Sample Course · 无需上传。先选一个目标，再执行；完成后可作答、查看反馈和 Trace。</p><el-button v-for="sample in demoGoals" :key="sample.label" :disabled="Boolean(active || submitting)" @click="goal = sample.goal">{{ sample.label }}</el-button><RouterLink to="/demo">演示说明与课程来源</RouterLink></div>
-      <el-input v-model="goal" type="textarea" :rows="3" maxlength="1000" :placeholder="practiceFormat === 'single' ? '例如，给我一个新例子，练习判断下一步该怎么做。' : '例如，解释算法为什么需要停止条件，并结合课程给我两道题。'" aria-label="学习目标" />
-      <label class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting)"><option value="single">单题 · 分步解答</option><option value="open">两题 · 概念与应用（实验）</option><option v-if="run?.model_mode !== 'real'" value="choice">原文辨认与开放题（仅演示）</option></select></label>
+      <div v-if="recruiterDemoEnabled && taskId === recruiterDemo.taskId" class="sample-goals"><p>Sample Course · 无需上传。先选一个目标，再执行；完成后可作答、查看反馈和 Trace。</p><el-button v-for="sample in demoGoals" :key="sample.label" :disabled="Boolean(active || submitting || basis || tutorRequest)" @click="goal = sample.goal">{{ sample.label }}</el-button><RouterLink to="/demo">演示说明与课程来源</RouterLink></div>
+      <el-input v-model="goal" type="textarea" :rows="3" :maxlength="maxGoalLength" :placeholder="practiceFormat === 'single' ? '例如，给我一个新例子，练习判断下一步该怎么做。' : '例如，解释算法为什么需要停止条件，并结合课程给我两道题。'" aria-label="学习目标" />
+      <label v-if="!basis" class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting || basis || tutorRequest)"><option value="single">单题 · 分步解答</option><option value="open">两题 · 概念与应用（实验）</option><option v-if="run?.model_mode !== 'real'" value="choice">原文辨认与开放题（仅演示）</option></select></label>
       <p v-if="practiceFormat === 'choice'">选择题提交后显示结果；开放题提供反馈。</p>
       <label class="practice-approval"><input v-model="approvalRequired" type="checkbox" :disabled="Boolean(active) || practiceFormat === 'choice'" />发布前由我审批</label>
 
+      <p class="model-notice" v-if="studyMode === 'mock'">演示练习使用预设内容。</p>
+      <p class="model-notice" v-else>出题会将目标和课程片段发送给练习模型，可能单独计费。保存作答不调用模型。</p>
       <div class="actions">
         <el-button type="primary" :disabled="!canStart" :loading="submitting" @click="start">{{ practiceFormat === 'single' ? '出一道题' : '解释并出题' }}</el-button>
         <el-button v-if="!active" :disabled="submitting" @click="openHistory(true)">新会话</el-button>
@@ -572,6 +665,11 @@ async function reveal() {
 .agent-heading button { font: inherit; background: transparent; color: var(--color-brand); border: 0; padding: 8px; cursor: pointer; }
 .new-study-goal, .learning-history { margin-top: 18px; padding: 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .new-study-goal > summary, .learning-history > summary { font-weight: 650; color: var(--color-brand); }
+.tutor-basis { margin: 12px 0; padding: 12px; border-radius: var(--radius-md); background: var(--color-brand-soft); overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
+.tutor-basis details { margin-block: 4px; }
+.tutor-basis button { color: var(--color-brand); background: transparent; padding: 4px 8px 4px 0; border: 0; font: inherit; cursor: pointer; text-align: left; }
+.tutor-basis [role="alert"] { color: var(--color-ink); font-weight: 650; }
+.model-notice { font-size: 13px; margin: 10px 0; }
 .new-study-goal > p { line-height: 1.6; color: var(--color-ink-soft); }
 .practice-format, .practice-approval { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .practice-format { flex-wrap: wrap; }

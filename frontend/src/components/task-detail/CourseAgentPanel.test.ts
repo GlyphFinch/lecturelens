@@ -586,7 +586,7 @@ it('recomputes continuation after the real child saves a check note without anot
   expect(vi.mocked(studyCommand).mock.calls.some(([, c]) => ['START', 'START_FEEDBACK', 'CREATE_SESSION'].includes(c.operation))).toBe(false); wrapper.unmount();
 });
 
-it('keeps saved progress when a late completion read arrives after the answer form saves', async () => {
+it('reads completion only once and keeps saved progress when a manual refresh arrives late', async () => {
   const state = continuationState();
   const empty = { ...state, attempts: [], feedback_runs: [], practice_results: state.practice_results.map(row => ({ ...row, attempt: null, feedback_run: null, latest_feedback_status: null })) };
   const saved = { ...empty, attempts: [state.attempts[0]!], practice_results: [{ ...empty.practice_results[0]!, attempt: state.attempts[0]! }, empty.practice_results[1]!] };
@@ -609,6 +609,9 @@ it('keeps saved progress when a late completion read arrives after the answer fo
   });
   const wrapper = mount(CourseAgentPanel, { props: { taskId: 'task' }, global: { stubs } }); await flushPromises();
   event({ sequence: 1, event_type: 'run_finished', payload: {} }); await flushPromises(); finish(); await flushPromises();
+  expect(reads).toBe(2);
+  await wrapper.get('.refresh-practice-progress').trigger('click');
+  expect(reads).toBe(3);
   const form = wrapper.get('.practice-question.is-current .practice-answer'); await form.get('textarea').setValue(state.attempts[0]!.answer_text);
   await form.findAll('button').find(b => b.text() === '保存作答')!.trigger('click'); await flushPromises();
   expect(wrapper.get('.practice-continuation').text()).toContain('作答已保存');
@@ -675,4 +678,88 @@ it.each(["MODEL_TOOL_CONTRACT", "QUALITY_REPAIR_EXHAUSTED"])("edits a goal after
   expect(wrapper.get("textarea").element.value).toBe("说明条件并出题");
   expect(vi.mocked(studyCommand).mock.calls.filter(call => call[1].operation === "START")).toHaveLength(1);
   wrapper.unmount();
+});
+
+const fromAnswer = {
+  taskId: "task", revision: 1, question: "这里为什么这样选？", anchorMs: 1200,
+  sources: ["e2", "e1", "e2"].map(evidence_id => ({ evidence_id, start_ms: 1000, end_ms: 2000 })),
+};
+const whole = { version: 1, kind: "course", revision: 1, policy: "strict", evidence_ids: [] as string[] } as const;
+
+it("waits for authority and sends the exact references only on deliberate start", async () => {
+  vi.mocked(studyCommand).mockImplementation(async (_, command) => {
+    if (command.operation === "CREATE_SESSION") return { session_id: "session" };
+    if (command.operation === "START") return { run, artifact };
+    return { sessions: [], mode: "real" };
+  });
+  const panel = mount(CourseAgentPanel, { props: { taskId: "task", lesson: true, learningScope: null }, global: { stubs } });
+  panel.vm.fromTutor(fromAnswer);
+  await flushPromises();
+  const start = () => panel.findAll("button").find(button => button.text() === "出一道题")!;
+  expect(start().attributes('disabled')).toBeDefined();
+  await panel.setProps({ learningScope: { ...whole, evidence_ids: [] } });
+  expect(start().attributes('disabled')).toBeUndefined();
+  expect(panel.get('.tutor-basis').text()).toContain("仅用这 2 段");
+  expect(studyCommand).not.toHaveBeenCalledWith("task", expect.objectContaining({ operation: "START" }));
+  await start().trigger("click");
+  await flushPromises();
+  expect(studyCommand).toHaveBeenCalledWith("task", expect.objectContaining({
+    operation: "START", goal: fromAnswer.question, practice_format: "single",
+    learning_scope: { ...whole, kind: "segments", evidence_ids: ["e1","e2"] },
+  }));
+  panel.unmount();
+});
+
+it('never silently widens a selection or replaces a goal when importing a Tutor turn', async () => {
+  const manual = { ...whole, kind: "segments" as const, evidence_ids: ["e2"] };
+  const panel = mount(CourseAgentPanel, { props: { taskId: "task", lesson: true, learningScope: manual }, global: { stubs } });
+  await flushPromises();
+  const goal = panel.get(".new-study-goal textarea");
+  await goal.setValue("未完成的目标");
+  panel.vm.fromTutor({ ...fromAnswer, taskId: "other" });
+  await flushPromises();
+  expect(panel.find(".tutor-basis").exists()).toBe(false);
+  panel.vm.fromTutor(fromAnswer);
+  await flushPromises();
+  expect((goal.element as HTMLTextAreaElement).value).toBe("未完成的目标");
+  const submit = () => panel.findAll("button").find(button => button.text() === "出一道题")!;
+  expect(submit().attributes("disabled")).toBeDefined();
+  await panel.get(".tutor-basis button").trigger("click");
+  await flushPromises();
+  expect(panel.get(".tutor-basis [role=alert]").text()).toContain("手动选段以外");
+  expect(submit().attributes("disabled")).toBeDefined();
+  await panel.setProps({ learningScope: { ...manual, revision: 2 } });
+  expect(panel.get(".tutor-basis [role=alert]").text()).toContain("课程已更新");
+  expect(submit().attributes("disabled")).toBeDefined();
+  await panel.setProps({ learningScope: manual });
+  await panel.findAll(".tutor-basis button").find(b=>b.text().includes("改用默认范围"))!.trigger("click");
+  await submit().trigger("click"); await flushPromises();
+  expect(studyCommand).toHaveBeenCalledWith("task", expect.objectContaining({operation: "START", learning_scope: manual}));
+  panel.unmount();
+});
+
+it('recovers a failed terminal read via the saved event cursor without starting another run', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  let reads = 0;
+  vi.mocked(studyCommand).mockImplementation(async (_, command) => {
+    if (command.operation === 'LIST') return { sessions: [{ session_id: 'session', revision: 1 }] };
+    if (command.operation !== 'READ') return {};
+    reads++;
+    if (reads === 1) return { run: { ...run, status: 'running', practice_format: 'single' } };
+    if (reads === 2) throw Error('offline');
+    return { run: { ...run, practice_format: 'single' }, artifact };
+  });
+  vi.mocked(studyEvents).mockImplementation(async (_, _session, _run, after, _signal, onEvent) => {
+    if (after === 0) onEvent({ sequence: 5, event_type: 'run_finished', payload: {} });
+  });
+  const wrapper = mount(CourseAgentPanel, { props: { taskId: 'task', lesson: true }, global: { stubs } });
+  try {
+    await flushPromises();
+    expect(reads).toBe(2);
+    await vi.advanceTimersByTimeAsync(1500);
+    await flushPromises();
+    expect(vi.mocked(studyEvents).mock.calls.map(call => call[3])).toEqual([0, 5]);
+    expect(wrapper.emitted('exerciseStatus')?.at(-1)).toEqual(['ready']);
+    expect(vi.mocked(studyCommand).mock.calls.map(call => call[1].operation)).toEqual(['LIST', 'READ', 'READ', 'READ']);
+  } finally { wrapper.unmount(); vi.useRealTimers(); }
 });

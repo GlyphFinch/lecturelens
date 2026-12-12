@@ -59,7 +59,7 @@ it('REVIEW: refresh plus View progress must open the active feedback started in 
   } finally { wrapper.unmount(); }
 });
 
-it.each(['succeeded', 'awaiting_approval'] as const)('REVIEW: late completion snapshot (%s) must not undo the visible saved feedback note', async lateStatus => {
+it.each(['succeeded', 'awaiting_approval'] as const)('REVIEW: late progress snapshot (%s) must not undo the visible saved feedback note', async lateStatus => {
   const base = continuationState();
   const note = { note_id: 'n1', version: 1, disposition: 'acknowledged' as const, note_text: 'Independent source check saved', created_at: '2026-10-26T00:00:00Z' };
   let state: any = structuredClone(base);
@@ -84,6 +84,10 @@ it.each(['succeeded', 'awaiting_approval'] as const)('REVIEW: late completion sn
   const wrapper = mount(CourseAgentPanel, { props: { taskId: 'task' }, global: { stubs } });
   try {
     await flushPromises(); event({ sequence: 1, event_type: 'run_finished', payload: {} }); await flushPromises(); finish(); await flushPromises();
+    expect(reads).toBe(2);
+    // EOF no longer starts a redundant READ. Hold a manual progress read across the save.
+    await wrapper.get('.refresh-practice-progress').trigger('click');
+    expect(reads).toBe(3);
     await wrapper.findAll('.question-nav button')[1]!.trigger('click'); await flushPromises();
     const panel = wrapper.get('.practice-question.is-current .practice-feedback');
     await panel.get('textarea').setValue(note.note_text); await panel.findAll('select').at(-1)!.setValue('acknowledged');
