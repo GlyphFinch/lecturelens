@@ -11,6 +11,7 @@ import {
 } from "../api/task";
 import { loadRound3Course, round3Course, round3Enabled } from "../api/round3Demo";
 import EmptyState from "../components/ui/EmptyState.vue";
+import PlaybackPosition from "../components/task-detail/PlaybackPosition.vue";
 import PageHeading from "../components/ui/PageHeading.vue";
 import SectionPanel from "../components/ui/SectionPanel.vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
@@ -37,7 +38,7 @@ interface TaskFilterOption {
 const TASK_FILTERS: TaskFilterOption[] = [
   { label: "全部", value: "ALL" },
   { label: "处理中", value: "RUNNING" },
-  { label: "材料就绪", value: "SUCCEEDED" },
+  { label: "处理完成", value: "SUCCEEDED" },
   { label: "失败", value: "FAILED" },
   { label: "已取消", value: "CANCELED" },
 ];
@@ -451,7 +452,7 @@ function primaryActionText(task: TaskSummaryResponse, location: LastCourseLocati
 function courseStatusLabel(task: TaskSummaryResponse): string {
   const status = String(task.status || "").toUpperCase();
   if (status === "SUCCEEDED") {
-    return "材料已就绪";
+    return "可以学习";
   }
   if (courseLearnable(task.status, task.learningReady)) return "字幕可学习";
   if (status === "FAILED") {
@@ -638,10 +639,7 @@ function formatTime(value: string | null): string {
               <StatusBadge v-if="!demo" :label="courseStatusLabel(task)" :tone="courseStatusTone(task)" />
             </div>
 
-            <div v-if="demo" class="demo-course-progress">
-              <span>已学 {{ demo.learningPercent }}%</span>
-              <progress :value="demo.learningPercent" max="100" aria-label="学习进度" />
-            </div>
+            <PlaybackPosition v-if="demo" :position="location?.at ?? demo.positionMs" :duration="demo.durationMs" />
             <div v-if="isRunningTaskStatus(task.status) && task.progressPercent != null" class="course-progress" aria-label="材料准备进度">
               <small>材料准备</small>
               <el-progress
@@ -766,8 +764,6 @@ function formatTime(value: string | null): string {
 .course-item.is-demo-course { display: grid; grid-template-columns: minmax(240px, 38%) minmax(0, 1fr); align-items: center; gap: 20px; }
 .course-cover { width: 100%; height: auto; display: block; border-radius: 12px; grid-row: span 2; }
 .demo-course-series { color: var(--color-brand); font-size: 13px; font-weight: 650; }
-.demo-course-progress { display: flex; align-items: center; gap: 10px; color: var(--color-ink-soft); font-size: 13px; }
-.demo-course-progress progress { accent-color: var(--color-brand); height: 8px; width: 85px; }
 @media (max-width: 680px) {
   .course-item.is-demo-course { grid-template-columns: 1fr; }
   .course-cover { grid-row: auto; }

@@ -12,7 +12,6 @@ interface DemoCourse {
   description: string;
   durationMs: number;
   positionMs: number;
-  learningPercent: number;
   cover: string;
   notes: CourseNote[];
   followups: string[];

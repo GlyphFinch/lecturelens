@@ -175,3 +175,32 @@ describe("light Tutor", () => {
     expect(w.text()).toContain("TUTOR_SOURCE_ONLY"); expect(w.text()).not.toContain("REJECTED");
   });
 });
+
+describe("lesson history", () => {
+  it("loads only the latest non-empty active transcript of this revision and opens older turns on demand", async () => {
+    vi.mocked(listTutorSessions).mockResolvedValue({ revision: 7, sessions: [
+      { ...session, session_id: "stale", revision: 6, first_question: "stale question" },
+      { ...session, session_id: "empty", first_question: null },
+      { ...session, first_question: turn.learner_text },
+      { ...session, session_id: "older", first_question: "First principles" },
+    ] });
+    const w = mount(CourseTutorPanel, { props: { taskId: "course", lesson: true } });
+    wrappers.push(w);
+    await flushPromises();
+    expect(vi.mocked(getTutorSession).mock.calls).toEqual([["course", "s1"]]);
+    expect(w.get("select").text()).not.toContain("stale question");
+    expect(w.get("select").text()).toContain("First principles");
+    await w.get("select").setValue("older");
+    expect(getTutorSession).toHaveBeenLastCalledWith("course", "older");
+    expect(submitTutorTurn).not.toHaveBeenCalled();
+  });
+
+  it("keeps sessions on older servers selectable without bulk-reading turns", async () => {
+    vi.mocked(listTutorSessions).mockResolvedValue({ revision: 7, sessions: [session, { ...session, session_id: "older" }] });
+    const w = mount(CourseTutorPanel, { props: { taskId: "course", lesson: true } });
+    wrappers.push(w);
+    await flushPromises();
+    expect(w.get("select").text()).toContain("对话 1");
+    expect(getTutorSession).toHaveBeenCalledTimes(1);
+  });
+});

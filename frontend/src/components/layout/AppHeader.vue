@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { Close, Menu } from "@element-plus/icons-vue";
 import { useRoute, useRouter } from "vue-router";
 import { round3Course, round3Enabled } from "../../api/round3Demo";
+import { entry } from "../../entry";
 import { useAppStore } from "../../stores/app";
 import { useAuthStore } from "../../stores/auth";
 
@@ -59,9 +60,8 @@ function logout() {
           <RouterLink v-for="item in navItems" :key="item.to" :to="item.to">{{ item.label }}</RouterLink>
         </template>
         <template v-else>
-          <a href="/#product">Product</a>
-          <a href="/#engineering">Engineering</a>
-          <RouterLink to="/demo">Demo</RouterLink>
+          <a href="/#product">学习方式</a>
+          <a href="/#engineering">工程设计</a>
           <a :href="github" target="_blank" rel="noopener noreferrer">GitHub</a>
         </template>
       </nav>
@@ -76,7 +76,7 @@ function logout() {
         </template>
         <template v-else>
           <RouterLink class="app-header__login" to="/login">登录</RouterLink>
-          <RouterLink class="app-header__register" to="/demo">Try Demo <span aria-hidden="true">↗</span></RouterLink>
+          <RouterLink class="app-header__register" :to="entry.to">{{ entry.label }}</RouterLink>
         </template>
       </div>
 
@@ -100,11 +100,9 @@ function logout() {
         <RouterLink v-for="item in navItems" :key="item.to" :to="item.to">{{ item.label }}</RouterLink>
       </template>
       <template v-else>
-        <a href="/#product">Product</a>
-        <a href="/#engineering">Engineering</a>
-        <RouterLink to="/demo">Demo</RouterLink>
+        <a href="/#product">学习方式</a>
+        <a href="/#engineering">工程设计</a>
         <a :href="github" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-        <RouterLink class="app-header__mobile-demo" to="/demo">Try Demo ↗</RouterLink>
       </template>
       <template v-if="authStore.isAuthenticated">
         <span v-if="!round3Enabled" class="app-header__mobile-email">{{ authStore.displayEmail }}</span>
@@ -112,7 +110,7 @@ function logout() {
       </template>
       <template v-else>
         <RouterLink to="/login">登录</RouterLink>
-        <RouterLink class="app-header__mobile-register" to="/register">创建账号</RouterLink>
+        <RouterLink class="app-header__mobile-demo" :to="entry.to">{{ entry.label }}</RouterLink>
       </template>
     </nav>
   </header>
@@ -268,10 +266,6 @@ function logout() {
     font-weight: 700;
   }
 
-  .app-header__mobile-register {
-    color: var(--color-ink-muted) !important;
-    font-size: 13px !important;
-  }
 
   .app-header__mobile button {
     cursor: pointer;

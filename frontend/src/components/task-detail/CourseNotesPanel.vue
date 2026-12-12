@@ -9,6 +9,12 @@ const emit = defineEmits<{ jump: [anchor: NoteAnchor]; clearCitation: [] }>();
 const key = computed(() => courseNotesKey(props.userId, props.taskId));
 const notes = ref<CourseNote[]>([]);
 const draft = ref("");
+const question = ref("");
+const reviewOnly = ref(false);
+const pending = computed(() => notes.value.filter(note => note.question && !note.recalled));
+const visibleNotes = computed(() => reviewOnly.value ? pending.value : notes.value);
+const filterButton = ref<HTMLButtonElement>();
+
 const frozenPlayback = ref<number>();
 const status = ref("");
 const error = ref("");
@@ -17,9 +23,27 @@ const editor = ref<HTMLTextAreaElement | null>(null);
 let deleteRow: Element | null = null;
 const anchor = computed<NoteAnchor | null>(() => {
   if (props.citation) return props.citation;
-  const milliseconds = draft.value ? frozenPlayback.value : props.playbackMs;
+  const milliseconds = draft.value || question.value ? frozenPlayback.value : props.playbackMs;
   return milliseconds === undefined ? null : { kind: "playback", milliseconds };
 });
+
+function prepareCitation(prompt = "") {
+  if (draft.value || question.value) {
+    status.value = "草稿和位置已保留。请先保存或取消，再从出处创建新笔记。";
+    return false;
+  }
+  status.value = "";
+  question.value = prompt;
+  frozenPlayback.value = props.playbackMs;
+  return true;
+}
+
+function rate(note: CourseNote, recalled: boolean) {
+  // Read the current list first so a deleted note cannot be resurrected by another tab.
+  const saved = persist(current => current.map(item => item.id === note.id ? { ...item, recalled } : item),
+    recalled ? "已标记为想起。" : "已加入待复习。");
+  if (saved && recalled && reviewOnly.value) filterButton.value?.focus();
+}
 
 function refresh() {
   try {
@@ -50,20 +74,27 @@ function persist(change: (current: CourseNote[]) => CourseNote[], message: strin
 
 function clearDraft() {
   draft.value = "";
+  question.value = "";
   frozenPlayback.value = undefined;
   emit("clearCitation");
 }
 
-function updateDraft(event: Event) {
-  if (!draft.value) frozenPlayback.value = props.playbackMs;
-  draft.value = (event.target as HTMLTextAreaElement).value;
+function updateDraft(event: Event, field: "answer" | "question") {
+  if (!draft.value && !question.value) frozenPlayback.value = props.playbackMs;
+  const input = (event.target as HTMLTextAreaElement).value;
+  if (field === "answer") draft.value = input;
+  else question.value = input;
 }
 
 function save() {
   const text = draft.value.trim();
   if (!text) return;
-  const note: CourseNote = { id: randomUuid(), text, anchor: anchor.value };
-  if (persist(current => [note, ...current], "笔记已保存。")) clearDraft();
+  const prompt = question.value.trim();
+  const note: CourseNote = { id: randomUuid(), text, anchor: anchor.value, ...(prompt ? { question: prompt } : {}) };
+  if (persist(current => [note, ...current], prompt ? "自测已保存，先回想再展开答案。" : "笔记已保存。")) {
+    reviewOnly.value = false;
+    clearDraft();
+  }
 }
 
 async function requestDelete(id: string, event: MouseEvent) {
@@ -87,7 +118,9 @@ function remove(id: string) {
 }
 
 watch(key, () => {
+  reviewOnly.value = false;
   draft.value = "";
+  question.value = "";
   frozenPlayback.value = undefined;
   pendingDelete.value = undefined;
   status.value = "";
@@ -95,7 +128,7 @@ watch(key, () => {
 }, { immediate: true });
 onMounted(() => window.addEventListener("storage", sync));
 onUnmounted(() => window.removeEventListener("storage", sync));
-defineExpose({ focusEditor: () => editor.value?.focus() });
+defineExpose({ prepareCitation, focusEditor: () => editor.value?.focus() });
 </script>
 
 <template>
@@ -111,11 +144,14 @@ defineExpose({ focusEditor: () => editor.value?.focus() });
         <button v-if="citation" class="note-button" type="button" @click="$emit('clearCitation')">改用播放位置</button>
       </div>
       <p v-else class="note-muted">暂无播放位置，笔记将仅保存文字。</p>
+      <label for="recall-question">自测问题 <small>选填</small></label>
+      <textarea id="recall-question" rows="2" :value="question" placeholder="下次复习时，想考自己什么？"
+        @input="updateDraft($event, 'question')" />
       <label for="course-note-text">记录你的理解</label>
-      <textarea id="course-note-text" ref="editor" rows="4" :value="draft" @input="updateDraft" />
+      <textarea id="course-note-text" ref="editor" rows="3" :value="draft" @input="updateDraft($event, 'answer')" />
       <div class="note-actions">
-        <button v-if="draft || citation" class="note-button" type="button" @click="clearDraft">取消</button>
-        <button class="note-button note-button--primary" type="submit" :disabled="!draft.trim()">保存笔记</button>
+        <button v-if="draft || question || citation" class="note-button" type="button" @click="clearDraft">取消</button>
+        <button class="note-button note-button--primary" type="submit" :disabled="!draft.trim()">{{ question.trim() ? '保存自测' : '保存笔记' }}</button>
       </div>
     </form>
 
@@ -123,14 +159,33 @@ defineExpose({ focusEditor: () => editor.value?.focus() });
     <div v-if="error" class="note-error" role="alert">{{ error }} <button class="note-button" type="button" @click="refresh">重新读取</button></div>
     <p v-if="jumpError" class="note-error" role="alert">{{ jumpError }}</p>
 
-    <h3>已保存的笔记</h3>
+    <div class="note-location">
+      <h3>已保存的笔记</h3>
+      <button v-if="reviewOnly || notes.some(n => n.question)" class="note-button" ref="filterButton"
+        :aria-pressed="reviewOnly" type="button" @click="reviewOnly = !reviewOnly">
+        {{ reviewOnly ? '查看全部' : `待复习 · ${pending.length}` }}
+      </button>
+    </div>
+    <p v-if="reviewOnly && !pending.length && notes.length" role="status">暂无待复习的问题。</p>
     <p v-if="!notes.length && !error" class="note-muted">本课程还没有个人笔记。</p>
-    <ul v-if="notes.length" class="note-list">
-      <li v-for="note in notes" :key="note.id">
+    <ul v-if="visibleNotes.length" class="note-list">
+      <li v-for="note in visibleNotes" :key="note.id">
         <button v-if="note.anchor" class="note-time note-time--link" type="button" @click="$emit('jump', note.anchor)">
           {{ note.anchor.kind === 'evidence' ? '定位出处' : '跳到播放位置' }} {{ formatMillisToClock(note.anchor.milliseconds) }}
         </button>
-        <p>{{ note.text }}</p>
+        <template v-if="note.question">
+          <strong>{{ note.question }}</strong>
+          <details class="recall" :key="String(reviewOnly)">
+            <summary>查看我的答案</summary>
+            <p>{{ note.text }}</p>
+            <div class="note-location" role="group" aria-label="自评">
+              <button class="note-button" type="button" :aria-pressed="note.recalled === false" @click="rate(note, false)">还需复习</button>
+              <button class="note-button" type="button" :aria-pressed="note.recalled === true" @click="rate(note, true)">想起来了</button>
+            </div>
+          </details>
+          <small>{{ note.recalled ? '自评 · 已想起' : '待复习' }}</small>
+        </template>
+        <p v-else>{{ note.text }}</p>
         <div v-if="pendingDelete === note.id" class="note-actions">
           <button class="note-button" type="button" @click="cancelDelete">保留笔记</button>
           <button class="note-button note-button--danger note-confirm-delete" type="button" @click="remove(note.id)">确认删除</button>
@@ -147,8 +202,14 @@ defineExpose({ focusEditor: () => editor.value?.focus() });
 .notes header p, .note-muted { color: var(--color-ink-soft); font-size: 14px; line-height: 1.65; }
 .notes form, .note-list li { min-width: 0; padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .notes form, .note-list li, .note-list { display: grid; gap: 12px; }
+.notes small { color: var(--color-ink-soft); font-weight: 400; }
+.note-list strong { overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.6; }
+.recall summary { cursor: pointer; color: var(--color-brand-strong); padding-block: 9px; }
+.recall p { margin-block-end: 12px; }
+.note-button[aria-pressed="true"] { color: var(--color-brand-strong); background: var(--color-brand-soft); border-color: var(--color-brand); }
+.note-delete { justify-self: end; font-size: 13px; }
 .notes label { font-weight: 650; }
-.notes textarea { width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); color: var(--color-ink); background: var(--color-surface); font-size: 16px; line-height: 1.65; resize: vertical; }
+.notes textarea { width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); color: var(--color-ink); background: var(--color-surface); font-size: 16px; line-height: 1.5; resize: vertical; scroll-margin-top: 40dvh; }
 .note-list { list-style: none; margin: 0; padding: 0; }
 .note-list li p { white-space: pre-wrap; line-height: 1.65; }
 .note-location, .note-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

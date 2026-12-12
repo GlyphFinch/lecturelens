@@ -12,7 +12,7 @@ import CourseSourceCard from "./CourseSourceCard.vue";
 
 const props = defineProps<{ taskId: string; canNote?: boolean; lesson?: boolean; suggestionsVisible?: boolean;
   courseTitle?: string; demoCourse?: { followups: string[]; questions: string[]; topics: Array<{ question: string; title: string }> } }>();
-const emit = defineEmits<{ seek: [milliseconds: number, context: EvidenceSeekContext]; note: [milliseconds: number, context: EvidenceSeekContext];
+const emit = defineEmits<{ seek: [milliseconds: number, context: EvidenceSeekContext]; note: [milliseconds: number, context: EvidenceSeekContext, question?: string];
   replay: [milliseconds: number, context: EvidenceSeekContext]; practice: []; lessonNote: []; courseQa: []; accessFailure: [] }>();
 const view = ref<TutorView | null>(null);
 const sessions = ref<TutorSession[]>([]);
@@ -103,15 +103,19 @@ async function restore() {
     providerMode.value = result.provider_mode;
     sessions.value = result.sessions.filter(s => s.status === "active" && s.revision === result.revision);
     if (!sessions.value.length) return;
-    const candidates = props.lesson ? sessions.value : sessions.value.slice(0, 1);
-    const saved = await Promise.all(candidates.map(session => getTutorSession(props.taskId, session.session_id)));
-    if (version !== epoch) return;
-    for (const data of saved) {
-      const question = data.turns[0]?.learner_text;
-      if (question) topicBySession.value[data.session.session_id] = question;
-    }
-    const first = props.lesson ? saved.find(data => data.turns.length) : saved[0];
-    if (first) apply(first);
+    // Older servers omit first_question. Keep those sessions selectable without
+    // downloading private transcripts just to populate the menu.
+    const topics: Record<string, string> = {};
+    sessions.value.forEach((session, index) => {
+      if (session.first_question !== null) {
+        topics[session.session_id] = session.first_question || `对话 ${sessions.value.length - index}`;
+      }
+    });
+    topicBySession.value = topics;
+    const latest = props.lesson ? namedSessions.value[0] : sessions.value[0];
+    if (!latest) return;
+    const data = await getTutorSession(props.taskId, latest.session_id);
+    if (version === epoch) apply(data);
   } catch (reason) { if (version === epoch) fail(reason); }
   finally { if (version === epoch) loading.value = false; }
 }
@@ -168,10 +172,10 @@ function parts(text: string, citations: Citation[]) {
     return { text: citation ? props.lesson ? formatMillisToClock(citation.start_ms).replace(/^00:/, "") : formatMillisRange(citation.start_ms, citation.end_ms) : part, citation };
   });
 }
-function seek(c: Citation, action: "seek" | "note" = "seek") {
+function seek(c: Citation, action: "seek" | "note" = "seek", question?: string) {
   if (!view.value) return;
   const context = { evidenceId: c.evidence_id, revision: view.value.session.revision };
-  if (action === "note") emit("note", c.start_ms, context);
+  if (action === "note") emit("note", c.start_ms, context, question);
   else emit("seek", c.start_ms, context);
 }
 watch(() => props.taskId, () => {
@@ -199,6 +203,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       <button type="button" :disabled="loading || busy || !!activeTurn || !!pending || blocked" @click="startNew">新对话</button>
     </header>
     <p v-if="providerMode === 'deepseek-flash'" class="boundary">提问、对话和相关课程片段会发送给 DeepSeek。试学最多可生成 3 次。</p>
+    <p v-else-if="demoCourse || providerMode === 'mock-http'" class="boundary">演示助手使用预设回答，不调用外部模型。</p>
     <div v-if="loading" class="conversation-skeleton" role="status"><span>正在打开对话…</span><div /><div /><div /></div>
     <p v-if="error" role="alert">{{ error }}
       <template v-if="!blocked && !pending">
@@ -230,7 +235,8 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
             <span v-else>{{ part.text }}</span>
           </template></p>
           <CourseSourceCard v-if="selectedSource?.turn === turn.turn_id" :task-id="taskId" :revision="view.session.revision"
-            :citation="selectedSource.citation"
+            :citation="selectedSource.citation" :can-note="canNote"
+            @note="seek(selectedSource.citation, 'note', turn.learner_text)"
             @replay="emit('replay', selectedSource.citation.start_ms, { evidenceId: selectedSource.citation.evidence_id, revision: view.session.revision })"
             @access-failure="emit('accessFailure')" />
         </div>
@@ -239,8 +245,8 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       </li>
     </ol>
     <div v-if="view?.turns.some(turn => turn.status === 'completed')" class="lesson-actions">
-      <button type="button" class="practice-shortcut" @click="emit('practice')">✓　做一道练习</button>
-      <button v-if="canNote" type="button" @click="emit('lessonNote')">♧　记下这段</button>
+      <button type="button" class="practice-shortcut" @click="emit('practice')">做一道练习</button>
+      <button v-if="canNote" type="button" @click="emit('lessonNote')">写播放笔记</button>
     </div>
     <div v-if="(suggestionsVisible || demoCourse?.questions.length) && !loading && !blocked && !exhausted && !activeTurn" class="followups">
       <template v-if="suggestionsVisible">
@@ -272,7 +278,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       <button :disabled="loading || busy || !!activeTurn || !!pending || blocked" @click="newConversation">新对话</button></header>
     <p v-if="providerMode === 'deepseek-flash'" class="boundary">DeepSeek 试学：提问、对话上下文和检索到的课程片段将发送给 DeepSeek。此试学共可生成最多 3 次，教学质量待评审。</p>
     <p v-else class="boundary">实验性 Mock 演示，仅验证对话流程；教学质量尚未经过真实模型验收。</p>
-    <p v-if="view?.session.engine === 'light'" class="boundary">轻量 Tutor：每轮最多一次生成，最多六轮；完整保留本对话前提，超限或失败不自动重试。复杂问题请拆分提问。</p>
+    <p v-if="view?.session.engine === 'light'" class="boundary">轻量 Tutor：每轮最多一次生成，最多六轮；取消的问题不会用于后续追问，超限或失败不自动重试。复杂问题请拆分提问。</p>
     <p v-if="loading" role="status">正在恢复对话…</p>
     <label v-if="sessions.length">已保存对话 <select :value="view?.session.session_id ?? ''" :disabled="loading || busy || !!pending" @change="openSession(($event.target as HTMLSelectElement).value)"><option disabled value="">选择对话</option><option v-for="(s, i) in sessions" :key="s.session_id" :value="s.session_id">对话 {{ sessions.length - i }}</option></select></label>
     <p v-if="error" role="alert">{{ error }} <button v-if="!blocked" @click="view ? refresh() : restore()">重新读取</button></p>
