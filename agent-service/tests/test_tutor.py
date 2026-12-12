@@ -560,12 +560,32 @@ def test_product_factory_accepts_explicit_mock_mode():
     require_mock("mock")
 
 
+def test_list_includes_only_first_question_in_the_current_scope(lab):
+    first = run(lab)
+    submit(lab, key="followup", text="Second question")
+    other = command(lab, "CREATE", request_key="empty")["session"]
+    named, empty = lab[3]["session_id"], other["session_id"]
+    rows = {row["session_id"]: row for row in command(lab, "LIST")["sessions"]}
+    assert rows[named]["first_question"] == first["learner_text"]
+    assert rows[empty]["first_question"] is None
+    assert not ({"answer", "checkpoint", "summary", "turns", "experiment"} & rows[named].keys())
+    for change in ({"owner_id": 999}, {"course_id": "foreign"}):
+        foreign = Command(**{**lab[3], **change}, operation="LIST")
+        assert not lab[0].command(foreign)["sessions"]
+
+    # A session can also be marked stale by the executor without changing revision.
+    with lab[0].connect() as conn:
+        conn.execute("UPDATE tutor_session SET status='stale' WHERE session_id=%s", (named,))
+    assert all(row["first_question"] is None for row in command(lab, "LIST")["sessions"])
+
+
 def test_stale_session_fails_queued_turn_and_hides_summary_in_list(lab):
     submit(lab)
     lab[1].scope["revision"] = 2
     listed = command(lab, "LIST", revision=2)
     assert listed["sessions"][0]["status"] == "stale"
     assert "summary" not in listed["sessions"][0]
+    assert listed["sessions"][0]["first_question"] is None
     with lab[0].connect() as conn:
         row = conn.execute("SELECT * FROM tutor_turn").fetchone()
         assert row["status"] == "failed" and row["error_code"] == "TUTOR_SESSION_STALE"

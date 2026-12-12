@@ -77,6 +77,19 @@ def session(lab):
     return (*lab[:3], lab[3] | {"session_id": result["session"]["session_id"]})
 
 
+def test_cancel_before_dispatch_keeps_question_out_of_next_trial_request(trial):
+    lab, _, _, requests = trial
+    active = session(lab)
+    submit(active, key="withdrawn", text="Never send this example")
+    cancelled = command(active, "CANCEL", client_turn_id="withdrawn")["turns"][0]
+    assert cancelled["status"] == "cancelled" and cancelled["model_calls"] == 0
+    result = run(active, key="next", text="What is a BFS level?")
+    assert result["status"] == "completed" and result["ordinal"] == 2
+    assert active[1].searches == [result["learner_text"]]
+    assert len(requests) == 1 and b"Never send this example" not in requests[0]
+    assert json.loads(json.loads(requests[0])["messages"][-1]["content"])["dialogue"] == []
+
+
 def test_normal_sessions_share_three_slots_and_keep_private_evidence(trial):
     lab, _, _, requests = trial
     first = session(lab)
