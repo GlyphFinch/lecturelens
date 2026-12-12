@@ -346,7 +346,38 @@ class Stack:
             sock.bind(("127.0.0.1", 0))
             return sock.getsockname()[1]
 
+    @staticmethod
+    def owns_listener(pid, port):
+        # A probe can succeed on a different instance before this child reports bind failure.
+        if not sys.platform.startswith("linux"):
+            return True  # No procfs. Also check availability before spawn and liveness after HTTP.
+        proc = Path(f"/proc/{pid}")
+        try:
+            listeners = set()
+            for table in [proc / "net/tcp", proc / "net/tcp6"]:
+                if not table.exists():
+                    continue
+                for line in table.read_text().splitlines()[1:]:
+                    fields = line.split()
+                    if fields[3] == "0A" and int(fields[1].split(":")[1], 16) == port:
+                        listeners.add(f"socket:[{fields[9]}]")
+            if not listeners:
+                return False
+            for fd in (proc / "fd").iterdir():
+                try:
+                    listeners.discard(os.readlink(fd))
+                except FileNotFoundError:
+                    continue
+                if not listeners:
+                    return True
+        except (OSError, IndexError, ValueError):
+            pass
+        return False
+
     def spawn(self, name, command, cwd, env):
+        port_key = {"java": "APP_PORT", "agent": "AGENT_HTTP_PORT", "web": "WEB_PORT"}.get(name)
+        if port_key and not self.port_free(self.state["ports"][port_key]):
+            fail(f"{port_key} became busy during startup; restart this instance")
         logfile = (self.dir / f"{name}.log").open("a")
         process = subprocess.Popen(
             command, cwd=cwd, env=env, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True
@@ -364,9 +395,12 @@ class Stack:
         while time.monotonic() < deadline:
             if process is not None and process.poll() is not None:
                 fail(f"{name} exited early; see {self.dir / (name + '.log')}")
+            if process is not None and not self.owns_listener(process.pid, urllib.parse.urlsplit(url).port):
+                time.sleep(1)
+                continue
             try:
                 with HTTP.open(url, timeout=3) as response:
-                    if response.status == 200:
+                    if response.status == 200 and (process is None or process.poll() is None):
                         return
             except (OSError, urllib.error.URLError):
                 pass
@@ -673,12 +707,19 @@ class Stack:
         return env
 
     # ---------- steps ----------
+    @property
+    def runtime_jar(self):
+        return self.dir / "backend.jar"
+
     def build(self):
         if needs_backend_build(ROOT / "backend", JAR):
             log("building the Java backend (first run downloads Maven dependencies)")
             self.run(
                 ["bash", "mvnw", "-q", "-DskipTests", "package"], cwd=ROOT / "backend", name="build-java"
             )
+        # Spring loads nested classes lazily. A later Maven package can rewrite
+        # target/*.jar in place while a previous instance still has it open.
+        shutil.copyfile(JAR, self.runtime_jar)
         log("syncing agent-service dependencies (uv.lock)")
         self.run(["uv", "sync", "--frozen"], cwd=ROOT / "agent-service", name="build-agent")
         if not (ROOT / "frontend/node_modules").exists():
@@ -777,7 +818,7 @@ class Stack:
             partial = libs.with_name("mq-libs.partial")
             shutil.rmtree(partial, ignore_errors=True)
             partial.mkdir()
-            with zipfile.ZipFile(JAR) as archive:
+            with zipfile.ZipFile(self.runtime_jar) as archive:
                 for entry in archive.infolist():
                     if entry.filename.startswith("BOOT-INF/lib/") and entry.filename.endswith(".jar"):
                         (partial / Path(entry.filename).name).write_bytes(archive.read(entry))
@@ -803,19 +844,22 @@ class Stack:
 
     def build_web(self):
         log("building the frontend")
-        self.run(["npm", "run", "build"], cwd=ROOT / "frontend", env=self.web_env(), name="build-frontend")
+        self.run(
+            ["npm", "run", "build", "--", *self.web_args(), "--emptyOutDir"],
+            cwd=ROOT / "frontend", env=self.web_env(), name="build-frontend",
+        )
 
     def web_env(self):
         return self.base_env()
 
     def web_args(self):
-        return []
+        return ["--outDir", str(self.dir / "dist")]
 
     def services(self, secret, real):
         ports = self.state["ports"]
         java = self.spawn(
             "java",
-            ["java", *JAVA_BACKEND_HEAP, f"-Djava.io.tmpdir={self.dir / 'tmp'}", "-jar", str(JAR)],
+            ["java", *JAVA_BACKEND_HEAP, f"-Djava.io.tmpdir={self.dir / 'tmp'}", "-jar", str(self.runtime_jar)],
             ROOT / "backend",
             self.java_env(ports, secret, real),
         )
@@ -998,7 +1042,10 @@ class Stack:
         )
         self.save()
         self.write_compose_files(ports, secret)
-        self.build()
+        # Instances share Maven, uv and frontend build inputs in this checkout.
+        with (self.dir.parent / "build.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.build()
         # From here on this invocation owns containers and processes; a failure tears them down
         # (volumes and logs stay) so the next `up` is not blocked by a half-started stack.
         try:
@@ -1057,7 +1104,8 @@ LectureLens demo is ready in {self.state["ready_seconds"]}s ({mode})
             stat = Path(f"/proc/{pid}/stat").read_text()
             boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
             # The command name may contain spaces or parentheses; fields resume after the last ')'.
-            return f"linux:{boot}:{stat.rsplit(')', 1)[1].split()[19]}"
+            fields = stat.rsplit(")", 1)[1].split()
+            return None if fields[0] == "Z" else f"linux:{boot}:{fields[19]}"
         except (OSError, IndexError):
             if Path("/proc/self/stat").exists():
                 return None  # Linux, and the process is gone

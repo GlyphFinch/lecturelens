@@ -6,6 +6,7 @@ python3 -m unittest discover -s scripts/demo/tests -p 'test_*.py' -v
 """
 
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -71,6 +72,52 @@ class Base(unittest.TestCase):
         self.stack.dir.mkdir(parents=True)
         (self.stack.dir / "compose.env").write_text("")
         (self.stack.dir / "secrets.json").write_text(SECRETS)
+
+
+class ReadinessTest(Base):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "uses Linux listener ownership")
+    def test_never_send_probe_to_another_instances_listener(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            port = listener.getsockname()[1]
+            self.assertTrue(self.stack.owns_listener(os.getpid(), port))
+            other = mock.Mock(pid=os.getppid())
+            other.poll.side_effect = [None, 1]
+            with mock.patch.object(stack.HTTP, "open") as request, mock.patch.object(stack.time, "sleep"):
+                with self.assertRaises(SystemExit):
+                    self.stack.wait_http("agent", f"http://127.0.0.1:{port}/healthz", 5, other)
+                request.assert_not_called()
+
+    def test_later_maven_build_cannot_mutate_running_jar(self):
+        jar = stack.ROOT / "target.jar"
+        jar.write_bytes(b"running")
+        with (
+            mock.patch.object(stack, "JAR", jar),
+            mock.patch.object(stack, "needs_backend_build", return_value=False),
+            mock.patch.object(self.stack, "run", side_effect=RuntimeError("stop after packaging")),
+            self.assertRaisesRegex(RuntimeError, "stop after packaging"),
+        ):
+            self.stack.build()
+        jar.write_bytes(b"rebuilt")
+        self.assertEqual(self.stack.runtime_jar.read_bytes(), b"running")
+        with (
+            mock.patch.object(self.stack, "spawn", side_effect=RuntimeError("stop before startup")) as spawn,
+            mock.patch.object(self.stack, "java_env", return_value={}),
+            self.assertRaisesRegex(RuntimeError, "stop before startup"),
+        ):
+            self.stack.state["ports"] = {}
+            self.stack.services({}, False)
+        self.assertEqual(spawn.call_args.args[1][-2:], ["-jar", str(self.stack.runtime_jar)])
+
+    def test_port_reclaimed_during_build(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            self.stack.state["ports"] = {"WEB_PORT": listener.getsockname()[1]}
+            with mock.patch.object(subprocess, "Popen") as start, self.assertRaises(SystemExit):
+                self.stack.spawn("web", [], None, {})
+            start.assert_not_called()
 
 
 class OwnershipTest(Base):
@@ -315,7 +362,7 @@ class WebBuildTest(Base):
                 self.assertEqual(command[command.index("--outDir") + 1], str(lesson.dir / "dist"))
                 self.assertEqual(env["VITE_ROUND3_DEMO"], "true")
             else:
-                self.assertNotIn("--outDir", command)
+                self.assertEqual(command[command.index("--outDir") + 1], str(self.stack.dir / "dist"))
                 self.assertNotIn("VITE_ROUND3_DEMO", env)
 
 

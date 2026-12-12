@@ -58,15 +58,6 @@ class Round3Stack(Stack):
         )
         return env
 
-    def web_args(self):
-        return ["--outDir", str(self.dir / "dist")]
-
-    def build_web(self):
-        self.run(
-            ["npm", "run", "build", "--", *self.web_args(), "--emptyOutDir"],
-            cwd=ROOT / "frontend", env=self.web_env(), name="build-round3",
-        )
-
     def seed(self, secret):
         port = self.state["ports"]["AGENT_HTTP_PORT"]
         request = urllib.request.Request(
