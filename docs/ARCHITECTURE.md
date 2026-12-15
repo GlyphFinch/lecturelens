@@ -59,7 +59,7 @@ Java 在源事务中写 `evidence_index_sync`，合并同课程的待同步工�
 - 当前上限为每课程 2,000 条 Evidence、5,000 chunks；单次新增正文最多 750,000 字符 / 4 MiB，每条 8,000 字符。超限明确失败，不静默截断。
 - 索引未就绪返回 409；忙、数据库或嵌入错误返回 503，Java 映射为 `RETRIEVAL_UNAVAILABLE`。Dense 启用后失败不静默切换检索模式。
 
-检索结果只是候选 ID，[StudyEvidenceAuthority](../backend/src/main/java/com/example/courselingo/study/StudyEvidenceAuthority.java) 用当前权威快照解析正文，并在检索前后检查 owner、课程成功状态、删除与 revision。SEARCH/READ/WINDOW 还要求索引 READY；CHECK 只检查当前课程权限与版本。索引和历史快照不能授予当前访问权限。同步协议与配置见 [Evidence 同步](L1_EVIDENCE_SYNC.md)。
+检索结果只是候选 ID，[StudyEvidenceAuthority](../backend/src/main/java/com/example/courselingo/study/StudyEvidenceAuthority.java) 用当前权威快照解析正文，并在检索前后检查 owner、课程可学状态、删除与 revision。SEARCH、WINDOW 和普通 READ 需要可服务的索引。CHECK 和仅限选段的 READ 可独立核对当前权威原文。限定范围时，Java 按课程、用户、版本和已选 ID 查询，校验每条记录可用，并检查请求的 ID 是否属于选段。索引和历史快照不能授予当前访问权限。同步协议与配置见 [Evidence 同步](L1_EVIDENCE_SYNC.md)。
 
 检索进程内的非阻塞锁由同步与查询共用，并发占用会返回 503。[多用户实验](../eval/multi-user-phase-e/README.md)记录了这一瓶颈；实验 worker 数和完成率不代表默认部署容量。默认检索仍为 Dense；BM25、RRF、Cross-Encoder 比较在独立[离线评测](../eval/retrieval-phase-a/README.md)中运行，不接入生产 app。
 
@@ -67,7 +67,9 @@ Java 在源事务中写 `evidence_index_sync`，合并同课程的待同步工�
 
 ### 入口、决策与学习产物
 
-Java 先验证当前用户、课程存在、处理成功及索引 READY，再签名调用 Python。Session 固定 owner/course/revision，同一 Session 最多一个活跃 Run。创建 Session/Run 使用 `request_key` 幂等；同 key 改内容或在已有活跃 Run 的 Session 再启动会返回冲突。每个 Python 进程有一个后台 worker，依次领取 PostgreSQL 持久队列中的任务。
+Java 验证当前用户、课程可学状态和版本，再签名调用 Python。空会话不要求索引。整课、可扩展范围及多题工作流在启动前检查索引。Session 固定 owner/course/revision，同一 Session 最多一个活跃 Run。创建 Session/Run 使用 `request_key` 幂等；同 key 改内容或在已有活跃 Run 的 Session 再启动会返回冲突。每个 Python 进程有一个后台 worker，依次领取 PostgreSQL 持久队列中的任务。
+
+跟课页的[字幕选段](API.md#从字幕准备单题)在浏览器本地搜索。Java 按精确时间返回当前原文和相邻句供确认。只有学习者点击出题后，Python 才按已确认的严格范围回读材料。索引不可用时，后续保存、查看答案、反馈和审批先由网关按当前账号、课程、版本、会话和 Run 读取已保存范围，再核对原文。不能从浏览器替换原 Run 的范围。
 
 普通跟课页使用 [single 单题流程](ll2/exercise.md)。Python 选取授权材料，先生成问题，再交给独立上下文求解。保存作答和请求反馈是两个显式动作。[单题反馈](ll2/feedback.md)只使用问题、被选中的一版作答和 Java 回读的题目原文。一次 review 调用生成学生原句、有效推理或起点、引导问题及来源，也可拒答。发布前再核对证据。
 

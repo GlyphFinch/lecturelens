@@ -13,7 +13,7 @@ LectureLens is an experimental Study Agent that helps you study lecture videos t
 - **Watch and read together.** Follow the translated transcript as the video plays, switch to bilingual text, or jump to a chapter or transcript segment. [Course navigation](docs/COURSE_POSITION.md)
 - **Ask Tutor and replay the evidence.** Ask a course question, open a timestamped source to read the excerpt, then replay that point in the lecture. [Tutor](docs/P8_TUTOR.md)
 - **Recall before replay.** Turn a verified source into your own question, hide your explanation, then check it and mark whether to revisit. These notes stay in this browser, scoped to the account and course.
-- **Practice and revise.** In the ordinary lesson view, choose a Tutor answer and start an exercise restricted to its cited passages. Keep watching or taking notes while it runs. Save an attempt, request a hint tied to your reasoning, then revise or compare the worked solution. Reopen earlier feedback and replay its source. [Optional coaching](docs/ll2/feedback.md) is experimental. In a small independent AI review, six of eight synthetic submissions received adequate guidance. One missed part of the reasoning and one run was interrupted. Multiple choice is a Mock demonstration. [Exercises](docs/P9_EVIDENCE_CHOICE.md) · [Review](docs/P10_CHOICE_REVIEW.md)
+- **Practice and revise.** Search the transcript in either language and choose **练这一段**. Review the original lines, deselect any unwanted neighbors, and edit the goal before starting. You can also practice from a Tutor answer’s citations. Keep watching or taking notes while it runs. Save an attempt, request a hint tied to your reasoning, then revise or compare the worked solution. Reopen earlier feedback and replay its source. [Optional coaching](docs/ll2/feedback.md) is experimental. In a small independent AI review, six of eight synthetic submissions received adequate guidance. One missed part of the reasoning and one run was interrupted. Multiple choice is a Mock demonstration. [Exercises](docs/P9_EVIDENCE_CHOICE.md) · [Review](docs/P10_CHOICE_REVIEW.md)
 - **Prepare your own material.** Import a lecture video, use embedded subtitles when available or run speech recognition, and prepare translations and study materials. [Media ingestion](docs/ARCHITECTURE.md#媒体摄取与异步任务)
 
 ## Quick start
@@ -88,7 +88,7 @@ flowchart LR
 ```
 
 - **Java 管课程事实与权限，Python 管执行。** Java 校验课程所有权及 Evidence 版本和删除状态。Python 管理 Agent 执行与派生索引。
-- **课程问答、Tutor 与 Study Agent 各有独立路径。** 课程问答走检索增强生成。Light Tutor 走单次生成。普通跟课页默认提供单题练习，由两次独立调用分别出题和求解。实验性两题模式保留模型多步选工具的能力。
+- **课程问答、Tutor 与 Study Agent 各有独立路径。** 课程问答走检索增强生成。Light Tutor 走单次生成。普通跟课页支持搜索原文或对齐译文，点“练这一段”可确认原文范围并改写目标。整课索引未就绪时仍可[仅用选段出单题](docs/API.md#从字幕准备单题)，由两次独立调用分别出题和求解。实验性两题模式保留模型多步选工具的能力。
 - **Study Run 的预算与恢复状态持久化。** 调用前记录预算，恢复后继续沿用；未通过复核的草稿不发布。取消、恢复与执行记录见[审批与恢复](docs/STUDY_APPROVAL_RECOVERY.md)。
 
 参见[架构文档](docs/ARCHITECTURE.md)、[设计取舍](docs/DESIGN_TRADEOFFS.md)和[仓库导览](docs/PROJECT_MAP.md)。

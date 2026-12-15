@@ -322,6 +322,8 @@ docker compose --env-file .env down
 
 维护环境的 Agent 已固定到 `bc2e6cc79f1a3311b90cc4d407f75d2e20048275`，与现有 Java jar 配套；Java、本地模型和前端构建保持原版本。Agent 使用独立、root 所有且只读的 release 目录及该提交的 `uv.lock`，通过[冻结启动器](../scripts/deploy/run_frozen_agent.py)沿用原环境加载器，仅切换 Python 路径并显式设置 `STUDY_FEEDBACK_ENABLED=true`。部署记录见[本轮验证](../eval/live-contract-fix-20261019/RESULTS.txt)。这次兼容性修复没有调用真实模型，不代替冻结 AU 的质量验收，也不证明线上完整学习闭环通过。
 
+[从字幕准备单题](API.md#从字幕准备单题)沿用 Study 的签名、模型、授权和存储配置，无新增环境变量或迁移。先更新 Java 网关，再更新页面。旧网关不声明 `directPractice`，也没有按时间确认原文的接口。回滚时先回退页面，网关回退后索引不可用的选段练习需等待索引恢复。此能力只解除对单门课索引状态的依赖，标准 Agent 服务启动仍需配置嵌入模型。
+
 候选部署前：
 
 1. 记录当前 Java/Python 启动源、环境文件、模型路由哈希和数据库备份。

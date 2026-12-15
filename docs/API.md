@@ -1504,6 +1504,13 @@ items 为统一 CourseEvidence，包含来源 ID 和引用链、task/course ID�
 
 学习入口继续使用 POST /api/tasks/{taskId}/study/command。Session/Run、练习产物、作答、反馈与 checkpoint 保存在 PostgreSQL；课程事实、Evidence 权属、版本与删除由 Java/MySQL 权威层控制。运行仍受模型调用、工具调用、deadline、版本围栏、取消和幂等约束。
 
+### 从字幕准备单题
+
+- `GET /api/tasks/{taskId}/study/status` 返回 `enabled`、`revision`、`directPractice`。缺少 `directPractice` 时，页面保留原索引就绪要求。
+- `GET /api/tasks/{taskId}/study/passage?startMs=1000&endMs=2000` 根据当前登录用户和课程版本查找起止毫秒完全匹配的原文字幕，返回 `revision` 和按播放时间排列的 `sources`。每项包含 `evidence_id`、`start_ms`、`end_ms`、`text`。沿用 Tutor 的相邻句范围，最多各带前后一句供勾选。没有唯一匹配时拒绝请求。页面还会核对所选句的原文。这一步不创建 Run，不调用模型。
+- 空会话通过 `POST /api/tasks/{taskId}/study/command` 的 `CREATE_SESSION` 创建。点击出题后，向 `POST /api/tasks/{taskId}/study/scoped-command` 提交 `START`、`session_id`、`request_key`、`goal`、`practice_format: "single"` 和 `learning_scope`。范围含 `version: 1`、`kind: "segments"`、`policy: "strict"`、`revision` 与勾选的 `evidence_ids`。不上传字幕正文或搜索词。限定入口失败时禁止去掉范围重发。
+- 此模式允许整课索引暂不可用。旧记录若不满足同一条件，仍遵循原有索引门槛。保存作答、查看答案、反馈和审批须携带原 `session_id` 和 `run_id`，范围以服务端保存的记录为准。课程换版、删除或权限失效后不可继续。
+
 ## Study Agent 学习记录与证据反馈 API（未发布）
 
 继续使用 `POST /api/tasks/{taskId}/study/command`。Java 注入 owner/course/current revision，Python 再验证 Session、Run 与产物归属；浏览器不能指定 owner/revision。READ 的公开题目仍不包含参考答案。
