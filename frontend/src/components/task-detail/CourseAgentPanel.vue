@@ -14,7 +14,7 @@ import { practiceContinuationPlan } from "./practiceContinuation";
 import PracticeResultsPanel from "./PracticeResultsPanel.vue";
 import PracticeChoiceForm from "./PracticeChoiceForm.vue";
 import ChoiceReviewPanel from "./ChoiceReviewPanel.vue";
-import type { ChoiceReviewItem, PracticeFormat } from "../../api/study";
+import type { ChoiceReviewItem, PracticeFormat, PracticeRequest } from "../../api/study";
 import PracticeAnswerForm from "./PracticeAnswerForm.vue";
 import PracticeFeedbackPanel from "./PracticeFeedbackPanel.vue";
 import { toUserFriendlyError } from "../../utils/errorMessage";
@@ -25,12 +25,12 @@ import { randomUuid } from "../../utils/randomUuid";
 import type { EvidenceSeekContext } from "./evidenceSeekGuard";
 
 import { MAX_SCOPE_SEGMENTS, scopeLabel, type LearningScope } from "../../api/learningScope";
-import type { TutorPractice } from "../../api/tutor";
 const props = defineProps<{ taskId: string; status?: string; learningReady?: boolean | null; compact?: boolean; lesson?: boolean; demoPractice?: boolean; examplePosition?: number; learningScope?: LearningScope | null }>();
 const emit = defineEmits<{ exerciseStatus: [status: ExerciseStatus]; frozenScope: [scope: LearningScope | null | undefined]; seek: [startTimeMillis: number, context: EvidenceSeekContext]; navigate: [workspace: "overview" | "content"]; position: [position: LearningTaskPosition | null]; accessFailure: [] }>();
 const enabled = ref<boolean | null>(null);
 const readinessText = ref("课程资料正在准备，完成后即可开始学习。");
 const ready = ref(false);
+const directPractice = ref(false);
 const loading = ref(true);
 const submitting = ref(false);
 const error = ref("");
@@ -51,8 +51,8 @@ const approvalRequired = ref(false);
 const practiceFormat = ref<PracticeFormat>(props.lesson && !props.demoPractice ? "single" : "open");
 const single = computed(() => run.value?.practice_format === "single");
 const maxGoalLength = 1000;
-const tutorRequest = ref<TutorPractice>();
-const basis = ref<{ taskId: string; revision: number; ids: string[]; tutor?: TutorPractice }>();
+const pendingRequest = ref<PracticeRequest>();
+const basis = ref<{ taskId: string; revision: number; ids: string[]; request?: PracticeRequest }>();
 const studyMode = ref<string>();
 const trial = ref<StudyResponse["study_trial"]>();
 const trialLoading = ref(false);
@@ -71,25 +71,25 @@ async function refreshTrial() {
     if (current === version) error.value = "试学次数暂时无法刷新，已保存记录不受影响。";
   } finally { if (current === version) trialLoading.value = false; }
 }
-function fromTutor(request: TutorPractice) {
-  if (!props.demoPractice && props.taskId === request.taskId) tutorRequest.value = request;
+function preparePractice(request: PracticeRequest) {
+  if (!props.demoPractice && props.taskId === request.taskId) pendingRequest.value = request;
 }
-function acceptTutor(request: TutorPractice) {
+function acceptRequest(request: PracticeRequest) {
   if (props.taskId !== request.taskId) return;
   goal.value = request.question.length <= maxGoalLength ? request.question : "";
-  basis.value = { taskId: request.taskId, revision: request.revision, ids: request.sources.map(row => row.evidence_id), tutor: request };
-  tutorRequest.value = undefined;
+  basis.value = { taskId: request.taskId, revision: request.revision, ids: request.sources.map(row => row.evidence_id), request };
+  pendingRequest.value = undefined;
   practiceFormat.value = "single";
 }
-function detachTutor() {
+function detachRequest() {
   basis.value = undefined;
-  tutorRequest.value = undefined;
+  pendingRequest.value = undefined;
 }
 // This override applies to Study only. Never overwrite the shared QA selection,
 // widen a restricted scope or fall back to whole-course retrieval after a reload.
 function restorePracticeScope(saved: StudyRun | null) {
   const scope = saved?.learning_scope;
-  if (basis.value || tutorRequest.value || props.demoPractice || saved?.practice_format !== "single"
+  if (basis.value || pendingRequest.value || props.demoPractice || saved?.practice_format !== "single"
       || scope?.kind !== "segments" || scope.policy !== "strict" || goal.value !== saved.goal) return;
   practiceFormat.value = "single";
   basis.value = { taskId: props.taskId, revision: scope.revision, ids: scope.evidence_ids };
@@ -100,7 +100,7 @@ const basisError = computed(() => {
   if (!request) return "";
   const scope = props.learningScope;
   if (!scope) return "请先确认课程范围。";
-  if (request.taskId !== props.taskId || request.revision !== scope.revision || request.revision !== courseRevision.value) return "课程已更新，请回到助手重新提问。";
+  if (request.taskId !== props.taskId || request.revision !== scope.revision || request.revision !== courseRevision.value) return "课程已更新，请重新选择练习出处。";
   if (!sourceIds.value.length || sourceIds.value.length > MAX_SCOPE_SEGMENTS) return "这些出处无法合并为一次练习，请手动选段。";
   if (scope.kind === "segments" && sourceIds.value.some(id => !scope.evidence_ids.includes(id))) {
     return "出题范围包含手动选段以外的内容。请调整默认范围，或改用原来的选段。";
@@ -112,7 +112,7 @@ const effectiveScope = computed<LearningScope | null | undefined>(() => {
   if (basisError.value) return null;
   return { version: 1, kind: "segments", policy: "strict", revision: basis.value.revision, evidence_ids: sourceIds.value };
 });
-defineExpose({ fromTutor });
+defineExpose({ preparePractice });
 watch(practiceFormat, value => { if (value === "choice") approvalRequired.value = false; });
 const approval = ref<StudyResponse["approval"]>(null);
 const feedbackEnabled = ref(false);
@@ -281,13 +281,26 @@ async function studyCommand(task: string, command: StudyCommand) {
 }
 const active = computed(() => run.value !== null && ["queued", "running", "awaiting_approval"].includes(run.value.status));
 // A cached panel can contain a draft or still be restoring the last run.
-watch([tutorRequest, loading, active, submitting], ([request, restoring, running, sending]) => {
+watch([pendingRequest, loading, active, submitting], ([request, restoring, running, sending]) => {
   if (!request || restoring || running || sending) return;
-  if (!goal.value.trim() || goal.value === run.value?.goal || goal.value === request.question) acceptTutor(request);
-  void editGoal();
+  if (!goal.value.trim() || goal.value === run.value?.goal || goal.value === request.question) acceptRequest(request);
+  if (request.origin === "subtitle") {
+    // Keep the proposed evidence in view before opening the mobile keyboard.
+    newGoalOpen.value = true;
+    void nextTick(() => {
+      const preview = goalEditor.value?.querySelector<HTMLElement>(".tutor-basis");
+      preview?.focus({ preventScroll: true });
+      preview?.scrollIntoView({ block: "nearest" });
+    });
+  } else void editGoal();
 }, { flush: "post" });
-watch(() => props.taskId, () => { detachTutor(); goal.value = ""; studyMode.value = undefined; trial.value = undefined; });
-const canStart = computed(() => !noPractice.value && !tutorRequest.value && effectiveScope.value !== null && enabled.value && ready.value && !active.value && !submitting.value && goal.value.trim().length > 0);
+watch(() => props.taskId, () => { detachRequest(); goal.value = ""; studyMode.value = undefined; trial.value = undefined; });
+const directReady = computed(() => {
+  const scope = effectiveScope.value;
+  return directPractice.value && practiceFormat.value === "single" && scope?.kind === "segments"
+    && scope.policy === "strict" && scope.revision === courseRevision.value && scope.evidence_ids.length > 0;
+});
+const canStart = computed(() => !noPractice.value && !pendingRequest.value && effectiveScope.value !== null && enabled.value && (ready.value || directReady.value) && !active.value && !submitting.value && goal.value.trim().length > 0);
 const progressText = computed(() => {
   if (!single.value || !active.value || run.value?.status === "awaiting_approval") return "";
   const stage = [...events.value].reverse().find(event => event.event_type === "model_started")?.payload.exercise_stage;
@@ -313,7 +326,7 @@ onBeforeUnmount(() => { version++; controller?.abort(); clearTimeout(timer); });
 async function openHistory(fresh = false, selectedSession?: string, selectedRun?: string) {
   const goalDraft = goal.value.trim() && goal.value.trim() !== (run.value?.goal ?? "");
   if ((hasDrafts.value || goalDraft) && !window.confirm("切换学习记录会离开本次未保存输入（目标、作答或核对文字）。请先保存，或确认放弃这些修改。")) return false;
-  detachTutor();
+  detachRequest();
   await load(fresh, selectedSession, selectedRun);
   return true;
 }
@@ -337,7 +350,7 @@ async function load(fresh = false, selectedSession?: string, selectedRun?: strin
   const task = props.taskId;
   controller?.abort(); clearTimeout(timer);
   controller = null; cursor = 0;
-  enabled.value = null; ready.value = false; loading.value = true; error.value = "";
+  enabled.value = null; ready.value = false; directPractice.value = false; loading.value = true; error.value = "";
   progressSequence++; progressRows.value = null; progressLoading.value = false; progressError.value = "";
   trialLoading.value = false; submitting.value = false; revealing.value = false;
   sessionId.value = ""; sourceRevision.value = undefined; run.value = null; artifact.value = null; events.value = []; answers.value = null; attempts.value = [];
@@ -357,6 +370,7 @@ async function load(fresh = false, selectedSession?: string, selectedRun?: strin
     const index = concurrentIndex ?? await getEvidenceIndexStatus(task);
     if (current !== version) return;
     ready.value = evidenceIndexServable(index);
+    directPractice.value = config.directPractice === true && index.revision === config.revision;
     readinessText.value = index.status === "FAILED" ? "课程资料准备失败，请查看处理进度并重试。" : index.status === "DISABLED" ? "课程检索尚未启用，请联系维护者完成配置。" : "课程资料正在准备，完成后即可开始学习。";
     if (config.enabled && !fresh) {
       const list = await studyCommand(task, { operation: "LIST" });
@@ -549,7 +563,13 @@ async function reveal() {
     </div>
     <div v-else-if="enabled">
       <ChoiceReviewPanel v-if="courseRevision !== undefined && !demoPractice" :task-id="taskId" :revision="courseRevision" :refresh-key="choiceReviewVersion" @open="openReviewQuestion" @seek="(milliseconds, context) => $emit('seek', milliseconds, context)" @access-failure="$emit('accessFailure')" />
-      <div v-if="!ready" role="status"><p>{{ readinessText }}</p><el-button text @click="$emit('navigate', 'overview')">查看处理进度</el-button><el-button text @click="load()">刷新状态</el-button></div>
+      <div v-if="!ready" role="status">
+        <p v-if="directReady">整课检索暂不可用，仍可用选中的片段出单题。</p>
+        <p v-else-if="directPractice">整课检索暂不可用。{{ lesson ? '在字幕中点“练这一段”，或' : '请' }}在默认范围中选择片段，限定范围后出单题。</p>
+        <p v-else>{{ readinessText }}</p>
+        <el-button v-if="!directReady" text @click="$emit('navigate', 'overview')">查看处理进度</el-button>
+        <el-button text @click="load()">刷新状态</el-button>
+      </div>
       <p v-if="!lesson && run?.model_mode === 'mock' && !artifact" class="mode-label">演示模式：固定测试模型，用于验证流程。</p>
       <div v-if="trial && !active" class="model-notice" role="status">
         <span v-if="'blocked' in trial">{{ modelError(new Error(trial.blocked), "试学暂不可用，请联系维护者核对。") }}</span>
@@ -650,29 +670,38 @@ async function reveal() {
       </article>
       <details v-if="!demoPractice" ref="goalEditor" class="new-study-goal" :open="!run || newGoalOpen" @toggle="newGoalOpen = ($event.target as HTMLDetailsElement).open">
         <summary>{{ practiceFormat === 'single' ? (run ? '再做一道练习' : '随堂练习') : (run ? '开始新的解释与练习' : '开始一次解释与练习') }}</summary>
-        <div v-if="tutorRequest" class="tutor-basis" role="status">
+        <div v-if="pendingRequest" class="tutor-basis" tabindex="-1" role="status">
           <strong>保留了你正在编辑的目标</strong>
-          <p>来自助手的问题 · {{ tutorRequest.question }}</p>
-          <button type="button" @click="acceptTutor(tutorRequest)">换成这个问题和出处</button>
-          <button type="button" @click="tutorRequest = undefined">继续原来的目标</button>
+          <p v-if="pendingRequest.origin === 'subtitle'">新选字幕 · {{ formatMillisToClock(pendingRequest.anchorMs) }}</p>
+          <p v-else>来自助手的问题 · {{ pendingRequest.question }}</p>
+          <button type="button" :disabled="Boolean(active || submitting)" @click="acceptRequest(pendingRequest)">{{ pendingRequest.origin === 'subtitle' ? '改用这段字幕和新目标' : '换成这个问题和出处' }}</button>
+          <button type="button" @click="pendingRequest = undefined">继续原来的目标</button>
         </div>
-        <div v-else-if="basis" class="tutor-basis">
-          <strong v-if="basis.tutor">沿用这次回答的出处<span v-if="basis.tutor.anchorMs != null"> · {{ formatMillisToClock(basis.tutor.anchorMs) }}</span></strong>
+        <div v-else-if="basis" class="tutor-basis" tabindex="-1">
+          <fieldset v-if="basis.request?.origin === 'subtitle'" class="passage">
+            <legend>仅用勾选的 {{ sourceIds.length }} 段原文出题</legend>
+            <label v-for="line in basis.request.sources" :key="line.evidence_id">
+              <input type="checkbox" v-model="basis.ids" :value="line.evidence_id"
+                :disabled="submitting || line.evidence_id === basis.request.anchorId" />
+              <span><b>{{ formatMillisToClock(line.start_ms) }}{{ line.evidence_id === basis.request.anchorId ? ' · 所选字幕' : '' }}</b> {{ line.text }}</span>
+            </label>
+          </fieldset>
+          <strong v-else-if="basis.request">沿用这次回答的出处<span v-if="basis.request.anchorMs != null"> · {{ formatMillisToClock(basis.request.anchorMs) }}</span></strong>
           <strong v-else>沿用上次练习的范围 · 仅用已保存的 {{ sourceIds.length }} 段原文</strong>
-          <details v-if="basis.tutor">
+          <details v-if="basis.request && basis.request.origin !== 'subtitle'">
             <summary>仅用这 {{ sourceIds.length }} 段原文出题</summary>
-            <button v-for="row in basis.tutor.sources" :key="row.evidence_id" type="button" :disabled="Boolean(basisError)"
+            <button v-for="row in basis.request.sources" :key="row.evidence_id" type="button" :disabled="Boolean(basisError)"
               @click="$emit('seek', row.start_ms, { evidenceId: row.evidence_id, revision: basis.revision })">回看 {{ formatMillisRange(row.start_ms, row.end_ms) }}</button>
           </details>
           <p v-if="basisError" role="alert">{{ basisError }}</p>
-          <p v-if="basis.tutor && basis.tutor.question.length > maxGoalLength">原问题超过目标字数，请用自己的话写下想练习的部分。</p>
-          <button type="button" :disabled="submitting || !learningScope" @click="detachTutor">改用默认范围 · {{ learningScope ? scopeLabel(learningScope) : '待确认' }}</button>
+          <p v-if="basis.request && basis.request.question.length > maxGoalLength">原问题超过目标字数，请用自己的话写下想练习的部分。</p>
+          <button type="button" :disabled="submitting || !learningScope" @click="detachRequest">改用默认范围 · {{ learningScope ? scopeLabel(learningScope) : '待确认' }}</button>
         </div>
         <p v-else-if="practiceFormat === 'single'">写下想练习的问题。先独立作答，再对照解题步骤，回看课程原文。</p>
         <p v-else-if="practiceFormat === 'open'">每组包含一道概念题和一道应用题。点击“解释并出题”才会开始生成，未保存的输入只保留在本页。</p>
-      <div v-if="recruiterDemoEnabled && taskId === recruiterDemo.taskId" class="sample-goals"><p>Sample Course · 无需上传。先选一个目标，再执行；完成后可作答、查看反馈和 Trace。</p><el-button v-for="sample in demoGoals" :key="sample.label" :disabled="Boolean(active || submitting || basis || tutorRequest)" @click="goal = sample.goal">{{ sample.label }}</el-button><RouterLink to="/demo">演示说明与课程来源</RouterLink></div>
+      <div v-if="recruiterDemoEnabled && taskId === recruiterDemo.taskId" class="sample-goals"><p>Sample Course · 无需上传。先选一个目标，再执行；完成后可作答、查看反馈和 Trace。</p><el-button v-for="sample in demoGoals" :key="sample.label" :disabled="Boolean(active || submitting || basis || pendingRequest)" @click="goal = sample.goal">{{ sample.label }}</el-button><RouterLink to="/demo">演示说明与课程来源</RouterLink></div>
       <el-input v-model="goal" type="textarea" :rows="3" :maxlength="maxGoalLength" :placeholder="practiceFormat === 'single' ? '例如，给我一个新例子，练习判断下一步该怎么做。' : '例如，解释算法为什么需要停止条件，并结合课程给我两道题。'" aria-label="学习目标" />
-      <label v-if="!basis && !trial" class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting || basis || tutorRequest)"><option value="single">单题 · 分步解答</option><option value="open">两题 · 概念与应用（实验）</option><option v-if="run?.model_mode !== 'real'" value="choice">原文辨认与开放题（仅演示）</option></select></label>
+      <label v-if="!basis && !trial" class="practice-format">练习形式 <select v-model="practiceFormat" aria-label="练习形式" :disabled="Boolean(active || submitting || basis || pendingRequest)"><option value="single">单题 · 分步解答</option><option value="open">两题 · 概念与应用（实验）</option><option v-if="run?.model_mode !== 'real'" value="choice">原文辨认与开放题（仅演示）</option></select></label>
       <p v-if="practiceFormat === 'choice'">选择题提交后显示结果；开放题提供反馈。</p>
       <label class="practice-approval"><input v-model="approvalRequired" type="checkbox" :disabled="Boolean(active) || practiceFormat === 'choice'" />发布前由我审批</label>
 
@@ -712,7 +741,16 @@ async function reveal() {
 .agent-heading button { font: inherit; background: transparent; color: var(--color-brand); border: 0; padding: 8px; cursor: pointer; }
 .new-study-goal, .learning-history { margin-top: 18px; padding: 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .new-study-goal > summary, .learning-history > summary { font-weight: 650; color: var(--color-brand); }
-.tutor-basis { margin: 12px 0; padding: 12px; border-radius: var(--radius-md); background: var(--color-brand-soft); overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
+.tutor-basis { scroll-margin-top: calc(var(--header-height) + 12px); margin: 12px 0; padding: 12px; border-radius: var(--radius-md); background: var(--color-brand-soft); overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
+.passage { border: 0; min-width: 0; margin: 0; padding: 0; }
+.passage legend { font-weight: 700; }
+.passage label { display: flex; gap: 6px; align-items: baseline; margin-block: 6px; }
+.passage input { margin: 0; accent-color: var(--color-brand); }
+@media (max-width: 1024px) {
+  .passage input { width: 18px; height: 18px; flex-shrink: 0; }
+  .passage label { align-items: start; min-height: 36px; margin: 0; padding-top: 6px; }
+}
+.passage b { color: var(--color-brand); font-variant-numeric: tabular-nums; }
 .tutor-basis details { margin-block: 4px; }
 .tutor-basis button { color: var(--color-brand); background: transparent; padding: 4px 8px 4px 0; border: 0; font: inherit; cursor: pointer; text-align: left; }
 .tutor-basis [role="alert"] { color: var(--color-ink); font-weight: 650; }

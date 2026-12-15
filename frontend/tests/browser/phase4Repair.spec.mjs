@@ -28,7 +28,9 @@ async function signIn(page, target) {
   await page.route('**/*', route =>
     new URL(route.request().url()).origin === fixture.origin ? route.fallback() : route.abort());
   await page.goto(`${fixture.origin}/login?redirect=${encodeURIComponent(target)}`);
+  await page.getByPlaceholder('you@example.com').click();
   await page.getByPlaceholder('you@example.com').fill(email);
+  await page.getByPlaceholder('请输入密码').click();
   await page.getByPlaceholder('请输入密码').fill('synthetic-local-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname + url.search === target);
@@ -376,4 +378,80 @@ test('paired trial checks the next exercise before sending and keeps a draft aft
   expect(commands.filter(op => ['START', 'START_FEEDBACK', 'CREATE_SESSION'].includes(op))).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await screenshot(page, testInfo, 'trial-stopped');
+});
+
+test('searching a translation prepares only the checked original lines while the index is down', async ({ page }, testInfo) => {
+  const starts = [];
+  const subtitles = Array.from({ length: 1001 }, (_, i) => ({
+    segmentIndex: i, startMillis: i * 1000, endMillis: (i + 1) * 1000,
+    language: 'en', sourceText: i === 999 ? 'Discard the left half.' : 'Step ' + i,
+  }));
+  const translations = subtitles.map((row, i) => ({ ...row, translatedText: i === 999 ? '舍弃左半边。' : '步骤 ' + i }));
+  const sources = subtitles.slice(-3).map(row => ({
+    evidence_id: 'line-' + row.segmentIndex, text: row.sourceText, start_ms: row.startMillis, end_ms: row.endMillis,
+  }));
+  let stale = true;
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url());
+    const reply = data => route.fulfill({ json: { code: '0', data } });
+    if (url.pathname.endsWith('/runtime-configuration')) return reply({ demoMode: false });
+    if (url.pathname.endsWith('/results')) {
+      const response = await (await route.fetch()).json();
+      return reply({ ...response.data, subtitles, translations });
+    }
+    if (url.pathname.endsWith('/study/passage')) {
+      expect(url.searchParams.get('startMs')).toBe('999000');
+      expect(url.searchParams.get('endMs')).toBe('1000000');
+      return reply({ revision: 1, sources: stale ? sources.map(row => ({ ...row, text: 'Different lecture.' })) : sources });
+    }
+    if (url.pathname.endsWith('/study/status')) return reply({ enabled: true, directPractice: true, revision: 1 });
+    if (url.pathname.endsWith('/evidence/index-status')) return reply({ status: 'FAILED', revision: 1 });
+    if (url.pathname.endsWith('command')) {
+      const command = route.request().postDataJSON();
+      if (command.operation === 'LIST') return reply({ sessions: [], mode: 'mock' });
+      if (command.operation === 'START') {
+        starts.push(command);
+        expect(url.pathname).toMatch(/scoped-command$/);
+        return reply({ run: { ...command, run_id: 'direct', status: 'cancelled', model_mode: 'mock' } });
+      }
+    }
+    return route.fallback();
+  });
+  await signIn(page, course + '?view=content');
+  const search = page.getByRole('searchbox', { name: '搜索字幕' });
+  await expect(search).toBeVisible();
+  await search.fill('不存在的关键词');
+  await expect(page.getByText('未找到匹配字幕')).toBeVisible();
+  await search.fill('舍弃');
+  const line = page.locator('.lesson-transcript article');
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText('Discard the left half.');
+  await screenshot(page, testInfo, 'subtitle-search');
+  await line.getByText('练这一段').click();
+  await expect(page.getByText(/这句原文已变化/)).toBeVisible();
+  stale = false;
+  await line.getByText('练这一段').click();
+  const preview = page.locator('fieldset.passage');
+  await expect(preview).toBeVisible();
+  if (testInfo.project.use.isMobile) {
+    const tabs = await page.locator('.lesson-nav--mobile').boundingBox();
+    await expect.poll(async () => (await preview.boundingBox()).y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
+  }
+  await expect(preview.getByLabel(/Discard the left half/)).toBeDisabled();
+  await preview.getByLabel(/Step 998/).uncheck();
+  await expect(preview).toContainText('勾选的 2 段原文');
+  await expect(page.locator('.login-success-message')).toBeHidden();
+  await screenshot(page, testInfo, 'subtitle-preview');
+  const goal = page.getByRole('textbox', { name: '学习目标' });
+  await goal.fill('练习判断舍弃哪一半');
+  const start = page.getByRole('button', { name: '出一道题', exact: true });
+  await start.scrollIntoViewIfNeeded();
+  await screenshot(page, testInfo, 'subtitle-practice');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
+  expect(starts).toHaveLength(0);
+  await start.click();
+  await expect.poll(() => starts.length).toBe(1);
+  expect(starts[0]).toMatchObject({ goal: '练习判断舍弃哪一半', practice_format: 'single',
+    learning_scope: { version: 1, revision: 1, policy: 'strict', kind: 'segments', evidence_ids: ['line-1000', 'line-999'] } });
+  expect(JSON.stringify(starts[0])).not.toContain('Discard');
 });

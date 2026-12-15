@@ -31,7 +31,15 @@ public class StudyController {
     public ApiResponse<Map<String,Object>> status(@PathVariable String taskId,@RequestHeader(value="Authorization",required=false) String auth) {
         long owner=users.currentUser(auth).userId();
         long revision=authority.current(taskId,owner,false);
-        return ApiResponse.success(Map.of("enabled",properties.isEnabled(),"revision",revision));
+        return ApiResponse.success(Map.of("enabled",properties.isEnabled(),"revision",revision,"directPractice",properties.isEnabled()));
+    }
+
+    @GetMapping("/api/tasks/{taskId}/study/passage")
+    public ApiResponse<StudyEvidenceAuthority.Passage> passage(@PathVariable String taskId,
+            @RequestHeader(value="Authorization",required=false) String auth,
+            @RequestParam long startMs, @RequestParam long endMs) {
+        enabled();
+        return ApiResponse.success(authority.passage(taskId, users.currentUser(auth).userId(), startMs, endMs));
     }
 
     @PostMapping("/api/tasks/{taskId}/study/command")
@@ -52,6 +60,41 @@ public class StudyController {
         if (command==null || (scoped ? command.learning_scope()==null || !"START".equals(command.operation()) : command.learning_scope()!=null))
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         return ApiResponse.success(invoke(taskId,owner,command));
+    }
+
+    private long commandRevision(String taskId, long owner, Command command) {
+        // Creating an empty session consumes no evidence. Only a strict single problem
+        // has a fixed READ-only source selection, validated again before forwarding START.
+        return switch (command.operation()) {
+            case "GENERATE_CARDS" -> authority.current(taskId, owner, true);
+            case "START" -> authority.current(taskId, owner, !("single".equals(command.practice_format())
+                && command.learning_scope() != null && command.learning_scope().strictSegments()));
+            case "ANSWERS", "SAVE_ATTEMPT", "START_FEEDBACK", "DECIDE_APPROVAL" ->
+                continuationRevision(taskId, owner, command);
+            default -> authority.current(taskId, owner, false);
+        };
+    }
+
+    private long continuationRevision(String taskId, long owner, Command command) {
+        try {
+            return authority.current(taskId, owner, true);
+        } catch (BusinessException failure) {
+            if (failure.errorCode() != ErrorCode.STUDY_INDEX_NOT_READY
+                    || command.session_id() == null || command.run_id() == null) throw failure;
+            // Only the authenticated, persisted Run can identify a direct continuation.
+            // Never accept a replacement scope or format from the browser.
+            long revision = authority.current(taskId, owner, false);
+            var run = transport.command(Map.of("operation", "READ", "owner_id", owner, "course_id", taskId,
+                "revision", revision, "session_id", command.session_id(), "run_id", command.run_id())).path("run");
+            if (!command.session_id().equals(run.path("session_id").asText())
+                    || !command.run_id().equals(run.path("run_id").asText())
+                    || !"single".equals(run.path("practice_format").asText())) throw failure;
+            LearningScope scope = json.convertValue(run.get("learning_scope"), LearningScope.class);
+            if (scope == null || !scope.strictSegments()) throw failure;
+            authority.validateScope(taskId, owner, revision, scope);
+            if (authority.current(taskId, owner, false) != revision) throw new BusinessException(ErrorCode.STUDY_CONFLICT);
+            return revision;
+        }
     }
 
     private JsonNode invoke(String taskId,long owner,Command command) {
@@ -96,7 +139,7 @@ public class StudyController {
         if (command.operation().equals("REVIEW_CARD") && (command.request_key()==null || command.expected_version()==null ||
                 command.expected_version()<0 || command.rating()==null || !Set.of("Again","Hard","Good","Easy").contains(command.rating())))
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
-        long revision=authority.current(taskId,owner,Set.of("GENERATE_CARDS","CREATE_SESSION","START","ANSWERS","SAVE_ATTEMPT","START_FEEDBACK","DECIDE_APPROVAL").contains(command.operation()));
+        long revision=commandRevision(taskId,owner,command);
         if (command.learning_scope()!=null && !command.operation().equals("START")) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         var learningScope=authority.validateScope(taskId,owner,revision,command.learning_scope());
         Map<String,Object> payload=new LinkedHashMap<>();

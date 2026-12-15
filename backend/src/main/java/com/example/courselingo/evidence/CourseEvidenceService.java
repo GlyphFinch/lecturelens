@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -71,6 +72,21 @@ public class CourseEvidenceService {
         List<CourseEvidence> result = jdbc.query("""
             SELECT payload FROM course_evidence WHERE task_id=? AND user_id=? AND revision=? ORDER BY start_ms,evidence_id
             """, (rs,n) -> decode(rs.getString(1)), taskId, userId, revision);
+        requireOwned(taskId, userId);
+        return result;
+    }
+
+    // Repeated Study guards and citation reads must not decode an entire long course.
+    // The caller still validates membership and retrievability against these canonical rows.
+    public List<CourseEvidence> selected(String taskId, Long userId, LearningScope scope) {
+        if (!scope.strictSegments()) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+        var ids = LearningScope.checkedIds(scope, ensureSnapshot(taskId, userId));
+        var result = new NamedParameterJdbcTemplate(jdbc).query("""
+            SELECT payload FROM course_evidence
+            WHERE task_id=:task AND user_id=:owner AND revision=:revision AND evidence_id IN (:ids)
+            ORDER BY start_ms,evidence_id
+            """, Map.of("task", taskId, "owner", userId, "revision", scope.revision(), "ids", ids),
+            (rs,n) -> decode(rs.getString(1)));
         requireOwned(taskId, userId);
         return result;
     }

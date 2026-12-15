@@ -693,7 +693,7 @@ it("waits for authority and sends the exact references only on deliberate start"
     return { sessions: [], mode: "real" };
   });
   const panel = mount(CourseAgentPanel, { props: { taskId: "task", lesson: true, learningScope: null }, global: { stubs } });
-  panel.vm.fromTutor(fromAnswer);
+  panel.vm.preparePractice(fromAnswer);
   await flushPromises();
   const start = () => panel.findAll("button").find(button => button.text() === "出一道题")!;
   expect(start().attributes('disabled')).toBeDefined();
@@ -716,10 +716,10 @@ it('never silently widens a selection or replaces a goal when importing a Tutor 
   await flushPromises();
   const goal = panel.get(".new-study-goal textarea");
   await goal.setValue("未完成的目标");
-  panel.vm.fromTutor({ ...fromAnswer, taskId: "other" });
+  panel.vm.preparePractice({ ...fromAnswer, taskId: "other" });
   await flushPromises();
   expect(panel.find(".tutor-basis").exists()).toBe(false);
-  panel.vm.fromTutor(fromAnswer);
+  panel.vm.preparePractice(fromAnswer);
   await flushPromises();
   expect((goal.element as HTMLTextAreaElement).value).toBe("未完成的目标");
   const submit = () => panel.findAll("button").find(button => button.text() === "出一道题")!;
@@ -843,3 +843,25 @@ it("does not invite retries after the trial has an unknown provider outcome", as
   expect(wrapper.text()).not.toContain("稍后重试");
   wrapper.unmount();
 });
+
+it.each([
+  { capability: undefined, revision: 1, policy: "strict", allowed: false },
+  { capability: true, revision: 2, policy: "strict", allowed: false },
+  { capability: true, revision: 1, policy: "course", allowed: false },
+  { capability: true, revision: 1, policy: "strict", allowed: true },
+] as const)("checks explicit selection, capability and revision before offering direct practice $policy $revision $capability",
+  async ({ capability, revision, policy, allowed }) => {
+    vi.mocked(studyStatus).mockResolvedValue({ enabled: true, revision: 1, directPractice: capability });
+    vi.mocked(getEvidenceIndexStatus).mockResolvedValue({ status: "FAILED", revision: 1 } as never);
+    const panel = mount(CourseAgentPanel, { props: { taskId: "task", lesson: true,
+      learningScope: { ...whole, evidence_ids: [] } }, global: { stubs } });
+    await flushPromises();
+    await panel.get(".new-study-goal textarea").setValue("解释这段原文");
+    const start = () => panel.findAll("button").find(button => button.text() === "出一道题")!;
+    expect(start().attributes("disabled")).toBeDefined();
+    await panel.setProps({ learningScope: { ...whole, revision, kind: "segments", policy, evidence_ids: ["e1"] } });
+    expect(start().attributes("disabled") === undefined).toBe(allowed);
+    await panel.get(".practice-format select").setValue("open");
+    expect(panel.findAll("button").find(button => button.text() === "解释并出题")!.attributes("disabled")).toBeDefined();
+    panel.unmount();
+  });

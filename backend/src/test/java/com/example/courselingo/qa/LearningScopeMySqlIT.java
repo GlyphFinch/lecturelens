@@ -44,6 +44,14 @@ class LearningScopeMySqlIT {
             var all=sources.current(task,owner);assertThat(all).hasSize(2);
             String first=all.getFirst().evidenceId(), second=all.getLast().evidenceId();
             var scope=new LearningScope(1,"segments","strict",1,List.of(first));
+            when(indexes.status(task,owner)).thenReturn(new EvidenceIndexSynchronizer.IndexStatus("FAILED",1,null,null,1,null,null));
+            assertThat(authority.passage(task,owner,0,1000).sources()).extracting(StudyEvidenceAuthority.Line::evidence_id)
+                .containsExactly(first,second);
+            assertThat(sources.selected(task,owner,scope)).extracting(CourseEvidence::evidenceId).containsExactly(first);
+            assertThat(authority.execute(request(owner,task,scope,"READ",List.of(first),null)).get("evidence"))
+                .asList().hasSize(1);
+            assertThatThrownBy(()->authority.execute(request(owner,task,scope,"SEARCH",null,null))).isInstanceOf(BusinessException.class);
+            verifyNoInteractions(dense);
             when(indexes.status(task,owner)).thenReturn(new EvidenceIndexSynchronizer.IndexStatus("READY",1,1L,"test",0,null,null));
             when(dense.retrieve(eq(task),eq(owner),anyList(),anyString(),isNull(),isNull(),eq(4))).thenAnswer(call->{
                 List<CourseEvidence> pool=call.getArgument(2);assertThat(pool).extracting(CourseEvidence::evidenceId).containsExactly(first);return pool;
@@ -63,6 +71,7 @@ class LearningScopeMySqlIT {
             assertThat(qa.retrieve(task,owner,"en","unrelated sorting",new LearningScope(1,"segments","course",1,List.of(first)))).extracting(e->e.evidenceId()).contains(second);
             new TransactionTemplate(manager).executeWithoutResult(s->{fence.sourceChanging(task,owner);jdbc.update("UPDATE subtitle_segment SET text='Revised source' WHERE task_id=?",task);});
             assertThatThrownBy(()->authority.execute(request(owner,task,scope,"CHECK",null,null))).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(()->sources.selected(task,owner,scope)).isInstanceOf(BusinessException.class);
             jdbc.update("UPDATE analysis_task SET deleted_at=CURRENT_TIMESTAMP WHERE id=?",task);
             assertThatThrownBy(()->sources.current(task,owner)).isInstanceOf(BusinessException.class);
         } finally {

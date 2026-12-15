@@ -33,7 +33,43 @@ public class StudyEvidenceAuthority {
     }
 
     public LearningScope validateScope(String taskId, Long owner, long revision, LearningScope scope) {
-        return scope == null ? null : LearningScope.validate(scope, revision, evidence.current(taskId, owner));
+        return scope == null ? null : LearningScope.validate(scope, revision, sources(taskId, owner, scope));
+    }
+
+    private List<CourseEvidence> sources(String taskId, Long owner, LearningScope scope) {
+        return scope != null && scope.strictSegments() ? evidence.selected(taskId, owner, scope)
+            : evidence.current(taskId, owner);
+    }
+
+    public record Passage(long revision, List<Line> sources) {}
+    public record Line(String evidence_id, long start_ms, long end_ms, String text) {}
+
+    public Passage passage(String taskId, long owner, long startMs, long endMs) {
+        if (startMs < 0 || endMs <= startMs) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+        long revision = current(taskId, owner, false);
+        var speech = speech(evidence.current(taskId, owner).stream()
+            .filter(e -> e.revision() == revision && e.retrievable() && e.endMs() > e.startMs()).toList());
+        // A displayed timestamp can be stale or ambiguous. Never substitute the closest cue.
+        int anchor = -1;
+        for (int i = 0; i < speech.size(); i++) {
+            var line = speech.get(i);
+            if (line.startMs() != startMs || line.endMs() != endMs) continue;
+            if (anchor >= 0) throw new BusinessException(ErrorCode.STUDY_CONFLICT);
+            anchor = i;
+        }
+        if (anchor < 0) throw new BusinessException(ErrorCode.STUDY_NOT_FOUND);
+        // Show the same adjacent context as Tutor focus, in playback order for selection.
+        var lines = speech.subList(Math.max(0, anchor-1), Math.min(speech.size(), anchor+2)).stream()
+            .map(e -> new Line(e.evidenceId(), e.startMs(), e.endMs(), e.normalizedText())).toList();
+        if (current(taskId, owner, false) != revision) throw new BusinessException(ErrorCode.STUDY_CONFLICT);
+        return new Passage(revision, lines);
+    }
+
+    private static List<CourseEvidence> speech(List<CourseEvidence> all) {
+        return all.stream().filter(e -> "SUBTITLE".equals(e.sourceType()))
+            .sorted(Comparator.comparingLong(CourseEvidence::startMs)
+                .thenComparingLong(CourseEvidence::endMs).thenComparing(CourseEvidence::evidenceId))
+            .toList();
     }
 
     public Map<String,Object> execute(Request request) {
@@ -41,7 +77,7 @@ public class StudyEvidenceAuthority {
                 || request.revision()<0 || request.action()==null) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         requireVersion(request);
         var authorized = request.learning_scope()==null && "CHECK".equals(request.action()) ? List.<CourseEvidence>of()
-            : evidence.current(request.course_id(),request.owner_id()).stream().filter(CourseEvidence::retrievable).toList();
+            : sources(request.course_id(),request.owner_id(),request.learning_scope()).stream().filter(CourseEvidence::retrievable).toList();
         var scope=LearningScope.validate(request.learning_scope(),request.revision(),authorized);
         if (Boolean.TRUE.equals(request.expand_to_course()) && (!"SEARCH".equals(request.action()) || scope==null || !scope.permitsExpansion()))
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
@@ -88,10 +124,7 @@ public class StudyEvidenceAuthority {
                     if (at == null || at < 0 || request.end_ms() != null || scope != null)
                         throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
                     // A time is a hint, never a grant. Resolve only original speech in this revision.
-                    var speech = all.stream().filter(e -> "SUBTITLE".equals(e.sourceType()))
-                        .sorted(Comparator.comparingLong(CourseEvidence::startMs)
-                            .thenComparingLong(CourseEvidence::endMs).thenComparing(CourseEvidence::evidenceId))
-                        .toList();
+                    var speech = speech(all);
                     for (int i = 0; i < speech.size(); i++) {
                         var line = speech.get(i);
                         if (line.startMs() <= at && at < line.endMs()) {
@@ -171,7 +204,10 @@ public class StudyEvidenceAuthority {
         return List.copyOf(selected.values());
     }
     private void requireVersion(Request request) {
-        if (current(request.course_id(),request.owner_id(),!"CHECK".equals(request.action()))!=request.revision()) throw new BusinessException(ErrorCode.STUDY_CONFLICT);
+        boolean directRead = "READ".equals(request.action()) && request.learning_scope() != null
+            && request.learning_scope().strictSegments();
+        boolean needsIndex = !"CHECK".equals(request.action()) && !directRead;
+        if (current(request.course_id(),request.owner_id(),needsIndex)!=request.revision()) throw new BusinessException(ErrorCode.STUDY_CONFLICT);
     }
     private static String bounded(String text) { return text.length()>1200 ? text.substring(0,1200) : text; }
     public record Request(Long owner_id,String course_id,long revision,String action,String query,Long start_ms,Long end_ms,

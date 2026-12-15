@@ -55,7 +55,7 @@ onBeforeUnmount(() => generation++);
     <details class="scope-options" :open="!compact || editing" @toggle="editing = ($event.target as HTMLDetailsElement).open">
     <summary v-if="compact">默认范围：{{ modelValue ? scopeLabel(modelValue) : '待确认' }} · 更改</summary>
     <h3>课程问答与练习的默认范围</h3>
-    <p>从助手回答出题时，优先使用该回答的出处。更改默认范围不会影响已开始的练习。</p>
+    <p>从字幕或助手回答出题时，只使用确认的出处。更改默认范围不会影响已开始的练习。</p>
     <label><input v-model="kind" type="radio" value="course" @change="publish" />整节课程</label>
     <label><input v-model="kind" type="radio" value="segments" @change="publish" />选择课程片段</label>
     <template v-if="kind === 'segments'">

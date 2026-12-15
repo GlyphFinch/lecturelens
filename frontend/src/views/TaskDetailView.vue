@@ -9,7 +9,7 @@ import {
 } from "../api/embeddedSubtitles";
 import { requestTaskPlaybackToken, toReadablePlaybackError } from "../api/media";
 import CourseScopePicker from "../components/task-detail/CourseScopePicker.vue";
-import type { TutorPractice } from "../api/tutor";
+import type { PracticeRequest } from "../api/study";
 import type { LearningScope } from "../api/learningScope";
 import { mayHaveLostCourseAccess } from "../api/courseAccess";
 import type { ExerciseStatus, LearningTaskPosition } from "../components/task-detail/learningTaskPosition";
@@ -75,13 +75,13 @@ function updateExerciseStatus(status: ExerciseStatus) {
 watch(activeWorkspace, tab => {
   if (tab === "agent" && exerciseStatus.value !== "running") exerciseStatus.value = "";
 });
-const practiceRef = ref<{ fromTutor: (request: TutorPractice) => void }>();
-async function practiceFromTutor(request: TutorPractice) {
+const practiceRef = ref<{ preparePractice: (request: PracticeRequest) => void }>();
+async function openPractice(request: PracticeRequest) {
   const course = taskId.value;
   if (request.taskId !== course) return;
   await switchWorkspace("agent");
   await nextTick();
-  if (taskId.value === course && activeWorkspace.value === "agent") practiceRef.value?.fromTutor(request);
+  if (taskId.value === course && activeWorkspace.value === "agent") practiceRef.value?.preparePractice(request);
 }
 const tutorRef = ref<{ compose: (text?: string, at?: number) => void }>();
 const demo = computed(() => round3Course.value?.taskId === taskId.value && notesAccountId.value !== undefined ? round3Course.value : undefined);
@@ -933,6 +933,7 @@ async function confirmRetryTask() {
           <CourseLessonReader v-if="followLayout" :demo-translations="isDemoMode && !demo" v-show="(!narrowScreen || activeWorkspace === 'content') && !reviewingEvidence"
             :key="taskId" :task-id="taskId" :result="result" :position="positionMs" :mobile="narrowScreen"
             :visible="!narrowScreen || activeWorkspace === 'content'" :loading="taskResultStore.loading"
+            :allow-practice="!demo" @practice="openPractice" @access-failure="loadTaskDetail(taskId)"
             :error="taskResultStore.errorMessage" @seek="lessonSeek" @ask="askAt" @retry="taskResultStore.load(taskId)" />
           <div v-if="followLayout" ref="reviewTarget" class="materials-review-target" />
           <div ref="readingTarget" class="materials-reading-target" />
@@ -1016,7 +1017,7 @@ async function confirmRetryTask() {
               :lesson="followLayout" :playback-ms="positionMs" :suggestions-visible="!narrowScreen" :course-title="lessonName"
                :demo-course="demo" :can-note="notesAccountId !== undefined"
               @note="(milliseconds, context, question) => seekTo(milliseconds, context, 'note', question)"
-              @seek="seekTo" @replay="reviewLessonSource" @practice="practiceFromTutor"
+              @seek="seekTo" @replay="reviewLessonSource" @practice="openPractice"
               @lesson-note="lessonNote" @course-qa="switchWorkspace('qa')" @access-failure="loadTaskDetail(taskId)" />
             <CourseFlashcardsPanel v-else-if="learningWorkspace === 'flashcards'" :task-id="taskId" @seek="seekTo" @access-failure="loadTaskDetail(taskId)" />
             <CourseStudyPanel v-else-if="learningWorkspace === 'study'" :task-id="taskId" :status="status" :result="result" @seek="seekTo" />
@@ -1164,6 +1165,7 @@ async function confirmRetryTask() {
 @media (max-width: 1024px) {
   .follow-lesson { --lesson-width: min(720px, 100vw - 28px); width: var(--lesson-width); padding-top: 14px; }
   /* Keep the first step and the revised answer below the pinned player and lesson tabs. */
+  .course-layout--follow :deep(.tutor-basis),
   .course-layout--follow.with-single-exercise :deep(.practice-feedback),
   .course-layout--follow.with-single-exercise :deep(.single-key),
   .course-layout--follow.with-single-exercise :deep(.practice-answer textarea) {

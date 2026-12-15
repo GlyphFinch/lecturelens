@@ -72,8 +72,20 @@ export interface StudyCommand {
   attempt_id?: string; feedback_id?: string; note_text?: string; disposition?: "disputed" | "acknowledged";
 }
 
-export async function studyStatus(taskId: string): Promise<{ enabled: boolean; revision: number }> {
-  const result = await http.get<ApiResponse<{ enabled: boolean; revision: number }>>(`/api/tasks/${encodeURIComponent(taskId)}/study/status`, { headers: authHeader() });
+interface StudyStatus { enabled: boolean; revision: number; directPractice?: boolean }
+export type PassageLine = Pick<Citation, "evidence_id" | "start_ms" | "end_ms" | "text">;
+interface Passage { revision: number; sources: PassageLine[] }
+export type PracticeRequest = import("./tutor").TutorPractice | (Passage & {
+  origin: "subtitle"; taskId: string; question: string; anchorMs: number; anchorId: string;
+});
+
+export async function studyPassage(taskId: string, startMs: number, endMs: number): Promise<Passage> {
+  const result = await http.get<ApiResponse<Passage>>(`/api/tasks/${encodeURIComponent(taskId)}/study/passage`,
+    { params: { startMs, endMs }, headers: authHeader() });
+  return result.data.data;
+}
+export async function studyStatus(taskId: string): Promise<StudyStatus> {
+  const result = await http.get<ApiResponse<StudyStatus>>(`/api/tasks/${encodeURIComponent(taskId)}/study/status`, { headers: authHeader() });
   return result.data.data;
 }
 export async function studyCommand(taskId: string, command: StudyCommand): Promise<StudyResponse> {

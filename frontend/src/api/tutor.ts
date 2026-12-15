@@ -17,6 +17,7 @@ export interface TutorTurn {
 }
 // Carry only learner intent and references. Study reads its own authoritative evidence.
 export interface TutorPractice {
+  origin?: "tutor";
   taskId: string;
   revision: number;
   question: string;
