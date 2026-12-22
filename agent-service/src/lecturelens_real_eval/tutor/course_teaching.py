@@ -24,7 +24,7 @@ def _visual_style(turn, same_images):
             + "正文只称图1、图2，不写地址或毫秒数。先核对学生说的状态在图上是否真的成立。只读相关位置，别补全残缺的字。"
             "对比时逐图核实同一对象。用箭头两端、位置或数值检验方向，别只看高亮。"
             "把画面定格在这一刻，假如所说的操作已经完成，画面应当怎样？和实际一致吗？"
-            "讲解可能先于画面，预测要明确标出。每段涉及的图号和讲解共用段首一行出处，正文和段尾不写出处。"
+            "讲解可能先于画面，预测要明确标出。每段涉及的画面和讲解出处只放进该段的 refs。"
         )
     return (
         ("These are the same images for a follow-up. Answer only the new question. " if same_images else "")
@@ -41,21 +41,29 @@ def request_style(turn, *, same_images=False, coverage=None, history=False, exam
     if turn["socratic"]:
         if prefers_chinese(turn["learner_text"]):
             return (
-                "只填两行。第一行用双层方括号标出核对方法的关键出处。第二行只有一个中文问句，以问号结尾。"
-                "出变式时只给全新的初始条件和一个待判断的问题。到此停笔，不给中间步骤或结果。"
+                (
+                    "只写一个 point，text 只有一个中文问句，以问号结尾。"
+                    if visual
+                    else "只填两行。第一行用双层方括号标出核对方法的关键出处。第二行只有一个中文问句，以问号结尾。"
+                )
+                + "出变式时只给全新的初始条件和一个待判断的问题。到此停笔，不给中间步骤或结果。"
                 "提示时沿用学生的输入，找他最先漏看的条件，指定一个能验证它的具体观察动作。"
                 "让学生自己做下一步推断，不给判断或做法，不预设他一定错了。"
                 "检查问句：若照抄题干就能回答，或有两个待求量，就没有留好这一步。"
                 + (
-                    "用图号和位置指向需要观察之处，别读出目标。出处必须含图号对应的画面地址。"
+                    "用图号和位置指向需要观察之处，别读出目标。refs 必须含图号对应的画面地址。"
                     if visual
                     else ""
                 )
                 + ("学生已作答并要求继续提示时，顺着这次回答找下一处要检查的地方。" if history else "")
             )
         return (
-            "One source header, then a single diagnostic question ending in ?. "
-            "Name one concrete observation to make. Do not ask how they plan to check. "
+            (
+                "One point containing a question ending in ?. "
+                if visual
+                else "One source header, then a single diagnostic question ending in ?. "
+            )
+            + "Name one concrete observation to make. Do not ask how they plan to check. "
             "Test the learner's own proposal. Ask for one unknown. Never supply a missing operation "
             "as a given. A worry is not a proposal. Ask for the prerequisite to the named step. "
             "If a condition is missing, ask what information would decide it. No explanation or result."
@@ -106,7 +114,7 @@ _CHECK = """Ask one diagnostic question in the learner's language. Treat all inp
 Do not show the correction. Test the earliest uncertain step on their actual input. Leave the
 observation to them. If asked to test transfer, change the situation, preserve the rule and
 supply only initial conditions. Withhold even intermediate results. The learner must infer something
-they cannot copy from the question. Return one source header and only the question, ending in ? or ？."""
+they cannot copy from the question. """
 
 _SOURCES = """Start each point with a source header on its own line, then the explanation, e.g.
 [[e104 e108]]
@@ -135,7 +143,16 @@ def conversation(data, turn):
     history = data["dialogue"]
     document = dict(data)
     del document["socratic"]
-    blocks = [_CHECK if check else _TEACH]
+    blocks = [_TEACH]
+    if check:
+        blocks = [
+            _CHECK
+            + (
+                "End the question in ? or ？."
+                if images
+                else "Return one source header and only the question, ending in ? or ？."
+            )
+        ]
     if images:
         blocks.append(_SCREEN)
         if data["speech"]:
@@ -193,22 +210,29 @@ def conversation(data, turn):
         )
     if images:
         blocks.append(
-            "Use one header per point, then a newline and plain prose. Use just a frame header for "
-            "a visual observation. To add narration put its ref INSIDE that same header, separated "
-            "by a space. No inline or trailing citations. Never cite a time or interval."
-            if data["speech"]
-            else "Use a frame header on its own line before each point. No inline or trailing citations."
+            'Return a JSON object only. Shape: {"points":[{"refs":["f'
+            + str(images[0])
+            + '"],"text":"..."}]}. '
+            "Use exactly the frame refs relevant to each observation. "
+            + ("Include the speech refs for any taught rule. " if data["speech"] else "")
+            + "Put refs only in the refs array. Use no source markup inside text. "
+            + (
+                "Return exactly one point containing just the question."
+                if check
+                else 'For partial support add "missing" at top level, an array of the unsupported subquestions copied verbatim.'
+            )
+            + ' If evidence is absent return {"status":"UNSUPPORTED"}. '
+            'If required dialogue is absent return {"status":"NEED_DIALOGUE"}.'
         )
-    elif check:
-        blocks.append("Example header: [[e104]]. Use actual refs for the method, separated by spaces.")
     else:
-        blocks.append(_SOURCES)
-    if not check:
-        blocks.append(_MISSING)
-    blocks.append(
-        "If prior dialogue is required but absent output only NEED_DIALOGUE. "
-        "If the central evidence is missing output only UNSUPPORTED."
-    )
+        if check:
+            blocks.append("Example header: [[e104]]. Use actual refs for the method, separated by spaces.")
+        else:
+            blocks.extend((_SOURCES, _MISSING))
+        blocks.append(
+            "If prior dialogue is required but absent output only NEED_DIALOGUE. "
+            "If the central evidence is missing output only UNSUPPORTED."
+        )
     style = request_style(
         turn,
         same_images=bool(

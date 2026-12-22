@@ -1,25 +1,30 @@
-"""Plain lesson text with source headers. Only verified addresses become citations."""
+"""Lesson text and structured screen observations. Only verified addresses become citations."""
 
 import json
 import re
 
 from pydantic import Field, field_validator
 
+from lecturelens_agent.contracts import Contract
 from lecturelens_agent.study.errors import StudyError
 
 from .citations import assembled_citation_ids
 from .contracts import ANSWER_MAX_CHARS
 from .course_layout import contradicts_fill
 from .course_passages import addresses
+from .flash_provider import unique_object
 from .light import LIGHT_ABSTENTION, Reply
 from .numerals import answer_blocks, conflicting_result, conversions
 
 PROTOCOL = "passages-v11"
+SCREEN_ANSWER = "screen-json-v1"
+SCREEN_CHECK = "screen-check-json-v1"
+SCREEN_FORMATS = (SCREEN_ANSWER, SCREEN_CHECK)
 SCREEN_PROTOCOL = "screen-speech-v1"
 PREVIOUS = "passages-v1"
 CHECK_PROTOCOL = "self-check-v3"
-_CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL)
-_ANNOTATED = ("passages-v9", "passages-v10", PROTOCOL, SCREEN_PROTOCOL)
+_CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL, SCREEN_CHECK)
+_ANNOTATED = ("passages-v9", "passages-v10", PROTOCOL, SCREEN_PROTOCOL, SCREEN_ANSWER)
 _CROSS_REFERENCES = ("passages-v8", *_ANNOTATED)
 _CURRENT_CUES = ("passages-v7", *_CROSS_REFERENCES)
 DIALOGUE_PROTOCOLS = ("passages-v5", "passages-v6", *_CURRENT_CUES, *_CHECKS)
@@ -218,9 +223,49 @@ def _check_conversion(turn, paragraphs):
         raise StudyError("TUTOR_CITATION_MISMATCH")
 
 
+class ScreenPoint(Contract):
+    refs: list[str] = Field(min_length=1)
+    text: str = Field(min_length=1)
+
+
+class ScreenAnswer(Contract):
+    points: list[ScreenPoint] = Field(min_length=1)
+    missing: list[str] = Field(default_factory=list)
+
+
+def _screen_points(content):
+    # Keep the source channel separate. Never parse model prose as extra
+    # permissions to cite a frame, even when it resembles an old header.
+    try:
+        value = json.loads(content, object_pairs_hook=unique_object)
+        if value in ({"status": "UNSUPPORTED"}, {"status": "NEED_DIALOGUE"}):
+            return value["status"]
+        answer = ScreenAnswer.model_validate(value)
+    except (ValueError, RecursionError) as exc:
+        raise StudyError("TUTOR_PROTOCOL_FAILURE") from exc
+    items = []
+    for point in answer.points:
+        if not all(re.fullmatch(r"[ef][0-9]+", ref) for ref in point.refs):
+            raise StudyError("TUTOR_CITATION_MISMATCH")
+        if "[[missing]]" in point.text:
+            raise StudyError("TUTOR_PROTOCOL_FAILURE")
+        items.append((point.refs, point.text.strip()))
+    items.extend((["missing"], text) for text in answer.missing)
+    if any(re.search(r"[\x00\ud800-\udfff]", text) for _, text in items):
+        raise StudyError("TUTOR_PROTOCOL_FAILURE")
+    return items
+
+
 def checked_text(content, rows, turn, *, protocol=PROTOCOL):
     if not isinstance(content, str) or not content.strip():
         raise StudyError("TUTOR_PROTOCOL_FAILURE")
+    points = None
+    if protocol in SCREEN_FORMATS:
+        result = _screen_points(content)
+        if isinstance(result, str):
+            content = result
+        else:
+            points = result
     if content.strip() == "UNSUPPORTED":
         return {"outcome": "insufficient_evidence", "text": LIGHT_ABSTENTION}, {}, []
     if protocol in DIALOGUE_PROTOCOLS and content.strip() == "NEED_DIALOGUE":
@@ -237,18 +282,20 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
         rows,
         turn["ordinal"],
         clock_suffix=protocol == PREVIOUS,
-        legacy=protocol not in (*_CURRENT_CUES, "self-check-v2", CHECK_PROTOCOL),
+        legacy=protocol not in (*_CURRENT_CUES, "self-check-v2", CHECK_PROTOCOL, SCREEN_CHECK),
     )
     frames = {f"f{e['start_ms']}": e["evidence_id"] for e in rows if e["source_type"] == "FRAME"}
     used, quotes, paragraphs, missing = set(), {}, [], []
     mentions = {}
-    for refs, text in _points(
-        content,
-        trailing_sources=protocol in ("passages-v3", *POINT_PROTOCOLS),
-        inline_points=protocol in POINT_PROTOCOLS,
-        grouped=protocol in (PROTOCOL, CHECK_PROTOCOL, SCREEN_PROTOCOL),
-        screen=protocol == SCREEN_PROTOCOL and bool(frames),
-    ):
+    if points is None:
+        points = _points(
+            content,
+            trailing_sources=protocol in ("passages-v3", *POINT_PROTOCOLS),
+            inline_points=protocol in POINT_PROTOCOLS,
+            grouped=protocol in (PROTOCOL, CHECK_PROTOCOL, SCREEN_PROTOCOL),
+            screen=protocol == SCREEN_PROTOCOL and bool(frames),
+        )
+    for refs, text in points:
         if not text:
             raise StudyError("TUTOR_PROTOCOL_FAILURE")
         if protocol in _CHECKS:
@@ -272,7 +319,7 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
             continue
         if protocol == SCREEN_PROTOCOL and "[[missing]]" in text:
             raise StudyError("TUTOR_PROTOCOL_FAILURE")
-        if protocol in _ANNOTATED and "[[f" in text:
+        if protocol in _ANNOTATED and protocol not in SCREEN_FORMATS and "[[f" in text:
             text = _image_annotation(text, refs, turn.get("checkpoint", {}))
         if assembled_citation_ids(text) or re.search(r"\[\[?(?:e\d+[-\d]*|f\d+)\b", text):
             raise StudyError("TUTOR_CITATION_MISMATCH")
@@ -310,7 +357,7 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
         paragraphs.append(text + " " + "".join(f"[{eid}]" for eid in ids))
     if not paragraphs:
         return {"outcome": "insufficient_evidence", "text": LIGHT_ABSTENTION}, {}, missing
-    if frames and not used:
+    if (frames or protocol in SCREEN_FORMATS) and not used:
         raise StudyError("TUTOR_FRAME_NOT_CITED")
     if protocol in ("passages-v10", PROTOCOL) and not frames and not missing:
         _check_conversion(turn, paragraphs)

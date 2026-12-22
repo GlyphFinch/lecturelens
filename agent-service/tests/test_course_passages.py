@@ -1,5 +1,7 @@
 """Scope, atomic source addresses and text transport, independent of model quality."""
 
+import json
+
 import pytest
 from test_course_tutor import line
 
@@ -8,6 +10,8 @@ from lecturelens_real_eval.tutor.course_passages import addresses, lesson_data, 
 from lecturelens_real_eval.tutor.course_reply import (
     CHECK_PROTOCOL,
     PREVIOUS,
+    SCREEN_ANSWER,
+    SCREEN_CHECK,
     LessonReply,
     checked_text,
 )
@@ -573,5 +577,44 @@ def test_visual_response_uses_current_frame_headers_and_keeps_partial_support():
     prompt, wire = conversation(data, turn)
     assert wire["speech"] == [["e201", "1:12", rows[0]["text"]]]
     assert data["speech"][0][1:3] == [72000, 73000]
-    assert "[[missing]]" in prompt and "[[e104" not in prompt
-    assert "To add narration" not in conversation(dict(data, speech=[]), turn)[0]
+    assert '"missing"' in prompt and "[[" not in prompt
+    assert "speech refs" not in conversation(dict(data, speech=[]), turn)[0]
+
+
+def test_screen_json_has_distinct_sources_and_fails_closed_for_old_or_unbound_refs():
+    rows = [*TRANSCRIPT, line(4) | dict(source_type="FRAME")]
+    turn = TURN | dict(checkpoint=dict(observed_ms=[4000], screen_layout="single"))
+    point = dict(refs=["f4000", "e202"], text="图1中的条件是什么？")
+    raw = json.dumps(dict(points=[point]))
+    check = turn | dict(socratic=True)
+    reply, quotes, _ = checked_text(raw, rows, check, protocol=SCREEN_CHECK)
+    assert reply["outcome"] == "socratic_prompt" and rows[-1]["evidence_id"] in quotes
+    old = "[[f4000 e202]]\n" + point["text"]
+    assert checked_text(raw, rows, turn, protocol=SCREEN_ANSWER) == checked_text(old, rows, turn)
+    assert checked_text('{"status":"NEED_DIALOGUE"}', rows, turn, protocol=SCREEN_ANSWER)[0]["needs_dialogue"]
+    for invalid in [
+        old,
+        '{"points":[]}',
+        raw.replace('"text":', '"text":"x","text":'),
+        json.dumps(dict(points=[point, point])),
+        json.dumps(dict(points=[point], missing=["哪行？"])),
+        *(
+            json.dumps(dict(points=[point | edit]))
+            for edit in [
+                dict(refs=["e202"]),
+                dict(refs=["f4001"]),
+                dict(refs=["f4000", "e102"]),
+                dict(text="图2对吗？"),
+                dict(text="[[f4000]] 对吗？"),
+                dict(text="对吗？为什么？"),
+                dict(text="解答。"),
+                dict(text="\x00？"),
+                dict(refs=["missing"]),
+                dict(extra=True),
+            ]
+        ),
+    ]:
+        with pytest.raises(StudyError):
+            checked_text(invalid, rows, check, protocol=SCREEN_CHECK)
+    with pytest.raises(StudyError):
+        checked_text(raw, rows, turn)

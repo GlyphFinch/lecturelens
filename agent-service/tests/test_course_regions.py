@@ -8,7 +8,7 @@ import httpx
 import pytest
 from PIL import Image
 from pydantic import ValidationError
-from test_course_frames import SCOPE, capture, frames
+from test_course_frames import SCOPE, capture, frames, screen_reply
 from test_course_tutor import lab as course_lab
 from test_learning_plan import detail, guided, remember
 from test_tutor import command
@@ -90,7 +90,7 @@ def test_the_same_restricted_pixels_reach_a_question_and_delayed_coaching(lab, m
         if len(sent) == 1:
             data = json.loads(body[0]["text"])
             assert data["speech"] == data["dialogue"] == data["derived"] == []
-            content = "[[f500]]\nGreen."
+            content = screen_reply("Green.", "f500")
         else:
             data = json.loads(body[-1]["text"])
             assert data["method_links"] == [500]

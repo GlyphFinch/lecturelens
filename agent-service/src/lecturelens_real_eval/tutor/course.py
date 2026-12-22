@@ -27,7 +27,9 @@ from .course_reply import (
     POINT_PROTOCOLS,
     PREVIOUS,
     PROTOCOL,
-    SCREEN_PROTOCOL,
+    SCREEN_ANSWER,
+    SCREEN_CHECK,
+    SCREEN_FORMATS,
     TEXT_PROTOCOLS,
     LessonReply,
     checked_text,
@@ -239,7 +241,9 @@ class CourseTutor(LightTutorRuntime):
         guide = COACH
         protocol = None
         if not guided:
-            protocol = CHECK_PROTOCOL if turn["socratic"] else (SCREEN_PROTOCOL if times else PROTOCOL)
+            protocol = CHECK_PROTOCOL if turn["socratic"] else PROTOCOL
+            if times:
+                protocol = SCREEN_CHECK if turn["socratic"] else SCREEN_ANSWER
             guide, data = conversation(data, turn)
         messages = [{"role": "system", "content": guide}, {"role": "user", "content": encode(data)}]
         layout = False
@@ -372,7 +376,8 @@ class CourseTutor(LightTutorRuntime):
             messages,
             images,
             lesson_text=(bool(guided) and state.get("adaptive_version") not in (3, 4))
-            or protocol in TEXT_PROTOCOLS,
+            or (protocol in TEXT_PROTOCOLS and protocol not in SCREEN_FORMATS),
+            screen_json=protocol in SCREEN_FORMATS,
             mark_images=protocol in TEXT_PROTOCOLS and protocol != PREVIOUS,
             method_images=bool(guided),
             layout=state.get("screen_layout", False),

@@ -26,6 +26,10 @@ CAMERA = EvidenceAuthority("http://127.0.0.1:8000", "scope-transport")
 JPEG = b"\xff\xd8simulated pixels\xff\xd9"
 
 
+def screen_reply(text, *refs):
+    return json.dumps({"points": [{"refs": refs, "text": text}]})
+
+
 def capture(ms, jpeg=JPEG):
     digest = hashlib.sha256(jpeg).hexdigest()
     return dict(
@@ -150,15 +154,16 @@ def test_two_images_one_charge_no_pixels_at_rest_and_revalidated_playback(lab, m
         order, question, _ = footer["text"].split("\n", 2)
         assert "Image 2 (f0) → Image 1 (f4200)" in order
         assert json.loads(question) == {"learner_question": "Compare"}
-        assert "[[f4200]]" in first["text"] and "[[f0]]" in second["text"]
-        assert "[[f4200 f0]]" in footer["text"]
+        assert "ref f4200" in first["text"] and "ref f0" in second["text"]
+        assert json.loads(request.content)["response_format"]["type"] == "json_object"
+        assert '["f4200","f0"]' in footer["text"]
         assert (
             image1
             == image2
             == {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + capture(0)["jpeg"]}}
         )
         ref = json.loads(doc["text"])["speech"][4][0]
-        content = f"[[f0 f4200 {ref}]]\nA visual change"
+        content = screen_reply("A visual change", "f0", "f4200", ref)
         return httpx.Response(
             200, json=envelope(choices=[dict(finish_reason="stop", message=dict(content=content))])
         )
@@ -211,7 +216,11 @@ def test_visual_followup_uses_the_latest_question_only_with_identical_ordered_im
         history.append((previous, json.loads(question), instructions))
         return httpx.Response(
             200,
-            json=envelope(choices=[dict(finish_reason="stop", message=dict(content="[[f0 f4200]]\nRead"))]),
+            json=envelope(
+                choices=[
+                    dict(finish_reason="stop", message=dict(content=screen_reply("Read", "f0", "f4200")))
+                ]
+            ),
         )
 
     store.transport = httpx.MockTransport(wire)
@@ -291,7 +300,7 @@ def test_frames_only_send_excludes_past_questions_and_every_transcript_even_afte
         assert "OLDER_DISCUSSION" not in str(content) and "Step 1 now" not in str(content)
         ms = data["observed_ms"][0]
         delivered.append(ms)
-        message = {"content": f"[[f{ms}]]\nA red square."}
+        message = {"content": screen_reply("A red square.", f"f{ms}")}
         return httpx.Response(200, json=envelope(choices=[dict(finish_reason="stop", message=message)]))
 
     store.transport = httpx.MockTransport(wire)

@@ -176,6 +176,7 @@ def model_input(
     *,
     lesson_text=False,
     mark_images=False,
+    screen_json=False,
     method_images=False,
     layout=False,
     question_after_images=False,
@@ -230,6 +231,8 @@ def model_input(
             pair = []
             for i, ms in enumerate(times):
                 label = f"Image {i + 1} — source [[f{ms}]], frame_ms={ms}"
+                if screen_json:
+                    label = f"Image {i + 1} — ref f{ms}, frame_ms={ms}"
                 image = images[i * 2 + 1]
                 if layout:
                     # Layout observations always use the verified native frame.
@@ -279,20 +282,23 @@ def model_input(
                     + "".join(traces)
                     + task
                 )
-            if diagrams and len(times) > 1:
+            if diagrams and len(times) > 1 and not screen_json:
                 key = "; ".join(f"图{i} / Image {i} = [[f{ms}]]" for i, ms in enumerate(times, 1))
                 task += (
                     f"Current selection: {key}. Use these numbers for every observation. "
                     "Mention addresses only in source headers. previous_to_current maps each old "
                     "number to the current number, null if unavailable.\n"
                 )
+            if screen_json:
+                task += "Image refs in selection order: " + encode(refs.split()) + ". "
+            else:
+                task += (
+                    f"Available image addresses: [[{refs}]]. Keep only the decisive image(s) in each header. "
+                )
             parts.append(
                 {
                     "type": "text",
-                    "text": task
-                    + f"Available image addresses: [[{refs}]]. Keep only the decisive image(s) in each header. "
-                    + "Never infer invisible screen content. "
-                    + document["reply_instructions"],
+                    "text": task + "Never infer invisible screen content. " + document["reply_instructions"],
                 }
             )
         else:
