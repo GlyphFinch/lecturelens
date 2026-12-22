@@ -195,7 +195,11 @@ without personal details. If still confused after replay, switch to a smaller qu
 instruction: the step itself. Never supply what they must infer.
 reason: compare the actual reasoning and explain why the action helps, no extra task.
 Write instruction and reason in the learner's language. Keep code and operators exact.
-Do not infer what was seen from a request to replay. Do not invent extra course rules."""
+Keep link identifiers in sources only. For a replay name the spoken idea or visual landmark.
+Do not infer what was seen from a request to replay. Do not invent extra course rules.
+If learner_record is empty, the first practice step in dialogue sets the active task.
+Use only its inputs. An earlier example from the recording is not the active problem.
+If the student is unsure, ask about one decision on these inputs. Do not switch problems."""
 
 
 class AdaptiveStep(Contract):
@@ -226,6 +230,13 @@ def adaptive_request(system, data, record, discussion, state):
     elif discussion[-1]["activity"] == "replay":
         data["available_actions"].remove("replay")
         state["avoid_replay"] = True
+    # A practice action is a standalone problem. Once answered, its givens
+    # replace the original task (including options) even after another hint.
+    for index in reversed(range(len(discussion))):
+        if discussion[index]["activity"] == "practice":
+            data["learner_record"] = {}
+            data["dialogue"] = [{**discussion[index], "question": None}, *discussion[index + 1 :]]
+            break
     schema = AdaptiveStep.model_json_schema()
     fields = schema["properties"]
     fields["current"]["enum"] = list(data["current_passages"])

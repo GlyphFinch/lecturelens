@@ -1492,3 +1492,26 @@ def test_adaptive_followup_switches_after_replay_and_retires_only_current_sugges
     assert detail(lab, current)["topic"]["last_rating"] == "Hard"
     assert "I still guess" not in str(auth.requests[-1])
     assert "I confuse directions" not in str(auth.requests[-1])
+
+
+def test_adaptive_variation_replaces_old_problem_even_after_an_intermediate_hint():
+    state = dict(coaching_version=COACHING_VERSION, guided={"focus": "adaptive"})
+    old = dict(task="old input", options=["old option"], student_reflection="old reflection")
+    dialogue = [
+        dict(question="original", activity="question", next_step="old hint"),
+        dict(question="old reply", activity="practice", next_step="use X"),
+        dict(question="try X", activity="practice", next_step="use Y"),
+        dict(question="try Y", activity="replay", next_step="look at rule"),
+    ]
+    _, data = coaching_request(
+        dict(content=COACH),
+        dict(learner_question="unsure about Y", speech=[["e401", 0, 1, "rule"]]),
+        old,
+        dialogue,
+        state,
+    )
+    assert data["learner_record"] == {}
+    assert data["dialogue"] == [dict(question=None, activity="practice", next_step="use Y"), dialogue[-1]]
+    assert data["focus_field"] == "learner_question"
+    assert data["available_actions"] == ["question", "practice"]
+    assert "old" not in str(data)

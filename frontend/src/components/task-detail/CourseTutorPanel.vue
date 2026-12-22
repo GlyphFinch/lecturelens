@@ -110,6 +110,10 @@ const guideNotice = computed(() => {
   if (guide.value.focus === "related") return priorGuidance.value
     ? "用最新笔记和回复在本课查找原文。发送本次回复、本项辅导对话、原出处和补充原文。不带入原题。"
     : "发送问题、最新笔记、自评、原出处和从本课查到的相关原文。不发送当时的作答、原题、旧笔记或画面。";
+  if (priorGuidance.value && guide.value.focus === "adaptive" &&
+      view.value?.turns.some(t => t.guided?.topic_id === guide.value?.topic_id &&
+        t.guided?.expected_version === guide.value?.expected_version && t.guided?.focus === "adaptive" &&
+        t.next_action?.kind === "practice")) return "发送本次回复、最近一道变式及后续对话、所选出处" + images + "。不带入原题或笔记。";
   if (priorGuidance.value) return "发送本次回复、原题、本项辅导对话、所选出处" + images;
   if (guide.value.focus === "adaptive") return "发送问题、原题、最近两次笔记、自评和所选出处" + images +
     (guide.value.previous_turn_id ? "，以及下方列出的上轮辅导记录" : "") + "。不发送当时的作答。";
