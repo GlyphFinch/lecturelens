@@ -176,7 +176,8 @@ return only {"outcome":"insufficient_evidence","sources":[]}.
 Work through active_problem privately. Distinguish givens from claims by either speaker.
 Check whether the last proposed step can occur. If you made a mistake, retract that precise
 assumption in reason and restart at the last valid state. Never preserve an impossible branch.
-Diagnose the earliest unresolved decision. Choose current from current_passages.
+Diagnose today's work only. Choose current from current_passages. Build on what they already
+demonstrated. Never ask them to reproduce a known answer.
 Use stuck for an explicit impasse, error for a demonstrated mistake, uncertain for a guess,
 partial for incomplete progress and reasoned only for a sound explanation.
 
@@ -184,10 +185,11 @@ Choose one action. When stuck, use question. Show one prerequisite in reason and
 smaller observation on the same problem. Otherwise probe the gap or replay a specific landmark.
 Only after reasoned offer practice on a fresh self-contained case. A trace shows one state,
 a contrast varies one condition, an example uses parallel inputs and a probe checks a prerequisite.
-Choose the unknown the learner will supply. In reason model only what comes BEFORE it.
-In instruction ask for that single unknown without supplying the rule or result. For practice
-give just the new problem, without solution steps. Exclude private history,
-grades and link IDs from the task. Keep literal code intact."""
+Write the two learner-facing fields in display order. Speak directly to the student.
+instruction: one concrete task with one unknown. For practice give only the new problem.
+reason: a helpful starting point, never a diagnostic report. Stop BEFORE the student’s
+inference. If the hint answers your own question, use a different example instead.
+Keep literal code intact. Exclude private history, grades and link IDs from the task."""
 
 
 class LearningStep(Contract):
@@ -199,8 +201,8 @@ class LearningStep(Contract):
     sources: list[str | Timestamp]
     action: Literal["question", "replay", "practice"]
     technique: Technique
-    reason: str
     instruction: str
+    reason: str
 
     @property
     def assessment(self):
@@ -241,11 +243,8 @@ def adaptive_request(system, data, record, discussion, state):
         if discussion[index]["activity"] == "practice":
             data["learner_record"] = {}
             data["dialogue"] = [{**discussion[index], "question": None}, *discussion[index + 1 :]]
+            data["active_problem"] = {"task": discussion[index]["next_step"]}
             break
-    # A question or hint is a fallible proposal, never a new set of givens.
-    # Keep the active problem next to the learner's reply, even after a replay.
-    if data["dialogue"] and data["dialogue"][0]["activity"] == "practice":
-        data["active_problem"] = {"task": data["dialogue"][0]["next_step"]}
     else:
         data["active_problem"] = {key: record[key] for key in ("task", "options") if key in record}
         data["learner_record"] = {k: v for k, v in record.items() if k not in data["active_problem"]}
@@ -286,7 +285,7 @@ def adaptive_request(system, data, record, discussion, state):
             )
     if prefers_chinese(data["learner_question"]):
         blocks.append(
-            "用简体中文。质疑时指出上一步哪句成立或应撤回。只留一个待推断的空，提示不能填上这个空。"
+            "用简体中文，直接和学生说话。先选一个他尚未解决的问题，再给起步提示。提示不能回答这个问题。"
         )
     fields["current"]["enum"] = list(data["current_passages"])
     if discussion:
