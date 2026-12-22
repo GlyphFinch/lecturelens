@@ -6,6 +6,8 @@
 
 `learn.py` 对两条翻译路径都关闭失败后的自动拆批，每批只尝试一次，以控制额外计费。一个批次校验失败可能使整课译文、学习包和导出不可用。已完成的原文仍可用于提问。其他启动方式使用各自的翻译配置。
 
+维护已有开发实例时，先核对运行中 Java 包的摘要、前端工作目录、Agent 的虚拟环境及 ASGI 入口。[本地恢复与验收](ll2/practice-reliability.md#本机运行核对)记录了本轮个人连接模式的设置。这些用户级服务配置只在该开发机生效。新建隔离实例仍使用上面的启动器。
+
 ## 2.0 本地候选
 
 从本仓库根目录运行 `python3 scripts/demo/round3/launch.py up`。默认沿用 `ll-p07-round3`。独立测试请先导出唯一的 `LECTURELENS_ROUND3_INSTANCE`，用同一环境运行 `python3 scripts/demo/round3/launch.py down`。新实例沿用默认端口 5196，启动前检查占用。通用演示的 `LECTURELENS_DEMO_INSTANCE` 是另一套实例名。两者依次运行。启动时重新构建前端，当 JAR 缺失，或 pom.xml、src/main 文件时间晚于 JAR 时重新打包。切换到旧时间戳源码、删除类或跨分支回滚后，先在 backend 下运行 `bash mvnw -DskipTests clean package`。普通栈的 `--real` 不会自动启用 Light Tutor。具体检查和已知限制见[本地复验](ll2/ai-round.md)。

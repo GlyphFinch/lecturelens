@@ -6,6 +6,8 @@ LectureLens is an experimental Study Agent that helps you study lecture videos t
 
 The [personal learning workspace](docs/ll2/personal-learning.md) supports questions about selected frames, versioned attempts and a review plan. It uses paid model connections. Recent trials found incorrect image references and repeated exercises. Check the linked evidence before relying on an answer.
 
+[Five new course trials](docs/ll2/practice-reliability.md) covered source replay, single exercises, hints and corrections across three local builds. Four exercises reached a second saved attempt. One exercise never arrived and one first hint failed. The latest build has one fresh course trial. Teaching quality and long-term learning gains remain unproven.
+
 ![LectureLens desktop workspace showing binary search video, transcript, and a Tutor source](frontend/public/images/lesson-source.png)
 
 [Download the earlier walkthrough (MP4)](docs/media/lecturelens-round3-mock.mp4?raw=true) · Deterministic Mock with a fixed, synthetic binary search lesson and English step captions.
