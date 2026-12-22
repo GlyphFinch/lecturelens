@@ -50,6 +50,11 @@ const clock = (ms: number) => formatMillisToClock(ms).replace(/^00:/, "");
         <button type="button" :disabled="disabled || !index" @click="index--">上一处</button>
         <button type="button" :disabled="disabled || index + 1 >= matches.length" @click="index++">下一处</button>
       </div>
+      <select v-if="matches.length > 1" v-model="index" :disabled="disabled" aria-label="按时间和原句跳到匹配位置">
+        <option v-for="(match, position) in matches" :key="match" :value="position">
+          {{ clock(speech[match]!.startMillis) }} · {{ speech[match]!.sourceText }}
+        </option>
+      </select>
       <p>{{ speech[current]!.sourceText }}</p>
       <button type="button" :disabled="disabled" @click="emit('inspect', windowRows)">
         核对 {{ clock(windowRows[0]!.startMillis) }} – {{ clock(windowRows.at(-1)!.endMillis) }} 的 {{ windowRows.length }} 段原文
@@ -62,7 +67,7 @@ const clock = (ms: number) => formatMillisToClock(ms).replace(/^00:/, "");
 <style scoped>
 .finder { margin-block: 10px; padding: 12px; border-radius: var(--radius-sm); background: var(--color-surface);
   font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-input { display: block; width: 100%; min-height: 40px; padding: 6px 10px; color: inherit; font-size: 16px;
+input, select { display: block; box-sizing: border-box; min-width: 0; width: 100%; min-height: 40px; padding: 6px 10px; color: inherit; font-size: 16px;
   background: transparent; border: 1px solid var(--color-border); border-radius: var(--radius-sm); margin-block: 6px; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; color: var(--color-ink-soft); font-size: 13px; }
 button { background: none; color: var(--color-brand); border: 0; font: inherit; cursor: pointer; padding: 4px 0;

@@ -214,3 +214,17 @@ it("cancels lookup when the shared selection narrows", async () => {
   expect(picker.text()).not.toContain(after.text);
   expect(studyBetween).not.toHaveBeenCalled();
 });
+
+it("jumps directly to a later occurrence without contacting the gateway or changing a selection", async () => {
+  const picker = open(searchProps);
+  await picker.get(".finder input").setValue("a");
+  const matches = picker.findAll(".finder option");
+  expect(matches.length).toBe(3);
+  await picker.get(".finder select").setValue("2");
+  expect(picker.get(".finder p").text()).toBe(end.text);
+  await picker.get(".finder input").setValue("optional");
+  expect(picker.get(".finder p").text()).toBe(after.text);
+  expect(picker.find(".finder select").exists()).toBe(false);
+  expect(studyPassage).not.toHaveBeenCalled();
+  expect(picker.emitted("update:modelValue")).toBeUndefined();
+});
