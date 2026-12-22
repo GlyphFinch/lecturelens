@@ -125,7 +125,7 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
         assert view["artifact"]["kind"] == "insufficient_evidence"
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
 def test_strict_selection_and_recovery_replay(setup, monkeypatch, version):
     from lecturelens_agent.study import single
 
@@ -893,3 +893,56 @@ def test_diagnostic_uses_an_exact_code_line_not_a_model_rendering(fault):
         (obs,) = guide(*inputs)["observations"]
         assert obs["observation"] == "From the question: " + line
         assert obs["learner_quote"] == source["answer_text"]
+
+
+@pytest.mark.parametrize("version", [12, 13])
+def test_subtitle_order_through_independent_review_and_coaching(version):
+    from lecturelens_agent.study.single import compose, guide
+
+    rows = [dict(evidence_id=str(i), text=f"clause {i}") for i in range(1, 17)]
+    labels = [f"s{r['evidence_id']}" for r in rows]
+    seen = []
+
+    def model(messages, purpose, tools):
+        name = tools[0]["function"]["name"]
+        body = json.loads(messages[-1]["content"])
+        seen.append(name)
+        assert list(body["course"]) == (labels if version == 13 else sorted(labels))
+        if name == "set_problem":
+            args = dict(givens="A", decision="Next?", sources=["s10"])
+        elif name == "solve_problem":
+            args = dict(
+                principle="private rule",
+                steps=[dict(text="reason", sources=labels)],
+                conclusion="private result",
+                sources=labels,
+            )
+        else:
+            assert set(body) == {"course", "question", "answer"}
+            assert "private" not in str(body)
+            return dict(calls=[dict(name="missing_evidence", arguments=dict(reason="no rule"))])
+        return dict(calls=[dict(name=name, arguments=args)])
+
+    run = dict(goal="choose", revision=1, model_mode="real")
+    (q,) = compose(run, rows, model, solution_version=version)["questions"]
+    assert q["guidance_version"] == (10 if version == 13 else 9)
+    guide(dict(question=q, answer_text="guess"), rows, model, "real")
+    assert seen == ["set_problem", "solve_problem", "guide_answer"]
+
+
+@pytest.mark.parametrize(
+    "reason,word", [("method", "做法"), ("condition", "条件"), ("visual", "画面"), ("unrelated", "关键词")]
+)
+def test_specific_scope_recovery_without_second_call(reason, word):
+    from lecturelens_agent.study.single import compose
+
+    def model(messages, purpose, tools):
+        assert purpose == "decision"
+        assert reason in tools[1]["function"]["parameters"]["properties"]["reason"]["enum"]
+        return dict(calls=[dict(name="missing_evidence", arguments=dict(reason=reason))])
+
+    result = compose(
+        dict(goal="choose", revision=1, model_mode="real"), [dict(evidence_id="a", text="topic")], model
+    )
+    assert result["kind"] == "insufficient_evidence" and word in result["explanation"]
+    assert not result["questions"] and not result["citations"]

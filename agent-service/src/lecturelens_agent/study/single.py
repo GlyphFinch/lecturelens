@@ -19,8 +19,8 @@ from .telemetry import traced_node
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Sources = Annotated[list[Text], Field(min_length=1, max_length=READ_PAGE)]
 SelectedSources = Annotated[list[Text], Field(min_length=1)]
-SOLUTION_VERSION = 12
-GUIDANCE_VERSION = 9
+SOLUTION_VERSION = 13
+GUIDANCE_VERSION = 10
 
 
 class Problem(Contract):
@@ -602,8 +602,55 @@ is requested, ask which state would change first and leave the result open.
 
 # v12 changes only the provenance check for a condition quoted from a code
 # block. Preserve both the request fingerprint and the old publication rule.
-_PROTOCOLS[SOLUTION_VERSION] = _PROTOCOLS[11]
-_GUIDANCE[GUIDANCE_VERSION] = _GUIDANCE[8]
+_PROTOCOLS[12] = _PROTOCOLS[11]
+_GUIDANCE[9] = _GUIDANCE[8]
+
+
+class EvidenceGap(Contract):
+    reason: Literal["unrelated", "method", "condition", "visual"]
+
+
+_GAP_HELP = {
+    "unrelated": "所选原文里没有找到目标内容。请用课程里的关键词定位讲解，再核对选段。",
+    "method": "原文提到了主题，但缺少具体做法。请补上老师演示这一步的原文。",
+    "condition": "还缺少判断所需的条件或例外。请检查讲解前后的限定条件，或缩小目标。",
+    "visual": "这一步依赖原文里看不到的画面。请选中讲解图示或代码细节的原文。",
+}
+
+_PROTOCOLS[SOLUTION_VERSION] = (
+    DecisionCase,
+    """Design one self-contained application of the learner's target decision.
+First locate its teaching evidence. Read course in order across subtitle cuts. Select in sources
+the cues that teach the rule AND its conditions. Include both halves of split explanations.
+A note, a previous exercise or the learner's question is not authority. Preserve the precise
+skill, boundary and requested constraints. If the goal is open, pick one well-supported step.
+If unsupported call missing_evidence with reason unrelated (wrong topic), method (only a mention),
+condition (missing premise or exception), or visual (unseen material needed).
+
+Privately separate the rule taught, the new input, and what the student must infer.
+Construct the smallest concrete situation that needs this rule. Use the demonstrated method
+in its actual setting. For transfer change the situation meaningfully while keeping the method
+and any inputs the learner specified. Trace it privately. Avoid shortcuts and early exits.
+In givens state just the initial facts needed for a determinate answer. The rule itself,
+its effects and the decisive operation must stay out of givens, even as background or comments.
+In decision ask for one prediction OR missing operation with its reasoning. Leave all outcomes
+open. No proposed answer, additional comparison, hints, response format or follow-up task.
+Check that solving requires the course rule, and no other subject knowledge.
+Fence code. For indexed data state the index base and use one bracketed list. Use dollar signs
+for LaTeX. Escape line breaks, backslashes and quotes inside JSON strings.
+set_problem example shape:
+{"sources":["s1"],"givens":"new input","decision":"What happens next and why?"}
+""",
+    DecisionSolution,
+    _PROTOCOLS[12][3],
+)
+_GUIDANCE[GUIDANCE_VERSION] = (
+    LinkedProbe,
+    _GUIDANCE[9][1]
+    + """Choose literal substrings inside the text for all quotations. Keep each quote in a
+single passage or line when possible. Do not add formatting to the copied characters.
+""",
+)
 
 
 def _task_excerpt(question: str, quote: str, version: int) -> str:
@@ -677,9 +724,11 @@ def _subtitle_span(quote, labels, selected):
     return matches.pop()
 
 
-def ask(call, body, name, schema, instruction, *, selection=None):
+def ask(call, body, name, schema, instruction, *, selection=None, ordered=False):
     stop = "reject_problem" if name == "solve_problem" else "missing_evidence"
     stop_schema = Rejection if schema is DecisionSolution else Stop
+    if ordered and name == "set_problem":
+        stop_schema = EvidenceGap
     tools = [
         {"type": "function", "function": {"name": key, "parameters": model.model_json_schema()}}
         for key, model in [(name, schema), (stop, stop_schema)]
@@ -693,9 +742,10 @@ def ask(call, body, name, schema, instruction, *, selection=None):
             models.append(params["$defs"]["CueStep"])
         for model in models:
             model["properties"]["sources"]["items"]["enum"] = list(body["course"])
+    # Lexical sorting interleaves s10 with s1 and s2. Keep old journals byte-stable.
     messages = [
         {"role": "system", "content": "\n".join((COMMON, instruction, language_hint(body, name)))},
-        {"role": "user", "content": json.dumps(body, ensure_ascii=False, sort_keys=True)},
+        {"role": "user", "content": json.dumps(body, ensure_ascii=False, sort_keys=not ordered)},
     ]
     calls = call(messages, "decision" if name == "set_problem" else "review", tools).get("calls")
     if not isinstance(calls, list) or len(calls) != 1 or not isinstance(calls[0], dict):
@@ -703,6 +753,8 @@ def ask(call, body, name, schema, instruction, *, selection=None):
     item = calls[0]
     if item.get("name") == stop:
         refusal = stop_schema.model_validate(item.get("arguments"))
+        if isinstance(refusal, EvidenceGap):
+            return refusal
         if isinstance(refusal, Rejection) and refusal.reason in {"goal", "revealed"}:
             raise StudyError("SINGLE_EXERCISE_OFF_GOAL")
         if name == "solve_problem":
@@ -761,9 +813,18 @@ def solution_fields(solution, indexed, version):
             [{"evidence_id": indexed[p.source]["evidence_id"], "quote": p.quote} for p in step.evidence]
             for step in solution.steps
         ]
-        fields["guidance_version"] = {4: 3, 5: 4, 6: 5, 7: 6, 8: 6, 9: 6, 10: 7, 11: 8, 12: GUIDANCE_VERSION}[
-            version
-        ]
+        fields["guidance_version"] = {
+            4: 3,
+            5: 4,
+            6: 5,
+            7: 6,
+            8: 6,
+            9: 6,
+            10: 7,
+            11: 8,
+            12: 9,
+            13: GUIDANCE_VERSION,
+        }[version]
     if isinstance(solution, (WorkedSolution, SupportedSolution)):
         texts = [step.text for step in solution.steps]
         links = [ids(step.sources) for step in solution.steps]
@@ -785,13 +846,18 @@ def compose(run, rows, call, *, solution_version=SOLUTION_VERSION):
     body = {"goal": run["goal"], "course": {label: r["text"] for label, r in indexed.items()}}
     base = {"revision": run["revision"], "mode": run["model_mode"]}
     selection = indexed if solution_version >= 6 else None
-    problem = ask(call, body, "set_problem", setter, design, selection=selection) if rows else None
-    if problem is None:
+    ordered = solution_version >= 13
+    problem = (
+        ask(call, body, "set_problem", setter, design, selection=selection, ordered=ordered) if rows else None
+    )
+    if problem is None or isinstance(problem, EvidenceGap):
         return {
             **base,
             "kind": "insufficient_evidence",
             "title": "课程证据不足",
-            "explanation": "本次找到的片段不足以支持这个练习目标。请选中讲解相关方法的原文，或换一个目标。",
+            "explanation": _GAP_HELP[problem.reason]
+            if isinstance(problem, EvidenceGap)
+            else "本次找到的片段不足以支持这个练习目标。请选中讲解相关方法的原文，或换一个目标。",
             "questions": [],
             "evidence_ids": [],
             "citations": [],
@@ -808,6 +874,7 @@ def compose(run, rows, call, *, solution_version=SOLUTION_VERSION):
         "solve_problem",
         solver,
         solution_prompt,
+        ordered=ordered,
     )
     if solution_version >= 7:
         _check_reads(solution, inputs.get("initial_values"))
@@ -856,7 +923,11 @@ def guide(source, rows, call, mode):
         raise StudyError("MODEL_INPUT_CHANGED")
     contract = _GUIDANCE[version]
     selection = indexed if version >= 7 else None
-    reply = ask(call, body, "guide_answer", *contract, selection=selection) if rows else None
+    reply = (
+        ask(call, body, "guide_answer", *contract, selection=selection, ordered=version >= 10)
+        if rows
+        else None
+    )
     if reply is None:
         return {
             "mode": mode,

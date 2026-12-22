@@ -29,10 +29,11 @@ import { modelError } from "../../api/models";
 import { formatMillisRange, formatMillisToClock } from "../../utils/time";
 import { randomUuid } from "../../utils/randomUuid";
 
+import type { ResultSubtitleSegment } from "../../types/result";
 import type { EvidenceSeekContext } from "./evidenceSeekGuard";
 
 import { MAX_SCOPE_SEGMENTS, scopeLabel, type LearningScope } from "../../api/learningScope";
-const props = defineProps<{ review?: string; userId?: number; taskId: string; status?: string; learningReady?: boolean | null; compact?: boolean; lesson?: boolean; demoPractice?: boolean; examplePosition?: number; learningScope?: LearningScope | null }>();
+const props = defineProps<{ transcript?: ResultSubtitleSegment[]; review?: string; userId?: number; taskId: string; status?: string; learningReady?: boolean | null; compact?: boolean; lesson?: boolean; demoPractice?: boolean; examplePosition?: number; learningScope?: LearningScope | null }>();
 const emit = defineEmits<{ exerciseStatus: [status: ExerciseStatus]; frozenScope: [scope: LearningScope | null | undefined]; seek: [startTimeMillis: number, context: EvidenceSeekContext]; navigate: [workspace: "overview" | "content" | "flashcards"]; position: [position: LearningTaskPosition | null]; accessFailure: [] }>();
 const enabled = ref<boolean | null>(null);
 const readinessText = ref("课程资料正在准备，完成后即可开始学习。");
@@ -792,7 +793,7 @@ async function reveal() {
             <p>还没出题。先核对下方目标和原文，可修改目标或删去不想发送的内容。</p>
           </template>
           <strong v-else-if="basis.request && basis.request.origin !== 'subtitle'">来自这次回答<span v-if="basis.request.anchorMs != null"> · {{ formatMillisToClock(basis.request.anchorMs).replace(/^00:/, "") }}</span></strong>
-          <PracticeSourcePicker ref="sourcePicker" :key="basis.key" v-model="basis.ids" :task-id="basis.taskId"
+          <PracticeSourcePicker :transcript="transcript" :goal="goal" ref="sourcePicker" :key="basis.key" v-model="basis.ids" :task-id="basis.taskId"
             :revision="basis.revision" :request="basis.request" :scope="learningScope" :stale="staleBasis"
             :disabled="Boolean(active || submitting || unconfirmedStart)" @stale="basis.stale = true"
             @access-failure="$emit('accessFailure')" @seek="(ms, context) => $emit('seek', ms, context)" />

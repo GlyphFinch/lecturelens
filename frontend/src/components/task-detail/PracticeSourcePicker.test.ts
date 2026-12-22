@@ -148,3 +148,63 @@ it("ignores a late response when the learner restricts the selection", async () 
   expect(picker.text()).not.toContain(after.text);
   expect(picker.emitted("update:modelValue")).toBeUndefined();
 });
+
+const transcript = [source, after, end].map((r, segmentIndex) => ({
+  startMillis: r.start_ms, endMillis: r.end_ms, sourceText: r.text, segmentIndex, language: "en",
+}));
+const searchProps = { transcript, goal: "练习 Neighbor" };
+async function search(picker: ReturnType<typeof open>) {
+  await picker.get(".finder button").trigger("click");
+  expect(picker.get(".finder").text()).toContain(after.text);
+  expect(studyPassage).not.toHaveBeenCalled();
+  await picker.get(".finder > button").trigger("click");
+  await flushPromises();
+}
+it("resolves a keyword in the reader and replaces even a full selection only on explicit action", async () => {
+  vi.mocked(studyPassage).mockResolvedValueOnce({ revision: 8, sources: [source] })
+    .mockResolvedValueOnce({ revision: 8, sources: [end] });
+  vi.mocked(studyBetween).mockResolvedValueOnce(omitted);
+  const other = Array.from({ length: MAX_SCOPE_SEGMENTS - 1 }, (_, i) => ({
+    evidence_id: "extra-" + i, start_ms: 9000 + i, end_ms: 9001 + i, text: "Other",
+  }));
+  const sources = [source, ...other];
+  const picker = open({ ...searchProps, request: { ...request, sources }, modelValue: sources.map(s => s.evidence_id) });
+  await search(picker);
+  expect(studyBetween).toHaveBeenCalledExactlyOnceWith("course", 8, "a", "z");
+  expect(picker.emitted("update:modelValue")).toBeUndefined();
+  expect(picker.get(".gap-notice button").text()).toContain("换用这 3 段");
+  await picker.get(".gap-notice button").trigger("click");
+  expect(picker.emitted("update:modelValue")).toEqual([[["a", "b", "z"]]]);
+});
+it("does not substitute changed middle timestamps or expose proposed IDs", async () => {
+  vi.mocked(studyPassage).mockResolvedValueOnce({ revision: 8, sources: [source] })
+    .mockResolvedValueOnce({ revision: 8, sources: [end] });
+  vi.mocked(studyBetween).mockResolvedValueOnce({ ...omitted, sources: [{ ...after, start_ms: 2150 }] });
+  const picker = open(searchProps);
+  await search(picker);
+  expect(picker.emitted("stale")).toHaveLength(1);
+  expect(picker.find('input[value="b"]').exists()).toBe(false);
+  expect(picker.emitted("update:modelValue")).toBeUndefined();
+});
+it("keeps the subtitle anchor and offers no replacement", async () => {
+  vi.mocked(studyPassage).mockResolvedValueOnce({ revision: 8, sources: [source] })
+    .mockResolvedValueOnce({ revision: 8, sources: [end] });
+  vi.mocked(studyBetween).mockResolvedValueOnce(omitted);
+  const picker = open({ ...searchProps, request: { ...request, origin: "subtitle", anchorMs: 1200, anchorId: "a" } });
+  await search(picker);
+  expect(picker.get(".gap-notice").text()).not.toContain("换用");
+  expect(picker.get('input[value="a"]').attributes("disabled")).toBeDefined();
+});
+it("cancels lookup when the shared selection narrows", async () => {
+  let resolve!: (page: Awaited<ReturnType<typeof studyPassage>>) => void;
+  vi.mocked(studyPassage).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  const picker = open(searchProps);
+  await search(picker);
+  await picker.setProps({ scope: { ...scope, kind: "segments", evidence_ids: ["a"] } });
+  resolve({ revision: 8, sources: [source] });
+  await flushPromises();
+  expect(studyPassage).toHaveBeenCalledTimes(1);
+  expect(picker.find(".finder").exists()).toBe(false);
+  expect(picker.text()).not.toContain(after.text);
+  expect(studyBetween).not.toHaveBeenCalled();
+});

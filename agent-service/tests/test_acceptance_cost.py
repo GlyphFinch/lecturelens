@@ -56,6 +56,7 @@ from lecturelens_agent.study.acceptance_cost import (
     verify_study_application_agent,
     verify_study_budget_agent,
     verify_study_coaching_agent,
+    verify_study_code_quote_agent,
     verify_study_content_agent,
     verify_study_content_guard_agent,
     verify_study_cue_links_agent,
@@ -1763,7 +1764,8 @@ def test_offline_policy_cannot_claim_historical_candidate_or_gain_live_permissio
     ("manifest", "verifier"),
     [
         ("study_trial_agent_manifest.json", verify_study_trial_agent),
-        ("study_code_quote_agent_manifest.json", verify_development_agent),
+        ("study_ordered_agent_manifest.json", verify_development_agent),
+        ("study_code_quote_agent_manifest.json", verify_study_code_quote_agent),
         ("study_decision_case_agent_manifest.json", verify_study_decision_case_agent),
         ("study_application_agent_manifest.json", verify_study_application_agent),
         ("study_ordered_sources_agent_manifest.json", verify_study_ordered_sources_agent),

@@ -5,12 +5,14 @@ import { mayHaveLostCourseAccess } from "../../api/courseAccess";
 import { studyBetween, studyPassage, type PassageLine, type PracticeRequest } from "../../api/study";
 import { formatMillisToClock } from "../../utils/time";
 import type { EvidenceSeekContext } from "./evidenceSeekGuard";
+import PracticePassageSearch from "./PracticePassageSearch.vue";
+import type { ResultSubtitleSegment } from "../../types/result";
 import { revealLessonItem } from "./lessonScroll";
 
 type Line = Omit<PassageLine, "text"> & { text?: string; source_type?: string };
 const props = defineProps<{
   taskId: string; revision: number; request?: PracticeRequest; scope?: LearningScope | null;
-  disabled: boolean; stale: boolean;
+  disabled: boolean; stale: boolean; transcript?: ResultSubtitleSegment[]; goal?: string;
 }>();
 const ids = defineModel<string[]>({ required: true });
 const emit = defineEmits<{
@@ -32,6 +34,9 @@ const status = ref("");
 const checked = ref(new Set<string>());
 const inspected = ref(new Set<string>());
 const between = ref(new Set<string>());
+const found = ref(new Set<string>());
+const searchPage = ref(false);
+const selectedText = computed(() => ids.value.map(id => rows.value.get(id)?.text).join(" "));
 const pageIds = ref<string[]>([]);
 const gapKey = (left: Line, right: Line) => JSON.stringify([left.evidence_id, right.evidence_id]);
 const gaps = computed(() => {
@@ -53,12 +58,13 @@ const canAddPage = computed(() => pageIds.value.some(id => !ids.value.includes(i
 const cursor = ref<string | null>("");
 let generation = 0;
 onBeforeUnmount(() => generation++);
-watch([() => props.scope, () => props.stale], () => {
+watch([() => props.scope, () => props.stale, () => props.taskId, () => props.revision, () => props.transcript], () => {
   generation++;
   pending.value = status.value = error.value = "";
   checked.value.clear();
   inspected.value.clear();
   pageIds.value = [];
+  searchPage.value = false;
   // A narrower shared selection must also remove any unselected suggestions.
   for (const id of rows.value.keys()) {
     if (!allowed(id) && !proposed.has(id) && !ids.value.includes(id)) rows.value.delete(id);
@@ -78,6 +84,7 @@ async function read(key: string, load: (current: number) => Promise<void>) {
   const current = ++generation;
   pending.value = key;
   pageIds.value = [];
+  searchPage.value = false;
   status.value = error.value = "";
   try { await load(current); }
   catch (failure) {
@@ -137,6 +144,46 @@ async function neighbors(line: Line) {
   });
 }
 
+// Timestamps from the local reader are lookup hints only. Resolve both ends
+// and verify every cue against the same authorized revision before showing IDs.
+async function inspectMatch(window: ResultSubtitleSegment[]) {
+  if (!window.length || window.length > MAX_SCOPE_SEGMENTS || props.scope?.kind !== "course") return;
+  await read("search", async current => {
+    const resolve = async (item: ResultSubtitleSegment) => {
+      const page = await studyPassage(props.taskId, item.startMillis, item.endMillis);
+      const matches = page.sources.filter(row => row.start_ms === item.startMillis && row.end_ms === item.endMillis);
+      return page.revision === props.revision && matches.length === 1 ? matches[0] : undefined;
+    };
+    const first = await resolve(window[0]!);
+    if (generation !== current) return;
+    if (!first) return emit("stale");
+    const lines = [first];
+    if (window.length > 1) {
+      const last = await resolve(window.at(-1)!);
+      if (generation !== current) return;
+      if (!last || first.evidence_id === last.evidence_id) return emit("stale");
+      const page = await studyBetween(props.taskId, props.revision, first.evidence_id, last.evidence_id);
+      if (generation !== current) return;
+      if (page.revision !== props.revision || page.left !== first.evidence_id || page.right !== last.evidence_id ||
+          page.total !== window.length - 2 || page.sources.length !== page.total) return emit("stale");
+      lines.push(...page.sources, last);
+    }
+    const keys = lines.map(row => row.evidence_id);
+    if (new Set(keys).size !== keys.length || lines.some((row, i) =>
+      !row.evidence_id || !allowed(row.evidence_id) || row.start_ms !== window[i]!.startMillis ||
+      row.end_ms !== window[i]!.endMillis || !row.text.trim())) return emit("stale");
+    for (const [i, row] of lines.entries()) {
+      rows.value.set(row.evidence_id, { ...row, source_type: "SUBTITLE" });
+      found.value.add(row.evidence_id);
+      if (i) inspected.value.add(gapKey(lines[i-1]!, row));
+    }
+    pageIds.value = keys;
+    searchPage.value = true;
+    status.value = "已核对 " + keys.length + " 段原文。可逐段勾选。";
+    await focusNotice(current);
+  });
+}
+
 async function inspectGap(left: Line) {
   const right = gaps.value.get(left.evidence_id);
   if (!right) return;
@@ -163,17 +210,30 @@ async function inspectGap(left: Line) {
     pageIds.value = additions.map(row => row.evidence_id);
     status.value = !additions.length ? "这段时间没有其他可用字幕。" :
       `中间共 ${result.total} 段，已显示 ${additions.length} 段。勾选后才会用于出题。`;
+    await focusNotice(current);
+  });
+}
+
+async function focusNotice(current: number) {
     await nextTick();
     if (generation !== current) return;
     const notice = disclosure.value?.querySelector<HTMLElement>(".gap-notice");
     notice?.focus({ preventScroll: true });
     revealLessonItem(notice, "nearest");
-  });
+}
+
+function replacePage() {
+  if (!searchPage.value || anchor.value || props.disabled || props.stale || !pageIds.value.every(allowed)) return;
+  ids.value = [...pageIds.value];
+  status.value = "已换用这组原文，可继续调整。";
+  searchPage.value = false;
 }
 
 function addPage() {
   if (!canAddPage.value || props.disabled || props.stale || !pageIds.value.every(allowed)) return;
   ids.value = [...new Set([...ids.value, ...pageIds.value])];
+  status.value = "已加入这组原文，可继续调整。";
+  searchPage.value = false;
 }
 
 async function expand() {
@@ -201,11 +261,17 @@ defineExpose({ expand });
       <legend v-if="chooseSubset">只勾选想练的内容，最多 {{ MAX_SCOPE_SEGMENTS }} 段。</legend>
       <legend v-else-if="isSubtitle || !request">仅用勾选的 {{ ids.length }} 段原文出题</legend>
       <legend v-else>不相关的原文可以取消勾选。</legend>
+      <PracticePassageSearch v-if="scope?.kind === 'course' && scope.revision === revision && !stale && transcript?.length && !missing.length"
+        :goal="goal ?? ''" :selected-text="selectedText" :transcript="transcript" :disabled="disabled || Boolean(pending)" @inspect="inspectMatch" />
+      <p v-if="pending === 'search'" role="status">正在核对原文和课程版本…</p>
       <p v-if="ids.length >= MAX_SCOPE_SEGMENTS" role="status">一次最多选 {{ MAX_SCOPE_SEGMENTS }} 段。取消勾选后可替换。</p>
       <p v-if="status && !pageIds.length" class="gap-notice" role="status" tabindex="-1">{{ status }}</p>
       <template v-for="line in visible" :key="line.evidence_id">
         <div v-if="pageIds[0] === line.evidence_id" class="gap-notice" tabindex="-1">
           <span role="status">{{ status }}</span>
+          <button v-if="searchPage && !anchor" type="button" :disabled="disabled || stale || Boolean(pending)" @click="replacePage">
+            换用这 {{ pageIds.length }} 段
+          </button>
           <button v-if="canAddPage" type="button" :disabled="disabled || stale || Boolean(pending)" @click="addPage">
             全选这 {{ pageIds.length }} 段
           </button>
@@ -216,6 +282,7 @@ defineExpose({ expand });
             <span>
               <b>{{ clock(line.start_ms) }}</b>
               <strong v-if="line.evidence_id === anchor">所选字幕</strong>
+              <strong v-else-if="found.has(line.evidence_id)">查找结果</strong>
               <strong v-else-if="between.has(line.evidence_id)">中间原文</strong>
               <strong v-else-if="!proposed.has(line.evidence_id)">相邻原文</strong>
               <span v-if="line.text" class="source-text">{{ line.text }}</span>
