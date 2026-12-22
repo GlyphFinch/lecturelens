@@ -53,6 +53,8 @@ const messages: Record<string, string> = {
   MODEL_TOOL_CONTRACT: "模型未返回符合要求的工具调用，本次已停止；可更换模型后重试。",
   MODEL_INVALID_RESPONSE: "模型服务返回格式异常，本次已停止。",
   MODEL_OUTPUT_TRUNCATED: "模型输出达到上限，草稿未完整返回；请缩小学习目标后重试。",
+  MODEL_OUTCOME_UNKNOWN: "这次调用是否完成尚未确认，可能已计费。请核对学习记录，系统不会重复发送。",
+  MODEL_PRACTICE_IN_PROGRESS: "相同目标的练习正在另一会话中处理，请从学习记录查看进度。",
   MODEL_TIMEOUT: "模型响应超时，请稍后重试或更换模型。",
   MODEL_CHECK_FAILED: "连接测试失败，请检查地址、密钥、模型 ID 和工具调用支持。",
   MODEL_CHECK_TIMEOUT: "连接测试超时，请检查服务响应速度。",

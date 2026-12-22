@@ -19,8 +19,8 @@ from .telemetry import traced_node
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Sources = Annotated[list[Text], Field(min_length=1, max_length=READ_PAGE)]
 SelectedSources = Annotated[list[Text], Field(min_length=1)]
-SOLUTION_VERSION = 9
-GUIDANCE_VERSION = 6
+SOLUTION_VERSION = 10
+GUIDANCE_VERSION = 7
 
 
 class Problem(Contract):
@@ -126,6 +126,15 @@ class OrderedSolution(Contract):
     principle: Text
     sources: SelectedSources = Field(description="Decisive course cue first, then any prerequisites.")
     steps: Annotated[list[CueStep], Field(min_length=1)]
+
+
+class PracticeCase(Contract):
+    question: Text
+    sources: SelectedSources = Field(description="Cues teaching the decision, including prerequisites.")
+
+
+class AppliedSolution(OrderedSolution):
+    conclusion: Text = Field(description="Final prediction for this input, derived from the steps.")
 
 
 class Stop(Contract):
@@ -314,7 +323,7 @@ solve_problem example shape:
 )
 
 
-_PROTOCOLS[SOLUTION_VERSION] = (
+_PROTOCOLS[9] = (
     FocusedProblem,
     _PROTOCOLS[8][1],
     OrderedSolution,
@@ -329,6 +338,40 @@ is a zero-based transcription of the unmodified input. Write every lookup from i
 with literal numbers. Never use initial for later mutations. The page adds numbering and links.
 solve_problem example shape:
 {"principle":"why it applies","sources":["s1"],"steps":[{"text":"rule","sources":["s1"]},{"text":"deduction","sources":[]}]}
+"""
+    + _REJECT,
+)
+
+
+# Both authors choose from the same frozen cues without seeing the other's
+# labels. The publisher, never the setter, supplies the actual transcript.
+_PROTOCOLS[SOLUTION_VERSION] = (
+    PracticeCase,
+    _DESIGN
+    + """Find the decision the learner wants to make, including the exact boundary or exception.
+A previous task or note is background. Test only today's requested step. For a variation,
+keep the method, assumptions and order of operations. Change only the requested input if
+specified. Preserve any new values the learner supplied. Otherwise choose fresh data.
+Trace to the decision privately: an early exit, tie or special case must not bypass it.
+For an indexed sequence give the index base and one bracketed list. Fence code.
+Select the cues that TEACH the decision, including both sides of any subtitle cut.
+set_problem example shape: {"question":"...","sources":["s1"]}
+""",
+    AppliedSolution,
+    _CHECKS
+    + """Before solving, identify the specific decision, constraints and boundary in the goal.
+Could a learner get this right without applying that decision? Reject a shortcut, a change of
+method or an unrelated task even if it shares the topic. Check which inputs must stay fixed.
+Independently locate where the decisive rule is taught. Put that cue first in sources,
+then its prerequisites. A spoken simplification about a demonstration is not a general law.
+Trace from the given initial state. For each course fact link the actual teaching cues in the
+step, including both halves of split sentences. For deductions on new data use sources: [].
+State the final result separately in conclusion. Cross-check against the original input.
+Use plain text, fenced code blocks and dollar signs for LaTeX. If initial_values is supplied,
+write every original lookup as `initial[i]=v` with literal zero-based numbers. Never use
+initial for later mutations. The page adds numbering and links.
+solve_problem example shape:
+{"principle":"rule","sources":["s1"],"steps":[{"text":"application","sources":[]}],"conclusion":"prediction"}
 """
     + _REJECT,
 )
@@ -384,6 +427,10 @@ class DiagnosticProbe(Contract):
     learner_quote: Text
     action: Literal["revise", "clarify", "retain"]
     guiding_question: Text
+
+
+class LinkedProbe(DiagnosticProbe):
+    """Pair the first uncertain inference with a condition and its teaching passage."""
 
 
 GUIDE = """You are the tutor beside a learner who is still working. They have a separate Show Solution button.
@@ -473,13 +520,27 @@ _GUIDANCE = {
     3: (GroundedGuidance, GUIDE_DIAGNOSTIC),
     4: (SelectedGuidance, GUIDE_DIAGNOSTIC),
     5: (DiagnosticProbe, PROBE),
-    GUIDANCE_VERSION: (
+    6: (
         DiagnosticProbe,
         PROBE + "The student can open method_quote separately. Keep the rule out of guiding_question, even "
         "translated or inside quotation marks. Ask which fact justifies the student's step. "
         "Use only the exercise and the submission as givens. Do not quote the course in that question.\n",
     ),
 }
+
+
+_GUIDANCE[GUIDANCE_VERSION] = (
+    LinkedProbe,
+    _GUIDANCE[6][1]
+    + """Treat a right prediction with an invalid reason as revise. A bare guess is clarify.
+Check all requested parts privately. Quote the first unsupported transition, not a later symptom.
+The learner should be able to perform one concrete check on their OWN data: ask them to
+trace a specific change, locate an operand or compare the state immediately before and after
+one event. Do not merely ask for a justification or ask them to find a rule in the course.
+Do not introduce a new fact, the corrected value, or attribute an unstated step to the learner.
+If the teaching phrase spans a subtitle cut, select both cues.
+""",
+)
 
 
 def language_hint(body, name):
@@ -544,11 +605,14 @@ def ask(call, body, name, schema, instruction, *, selection=None):
         {"type": "function", "function": {"name": key, "parameters": model.model_json_schema()}}
         for key, model in [(name, schema), (stop, Stop)]
     ]
-    if schema is OrderedSolution:
+    if schema in (OrderedSolution, AppliedSolution, PracticeCase, LinkedProbe):
         # Restrict the wire schema as well as checking returned labels locally.
         # Older journals replay their original schemas byte for byte.
         params = tools[0]["function"]["parameters"]
-        for model in (params, params["$defs"]["CueStep"]):
+        models = [params]
+        if issubclass(schema, OrderedSolution):
+            models.append(params["$defs"]["CueStep"])
+        for model in models:
             model["properties"]["sources"]["items"]["enum"] = list(body["course"])
     messages = [
         {"role": "system", "content": "\n".join((COMMON, instruction, language_hint(body, name)))},
@@ -566,6 +630,12 @@ def ask(call, body, name, schema, instruction, *, selection=None):
     if item.get("name") != name:
         raise StudyError("MODEL_TOOL_CONTRACT")
     output = schema.model_validate(item.get("arguments"))
+    if isinstance(output, AppliedSolution):
+        output = OrderedSolution(
+            principle=output.principle,
+            sources=output.sources,
+            steps=[*output.steps, CueStep(text=output.conclusion, sources=[])],
+        )
     if isinstance(output, OrderedSolution):
         output = CueSolution(method=output.sources[0], **output.model_dump())
     groups = [output.sources]
@@ -579,7 +649,7 @@ def ask(call, body, name, schema, instruction, *, selection=None):
     if isinstance(
         output, (AnchoredProblem, AnchoredSolution, SupportedSolution, GroundedGuidance, DiagnosticProbe)
     ) and not any(output.method_quote in body["course"][label] for label in output.sources):
-        if not selection or not isinstance(output, SelectedProblem):
+        if not selection or not isinstance(output, (SelectedProblem, DiagnosticProbe)):
             raise StudyError("EVIDENCE_SCOPE_MISMATCH")
         span = _subtitle_span(output.method_quote, output.sources, selection)
         output.sources = list(dict.fromkeys([*output.sources, *span]))
@@ -608,7 +678,7 @@ def solution_fields(solution, indexed, version):
             [{"evidence_id": indexed[p.source]["evidence_id"], "quote": p.quote} for p in step.evidence]
             for step in solution.steps
         ]
-        fields["guidance_version"] = {4: 3, 5: 4, 6: 5, 7: 6, 8: 6, 9: GUIDANCE_VERSION}[version]
+        fields["guidance_version"] = {4: 3, 5: 4, 6: 5, 7: 6, 8: 6, 9: 6, 10: GUIDANCE_VERSION}[version]
     if isinstance(solution, (WorkedSolution, SupportedSolution)):
         texts = [step.text for step in solution.steps]
         links = [ids(step.sources) for step in solution.steps]
@@ -660,6 +730,12 @@ def compose(run, rows, call, *, solution_version=SOLUTION_VERSION):
     labels = dict.fromkeys(problem.sources)
     if solution_version >= 4:
         support = set(fields["solution_evidence_ids"])
+        if solution_version >= 10:
+            # A setter-only passage must not steer coaching. Require independent
+            # corroboration and publish only evidence the solver actually used.
+            if not any(indexed[key]["evidence_id"] in support for key in labels):
+                raise StudyError("SINGLE_EXERCISE_REJECTED")
+            labels.clear()
         labels.update(dict.fromkeys(k for k, row in indexed.items() if row["evidence_id"] in support))
     citations = [row for label, row in indexed.items() if label in labels]
     ids = [r["evidence_id"] for r in citations]
@@ -694,7 +770,8 @@ def guide(source, rows, call, mode):
     if type(version) is not int or version not in _GUIDANCE:
         raise StudyError("MODEL_INPUT_CHANGED")
     contract = _GUIDANCE[version]
-    reply = ask(call, body, "guide_answer", *contract) if rows else None
+    selection = indexed if version >= 7 else None
+    reply = ask(call, body, "guide_answer", *contract, selection=selection) if rows else None
     if reply is None:
         return {
             "mode": mode,
@@ -728,7 +805,13 @@ def guide(source, rows, call, mode):
         observation = reply.credit_or_starting_point
     cited = [row for label, row in indexed.items() if label in reply.sources]
     if isinstance(reply, DiagnosticProbe):
-        cited.sort(key=lambda row: reply.method_quote not in row["text"])
+        if isinstance(reply, LinkedProbe) and not any(reply.method_quote in row["text"] for row in cited):
+            span = _subtitle_span(reply.method_quote, reply.sources, indexed)
+            cited = [indexed[k] for k in span] + [
+                row for k, row in indexed.items() if k in reply.sources and k not in span
+            ]
+        else:
+            cited.sort(key=lambda row: reply.method_quote not in row["text"])
     ids = [row["evidence_id"] for row in cited]
     return {
         "mode": mode,

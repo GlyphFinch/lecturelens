@@ -65,9 +65,9 @@ def test_private_solution_and_revision_history(setup):
     save(practice)
     solution = read(setup, "ANSWERS")["questions"][0]
     assert solution["answer_points"]
-    assert solution["step_evidence_ids"] == [solution["principle_evidence_ids"]]
+    assert solution["step_evidence_ids"] == [solution["principle_evidence_ids"], []]
     assert solution["method_excerpt"]["quote"] == solution["answer_points"][0]
-    assert solution["step_excerpts"] == [[solution["method_excerpt"]]]
+    assert solution["step_excerpts"] == [[solution["method_excerpt"]], []]
     assert save(practice, "edit", 1, "Revised")["version"] == 2
 
 
@@ -106,7 +106,6 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
                     "name": "set_problem",
                     "arguments": {
                         "question": "What condition?",
-                        "method_quote": seen[-1]["course"]["s2"],
                         "sources": ["s99" if failure == "unknown" else "s2"],
                     },
                 }
@@ -125,7 +124,7 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
         assert view["artifact"]["kind"] == "insufficient_evidence"
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
 def test_strict_selection_and_recovery_replay(setup, monkeypatch, version):
     from lecturelens_agent.study import single
 
@@ -456,7 +455,7 @@ def test_selection_spans_read_pages_without_expanding_authority_or_rewriting_old
             )
         return dict(calls=[dict(name=task, arguments=args)])
 
-    artifact = compose(run, rows, respond)
+    artifact = compose(run, rows, respond, solution_version=9)
     (question,) = artifact["questions"]
     ids = [r["evidence_id"] for r in rows]
     assert question["principle_evidence_ids"] == [ids[-1], *ids[:-1]]
@@ -468,7 +467,7 @@ def test_selection_spans_read_pages_without_expanding_authority_or_rewriting_old
     for unauthorized in ["s999", labels[0]]:
         labels[-1] = unauthorized
         with pytest.raises(StudyError, match="EVIDENCE_SCOPE_MISMATCH"):
-            compose(run, rows, respond)
+            compose(run, rows, respond, solution_version=9)
 
 
 @pytest.mark.parametrize(
@@ -510,10 +509,10 @@ def test_only_unique_touching_subtitles_can_complete_a_setter_quotation(fault):
     run = dict(goal="Apply", revision=1, model_mode="real")
     if fault:
         with pytest.raises(StudyError, match="EVIDENCE_SCOPE_MISMATCH"):
-            compose(run, rows, respond, **({"solution_version": 5} if fault == "legacy" else {}))
+            compose(run, rows, respond, solution_version=5 if fault == "legacy" else 9)
         assert calls == ["set_problem"]
     else:
-        art = compose(run, rows, respond)
+        art = compose(run, rows, respond, solution_version=9)
         assert art["citations"] == rows[:3]
         assert art["questions"][0]["method_excerpt"] == {"evidence_id": "2", "quote": texts[2]}
         assert calls == ["set_problem", "solve_problem"]
@@ -544,14 +543,14 @@ def test_initial_reads_are_derived_from_the_problem_and_mismatches_stop_publicat
 
     reading = "initial[1]=19"
     with pytest.raises(StudyError, match="SINGLE_EXERCISE_REJECTED"):
-        compose(task, rows, respond)
+        compose(task, rows, respond, solution_version=9)
     first, second = calls
     assert "initial_values" not in first
     assert second["initial_values"] == {"0": "3", "1": "12", "2": "19", "3": "51"}
     legacy = compose(task, rows, respond, solution_version=6)
     assert "initial_values" not in calls[-1] and legacy["questions"][0]["guidance_version"] == 5
     reading = "initial[1]=12"
-    assert compose(task, rows, respond)["questions"][0]["answer"] == reading
+    assert compose(task, rows, respond, solution_version=9)["questions"][0]["answer"] == reading
 
 
 def test_diagnostic_pairs_a_task_condition_with_an_actual_attempt_and_opens_the_decisive_source():
@@ -604,9 +603,10 @@ def test_language_cues_follow_the_learner_not_the_retrieved_text_or_prior_soluti
         name = tools[0]["function"]["name"]
         invocations.append((instruction["content"], json.loads(data["content"])))
         args = {
-            "set_problem": dict(question="What is x?", sources=["s1"], method_quote="English"),
+            "set_problem": dict(question="What is x?", sources=["s1"]),
             "solve_problem": dict(
                 principle="SECRET",
+                conclusion="SECRET",
                 steps=[dict(text="SECRET", sources=[])],
                 sources=["s1"],
             ),
@@ -684,9 +684,128 @@ def test_ordered_sources_bind_first_cue_without_a_second_method_field(invalid):
     run = dict(goal="Apply", revision=1, model_mode="real")
     if invalid:
         with pytest.raises(StudyError if invalid == "scope" else ValidationError):
-            compose(run, rows, respond)
+            compose(run, rows, respond, solution_version=9)
     else:
-        (q,) = compose(run, rows, respond)["questions"]
+        (q,) = compose(run, rows, respond, solution_version=9)["questions"]
         assert q["method_excerpt"] == dict(evidence_id="b", quote="B")
         assert q["step_evidence_ids"] == [["a", "b"], []]
     assert calls == ["set_problem", "solve_problem"]
+
+
+@pytest.mark.parametrize("fault", [None, "unknown", "disjoint", "wrong_value", "missing_result"])
+def test_application_is_independently_solved_and_only_corroborated_evidence_is_published(fault):
+    from pydantic import ValidationError
+
+    from lecturelens_agent.study.single import compose
+
+    rows = [dict(text=x, evidence_id=x) for x in ("a", "b", "c")]
+    task = dict(goal="练习边界判断", model_mode="real", revision=1)
+    question = "索引从 0 开始，输入 [4, 0, 7]，中间元素是什么？"
+    calls = []
+
+    def respond(messages, purpose, tools):
+        name = tools[0]["function"]["name"]
+        calls.append(name)
+        body = json.loads(messages[-1]["content"])
+        schema = tools[0]["function"]["parameters"]
+        assert schema["properties"]["sources"]["items"]["enum"] == list(body["course"])
+        if name == "set_problem":
+            assert set(schema["properties"]) == {"question", "sources"}
+            args = dict(question=question, sources=["s1", "s4" if fault == "unknown" else "s2"])
+        else:
+            assert purpose == "review"
+            assert body == dict(
+                goal=task["goal"],
+                course={"s1": "a", "s2": "b", "s3": "c"},
+                question=question,
+                initial_values={"0": "4", "1": "0", "2": "7"},
+            )
+            args = dict(
+                principle="方法",
+                sources=["s3"] if fault == "disjoint" else ["s2", "s3"],
+                steps=[dict(text="推导", sources=[])],
+                conclusion="initial[1]=4" if fault == "wrong_value" else "initial[1]=0",
+            )
+            if fault == "missing_result":
+                del args["conclusion"]
+        return dict(calls=[dict(name=name, arguments=args)])
+
+    if fault:
+        with pytest.raises(ValidationError if fault == "missing_result" else StudyError):
+            compose(task, rows, respond)
+    else:
+        artifact = compose(task, rows, respond)
+        assert artifact["citations"] == rows[1:]
+        (q,) = artifact["questions"]
+        assert q["answer_points"] == ["推导", "initial[1]=0"]
+        assert q["step_excerpts"] == [[], []]
+        assert q["method_excerpt"] == dict(evidence_id="b", quote="b")
+    assert calls == (["set_problem"] if fault == "unknown" else ["set_problem", "solve_problem"])
+
+
+def test_feedback_quote_can_cross_a_verified_cut_but_not_a_gap():
+    from lecturelens_agent.study.single import GUIDANCE_VERSION, guide
+
+    rows = [
+        dict(source_type="SUBTITLE", text=text, evidence_id=str(i), start_ms=i * 100, end_ms=i * 100 + 100)
+        for i, text in enumerate(["Setup", "Look at", "the boundary"])
+    ]
+    source = dict(
+        question=dict(question="What happens?", guidance_version=GUIDANCE_VERSION), answer_text="skip it"
+    )
+    args = dict(
+        sources=["s1", "s3"],
+        method_quote="Look at the boundary",
+        learner_quote="skip",
+        task_quote="What",
+        action="revise",
+        guiding_question="What would you check before skipping?",
+    )
+
+    def call(messages, purpose, tools):
+        return dict(calls=[dict(name="guide_answer", arguments=args)])
+
+    (obs,) = guide(source, rows, call, "real")["observations"]
+    assert obs["evidence_ids"] == ["1", "2", "0"]
+    rows[1]["end_ms"] -= 1
+    with pytest.raises(StudyError, match="EVIDENCE_SCOPE_MISMATCH"):
+        guide(source, rows, call, "real")
+
+
+@pytest.mark.parametrize("failure", ["timeout", "cancel"])
+def test_new_key_and_session_cannot_repeat_an_uncertain_exercise(setup, monkeypatch, failure):
+    store, _, runtime, scope = setup
+    send = runtime.provider.exercise
+
+    def interrupt(*args, **kwargs):
+        if not kwargs["review"]:
+            return send(*args, **kwargs)
+        if failure == "timeout":
+            raise StudyError("MODEL_TIMEOUT")
+        store.command(StudyCommand(**scope, operation="CANCEL", run_id=read(setup)["run"]["run_id"]), "mock")
+        raise RunStopped()
+
+    monkeypatch.setattr(runtime.provider, "exercise", interrupt)
+    run = start(setup)
+    assert read(setup)["run"]["model_calls"] == 2
+    cmd = StudyCommand(
+        **scope, operation="START", practice_format="single", goal=run["goal"], request_key="single"
+    )
+    assert store.command(cmd, "mock")["run"]["run_id"] == run["run_id"]
+    other = store.command(
+        StudyCommand(
+            **{k: v for k, v in scope.items() if k != "session_id"},
+            operation="CREATE_SESSION",
+            request_key="alternate",
+        ),
+        "mock",
+    )["session_id"]
+    try:
+        for session in [scope["session_id"], other]:
+            with pytest.raises(StudyError, match="MODEL_OUTCOME_UNKNOWN"):
+                store.command(cmd.model_copy(update=dict(session_id=session, request_key="other")), "mock")
+        changed = cmd.model_copy(update=dict(request_key="different", goal="A different goal"))
+        assert store.command(changed, "mock")["run"]["run_id"] != run["run_id"]
+    finally:
+        with store.connect() as conn:
+            conn.execute("DELETE FROM study_session WHERE session_id=%s", (other,))

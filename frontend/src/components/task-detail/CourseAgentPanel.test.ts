@@ -1001,3 +1001,18 @@ it("checks the matching request after a lost start without issuing another start
   expect(vi.mocked(studyCommand).mock.calls.filter(([, cmd]) => cmd.operation === "START")).toHaveLength(1);
   wrapper.unmount();
 });
+
+it("offers read-only recovery for an uncertain single exercise without another START", async () => {
+  vi.mocked(studyCommand).mockImplementation(async (_task, command) => {
+    if (command.operation === "LIST") return { sessions: [{ session_id: "session", revision: 1 }] };
+    if (command.operation === "RUNS") return { runs: [] };
+    return { run: { ...run, status: "failed", practice_format: "single", error_code: "MODEL_TIMEOUT" } };
+  });
+  const wrapper = mount(CourseAgentPanel, { props: { taskId: "task", lesson: true }, global: { stubs } });
+  await flushPromises();
+  expect(wrapper.text()).toContain("可能计费");
+  await wrapper.findAll("button").find(b => b.text() === "核对学习记录")!.trigger("click");
+  await flushPromises();
+  expect(vi.mocked(studyCommand).mock.calls.some(([, c]) => c.operation === "START")).toBe(false);
+  wrapper.unmount();
+});

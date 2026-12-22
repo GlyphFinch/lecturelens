@@ -174,6 +174,41 @@ class StudyStore:
             raise StudyError("SESSION_NOT_FOUND_OR_STALE", 404)
         return row
 
+    @staticmethod
+    def _guard_single_start(conn, command, mode, scope):
+        # A new session or request key cannot reconcile an interrupted dispatch.
+        # Serialize admission for this owner and course across browser tabs. The
+        # hash is only a lock key, never the identity or authorization check.
+        identity = (command.owner_id, command.course_id, command.revision)
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(identity),))
+        rows = conn.execute(
+            f"""SELECT r.status,r.error_code,
+                       EXISTS(SELECT 1 FROM study_model_call m WHERE m.run_id=r.run_id
+                              AND m.response IS NULL AND m.error IS NULL) AS pending
+                FROM study_run r JOIN study_session s USING(session_id)
+                WHERE s.owner_id=%s AND s.course_id=%s AND s.revision=%s
+                  AND r.task_kind='practice' AND r.practice_format='single' AND r.model_mode=%s
+                  AND btrim(r.goal)=%s AND
+                    (CASE WHEN r.learning_scope->>'kind'='segments' THEN r.learning_scope END)
+                    IS NOT DISTINCT FROM %s::jsonb
+                  AND (r.status IN ({ACTIVE_SQL}) OR r.status IN ('failed','cancelled','budget_exceeded'))""",
+            (
+                *identity,
+                mode,
+                command.goal.strip(),
+                Jsonb(scope) if scope and scope["kind"] == "segments" else None,
+            ),
+        ).fetchall()
+        for row in rows:
+            if public_status(row["status"]) in {"queued", "running", "awaiting_approval"}:
+                raise StudyError("MODEL_PRACTICE_IN_PROGRESS")
+            if row["pending"] or row["error_code"] in {
+                "MODEL_TIMEOUT",
+                "MODEL_UNAVAILABLE",
+                "MODEL_OUTCOME_UNKNOWN",
+            }:
+                raise StudyError("MODEL_OUTCOME_UNKNOWN")
+
     def command(self, command, mode):
         with self.connect() as conn:
             if command.operation == "CREATE_SESSION":
@@ -248,6 +283,9 @@ class StudyStore:
                     (command.session_id,),
                 ).fetchone():
                     raise StudyError("SESSION_BUSY")
+                # Paired trials enforce their own stricter, account-wide admission before dispatch.
+                if practice_format == "single" and not cards and not self.trial:
+                    self._guard_single_start(conn, command, mode, frozen_scope)
                 run_id = str(uuid.uuid4())
                 config = self.model_snapshot(conn, command, mode, practice_format)
                 row = conn.execute(

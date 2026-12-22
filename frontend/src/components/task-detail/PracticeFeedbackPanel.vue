@@ -322,6 +322,8 @@ defineExpose({ showFeedback });
       <p v-if="feedback.content.kind === 'insufficient_evidence'">{{ feedback.content.reason }}</p>
       <p v-if="feedback.content.human_guidance">人工修改建议：{{ feedback.content.human_guidance }}</p>
       <div v-for="(item, index) in feedback.content.observations" :key="index" class="feedback-observation">
+        <p v-if="single && feedback.content.mode === 'real' && item.action === 'revise'">先复查这一步。后面的结论也可能受它影响。</p>
+        <p v-else-if="single && feedback.content.mode === 'real' && item.action === 'clarify'">这里还缺少推理依据。试着补上中间一步。</p>
         <blockquote v-if="single" class="learner-quote">{{ item.learner_quote }}</blockquote>
         <p v-else>你的表述：“{{ item.learner_quote }}”</p>
         <div class="observation-text"><LessonAnswer :text="item.observation" /></div>

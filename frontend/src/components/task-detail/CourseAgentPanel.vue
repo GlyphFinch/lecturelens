@@ -690,6 +690,14 @@ async function reveal() {
             <el-button @click="$emit('navigate', 'content')">阅读课程内容</el-button>
           </div>
         </div>
+        <div v-else-if="run.practice_format === 'single' && (['MODEL_TIMEOUT', 'MODEL_UNAVAILABLE', 'MODEL_OUTCOME_UNKNOWN'].includes(run.error_code ?? '') || (run.model_calls > 0 && ['cancelled', 'budget_exceeded'].includes(run.status)))">
+          <p>练习已停止，已发出的模型请求可能计费。若结果未确认，系统会阻止重复发送。可以核对学习记录，或换个目标继续。</p>
+          <div class="actions recovery-actions">
+            <el-button @click="showHistory">核对学习记录</el-button>
+            <el-button v-if="!demoPractice" @click="editGoal">编辑学习目标</el-button>
+            <el-button v-if="basis && !pendingRequest" @click="adjustSources">调整练习范围</el-button>
+          </div>
+        </div>
         <p v-else-if="run.error_code === 'INVALID_TOOL_ARGUMENTS'">模型返回的工具或复核参数不符合要求，本次未保存产物。可检查模型兼容性后重试。</p>
         <p v-else-if="run.error_code?.startsWith('MODEL_')">{{ modelError(new Error(run.error_code), '模型调用未完成，请检查模型管理中的配置后重试。') }}</p>
         <p v-else-if="run.status === 'failed'">本次没有完成学习产物，可开启新会话重试。</p>

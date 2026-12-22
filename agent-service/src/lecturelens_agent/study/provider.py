@@ -577,10 +577,10 @@ class ChatProvider:
             # The new setter must return a problem or abstain within the tool
             # budget. Keep reasoning for the independent solver, feedback and
             # old journals whose setter schema predates this dispatch policy.
-            focused = (
-                tool.get("name") == "set_problem"
-                and tool.get("parameters", {}).get("title") == "FocusedProblem"
-            )
+            focused = tool.get("name") == "set_problem" and tool.get("parameters", {}).get("title") in {
+                "FocusedProblem",
+                "PracticeCase",
+            }
             if exercise and not focused:
                 payload.update(thinking={"type": "enabled"}, reasoning_effort="low", tool_choice="auto")
                 del payload["temperature"]
@@ -750,6 +750,8 @@ class MockProvider:
                 },
             }
         )
+        if "conclusion" in properties:
+            call["arguments"]["conclusion"] = "演示模式，请对照课程自行判断。"
         if "method_quote" in properties:
             call["arguments"]["method_quote"] = course[label]
         if "method" in properties:

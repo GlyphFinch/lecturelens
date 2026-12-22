@@ -105,7 +105,14 @@ def test_phase0_provider_change_cannot_claim_historical_p10_identity():
 
 
 def test_new_setter_reserves_output_for_the_tool_but_legacy_setters_and_solvers_keep_reasoning(monkeypatch):
-    from lecturelens_agent.study.single import CueSolution, FocusedProblem, OrderedSolution, SelectedProblem
+    from lecturelens_agent.study.single import (
+        AppliedSolution,
+        CueSolution,
+        FocusedProblem,
+        OrderedSolution,
+        PracticeCase,
+        SelectedProblem,
+    )
 
     observed = []
 
@@ -121,14 +128,17 @@ def test_new_setter_reserves_output_for_the_tool_but_legacy_setters_and_solvers_
     transport(monkeypatch, handler)
     client = ChatProvider("https://api.deepseek.com", "deepseek-flash", "")
     for name, schema in [
+        ("set_problem", PracticeCase),
         ("set_problem", FocusedProblem),
         ("set_problem", SelectedProblem),
         ("solve_problem", CueSolution),
         ("solve_problem", OrderedSolution),
+        ("solve_problem", AppliedSolution),
     ]:
         tool = {"type": "function", "function": {"name": name, "parameters": schema.model_json_schema()}}
         client.exercise([], [tool], 10)
-    setter, *reasoning = observed
+    current, setter, *reasoning = observed
+    assert current["thinking"] == setter["thinking"] and current["tool_choice"] == "required"
     assert setter["tool_choice"] == "required" and setter["thinking"] == {"type": "disabled"}
     assert "reasoning_effort" not in setter
     for other in reasoning:

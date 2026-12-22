@@ -51,7 +51,8 @@ STUDY_SELECTION_AGENT = "study-content-af6903840bb08a07"
 STUDY_STEP_SCHEMA_AGENT = "study-content-1aa30893235dacf2"
 STUDY_INDEXED_INPUT_AGENT = "study-content-857d734a244d4ca5"
 STUDY_CUE_LINKS_AGENT = "study-content-57f45c37d9220d0d"
-DEVELOPMENT_AGENT = "study-content-c2bb850ff5056d1c"
+DEVELOPMENT_AGENT = "study-content-d26cff486a48dd6b"
+STUDY_ORDERED_SOURCES_AGENT = "study-content-c2bb850ff5056d1c"
 PRIOR_DEVELOPMENT_MANIFEST_SHA256 = "480fc58639fd4a595fa34f6e3ae6d1e489107094da36a9cc71b9c661821fcb25"
 P7_MANIFEST_SHA256 = "56df1f68a682ab001e3b0f151adf6bcfc0b953aabcf59cf64c9bb7a339e56333"
 P9_MANIFEST_SHA256 = "2b5fa77bab87da3888e11b373175cf3921a08739a74dcebb46eae31982826471"
@@ -81,7 +82,8 @@ STUDY_STEP_SCHEMA_MANIFEST_SHA256 = "1aa30893235dacf26e552bda7d5ad67de5b08a1382a
 STUDY_PROBE_MANIFEST_SHA256 = "aaf971f2d8f774dc571e342b414deb43867ef5e019a9f2866713b35b2a83a6dd"
 STUDY_INDEXED_INPUT_MANIFEST_SHA256 = "857d734a244d4ca521003a410fc35d34d1664e4b5508dccffd3203529d509614"
 STUDY_CUE_LINKS_MANIFEST_SHA256 = "57f45c37d9220d0de66285d35c3dce5c7df6a839daa28087aa58b65fd759e365"
-DEVELOPMENT_MANIFEST_SHA256 = "c2bb850ff5056d1cd722180df27b5b5e9995db331adeb267c67e7be0af9ffa19"
+DEVELOPMENT_MANIFEST_SHA256 = "d26cff486a48dd6bc4a33f95496207959ce1171605283dfd19ed789a53f9fa8b"
+STUDY_ORDERED_SOURCES_MANIFEST_SHA256 = "c2bb850ff5056d1cd722180df27b5b5e9995db331adeb267c67e7be0af9ffa19"
 STUDY_PRACTICE_MANIFEST_SHA256 = "8ddaad8c3ac55d0343f93e9a82305aefab0133694542e799162be63c61ee9ac1"
 UPSTREAM = "https://api.deepseek.com/chat/completions"
 MODEL = "deepseek-flash"
@@ -319,9 +321,15 @@ def verify_study_cue_links_agent(package=None):
     return _verify_agent(package, "study_cue_links_agent_manifest.json", STUDY_CUE_LINKS_MANIFEST_SHA256)
 
 
+def verify_study_ordered_sources_agent(package=None):
+    return _verify_agent(
+        package, "study_ordered_sources_agent_manifest.json", STUDY_ORDERED_SOURCES_MANIFEST_SHA256
+    )
+
+
 def verify_development_agent(package=None):
     """Current Study candidate with independently testable tool-call decisions."""
-    return _verify_agent(package, "study_ordered_sources_agent_manifest.json", DEVELOPMENT_MANIFEST_SHA256)
+    return _verify_agent(package, "study_application_agent_manifest.json", DEVELOPMENT_MANIFEST_SHA256)
 
 
 @dataclass(frozen=True)
