@@ -551,6 +551,54 @@ def test_focus_is_idempotent_and_enters_real_context(lab):
     assert data["current_evidence"][0]["evidence_id"] == "e1"
 
 
+@pytest.mark.parametrize("restricted", [False, True])
+def test_unfinished_subtitle_replays_one_verified_window_in_order(lab, monkeypatch, restricted):
+    original = lab[1].read
+    cues = [
+        dict(
+            evidence_id=f"{i:064x}",
+            text=text,
+            source_type="SUBTITLE",
+            start_ms=i * 1000,
+            end_ms=i * 1000 + 900,
+        )
+        for i, text in enumerate(["A graph.", "Watch this frontier.", "Since each step", "costs one edge,"])
+    ]
+    calls = []
+
+    def read(scope, action="CHECK", **args):
+        checked = original(scope, action, **args)
+        calls.append(action)
+        if action == "TUTOR_FOCUS":
+            checked["evidence"] = [cues[1], cues[0], cues[2]]
+        elif action == "WINDOW":
+            assert args == {"evidence_id": cues[2]["evidence_id"]}
+            checked["evidence"] = cues[1:]
+        elif action == "TUTOR_SEARCH":
+            checked["evidence"] = [cues[-1]]
+        elif action == "READ":
+            assert set(args["evidence_ids"]) == {cue["evidence_id"] for cue in cues}
+            checked["evidence"] = cues
+        return checked
+
+    monkeypatch.setattr(lab[1], "read", read)
+    args = dict(client_turn_id="continuation", text="Explain here", anchor_ms=1200, passage_only=restricted)
+    command(lab, "TURN", **args)
+    lab[2].execute(lab[0].candidates()[0])
+    assert command(lab, "TURN", **args)["replayed"]
+    turn = command(lab, "GET")["turns"][0]
+    assert turn["status"] == "completed" and calls.count("WINDOW") == 1
+    state = checkpoint(lab)
+    assert state["searches"][0]["evidence_ids"] == [cues[i]["evidence_id"] for i in (1, 0, 2)]
+    assert state["searches"][1]["window_of"] == cues[2]["evidence_id"]
+    assert len(state["searches"]) == (2 if restricted else 3) and len(state["selected"]) == len(cues)
+    assert calls.count("TUTOR_SEARCH") == (0 if restricted else 1)
+    (data,) = lab[2].provider.requests
+    assert data["playback_focus"] == {"at_ms": 1200, "evidence_id": "e1"}
+    assert data["local_sequence"] == ["e2", "e1", "e3", "e4"]
+    assert [state["aliases"][name] for name in data["local_sequence"]] == [c["evidence_id"] for c in cues]
+
+
 def test_missing_focus_never_substitutes_an_unrelated_answer(lab):
     command(lab, "TURN", client_turn_id="missing", text="Explain here", anchor_ms=2000)
     lab[2].execute(lab[0].candidates()[0])
@@ -599,3 +647,16 @@ def test_followup_does_not_inherit_failed_anchors(lab):
     lab[2].execute(lab[0].candidates()[0])
     assert run(lab, key="next")["status"] == "completed"
     assert "previous_focus" not in lab[2].provider.requests[-1]
+
+
+def test_passage_must_not_use_implicit_or_missing_anchor(lab):
+    from pydantic import ValidationError
+
+    args = dict(client_turn_id="restricted", text="Explain here", passage_only=True)
+    with pytest.raises(ValidationError):
+        command(lab, "TURN", **args)
+    command(lab, "TURN", **args, anchor_ms=2000)
+    lab[2].execute(lab[0].candidates()[0])
+    turn = command(lab, "GET")["turns"][-1]
+    assert turn["error_code"] == "TUTOR_FOCUS_UNAVAILABLE"
+    assert not lab[1].searches and not lab[2].provider.requests

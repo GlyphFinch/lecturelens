@@ -18,15 +18,33 @@ from lecturelens_real_eval.tutor.flash_provider import (
     MODEL,
     MODEL_VERSION,
     PRICE_ID,
+    PRODUCT_PASSAGE_SYSTEM,
     PRODUCT_TEXT_SYSTEM,
+    PRODUCT_TEXT_SYSTEM_V5,
+    PRODUCT_TEXT_SYSTEM_V6,
     REFUSAL_WITH_BODY,
     RESERVE_NANO_USD,
     TEXT_CONTRACT_VERSION,
     digest,
+    payload,
 )
 from lecturelens_real_eval.tutor.trial import TrialAuthorization, create_trial
 
 ANSWER = "answered\nBFS visits each frontier before the next [e1].\n\n```python\nqueue.append(vertex)\n```"
+
+
+@pytest.mark.parametrize(
+    ("previous", "expected"),
+    [
+        (PRODUCT_TEXT_SYSTEM_V5, "4eb73cecba5911b3ba59a8855f6a288f8bb542a0865b10c806c79c6311e691fb"),
+        (PRODUCT_TEXT_SYSTEM_V6, "2b46b46b7234ad6857f6b95233d1c605f8967fcb4ae33a885f34fcb2ca436ee9"),
+    ],
+)
+def test_previous_product_checkpoint_keeps_exact_wire_prompt(previous, expected):
+    messages = [{"role": "system", "content": previous}, {"role": "user", "content": "{}"}]
+    prompt = json.loads(payload(messages, text_reply=True))["messages"][0]["content"]
+    assert digest(prompt.encode()) == expected
+    assert "local_sequence" in PRODUCT_TEXT_SYSTEM and PRODUCT_TEXT_SYSTEM != prompt
 
 
 @pytest.fixture
@@ -118,6 +136,7 @@ def test_normal_sessions_share_three_slots_and_keep_private_evidence(trial):
     request = json.loads(requests[0])
     assert request["response_format"] == {"type": "text"} and "tools" not in request
     assert request["messages"][0]["content"] == PRODUCT_TEXT_SYSTEM
+    assert "even a single question" in PRODUCT_TEXT_SYSTEM
     assert PRODUCT_TEXT_SYSTEM.startswith(f"Tutor response contract {TEXT_CONTRACT_VERSION}.")
     assert PRODUCT_TEXT_SYSTEM.index("Full refusal takes precedence") < PRODUCT_TEXT_SYSTEM.index(
         "For direct answers"
@@ -186,6 +205,9 @@ def test_invalid_text_settles_once_without_publication(
         [call] = conn.execute("SELECT * FROM tutor_flash_call").fetchall()
         stop_code = conn.execute("SELECT stop_code FROM tutor_flash_trial").fetchone()["stop_code"]
     assert call["error_code"] == diagnostic_error and stop_code == error
+    for operation in ("LIST", "GET"):
+        status = command(active, operation)
+        assert status["trial_closed"] and status["trial_calls_left"] == 0
     assert call["charged_nano_usd"] == CHARGE and call["usage"] == USAGE
     assert call["observed_at"] is not None and call["published_at"] is None
 
@@ -316,3 +338,25 @@ def test_tutor_only_receipt_cannot_enable_real_study(trial, monkeypatch):
     ):
         pytest.fail("a Tutor receipt cannot enable the Study queue")
     assert requests == []
+
+
+def test_passage_turn_is_fenced_and_never_sends_history_or_search_results(trial):
+    lab, _, _, requests = trial
+    assert command(lab, "LIST")["supports_passage"] is True
+    active = session(lab)
+    assert run(active, text="Different earlier example")["status"] == "completed"
+    lab[1].searches.clear()
+    args = dict(client_turn_id="here", text="Explain this line", passage_only=True, anchor_ms=1000)
+    command(active, "TURN", **args)
+    lab[2].execute(lab[0].candidates()[0])
+    replay = command(active, "TURN", **args)
+    assert replay["replayed"] and replay["turns"][-1]["passage_only"] is True
+    with pytest.raises(StudyError, match="REQUEST_KEY_CONFLICT"):
+        command(active, "TURN", **{**args, "passage_only": False})
+    assert len(requests) == 2 and lab[1].searches == []
+    system, learner = json.loads(requests[-1])["messages"]
+    assert system["content"] == PRODUCT_PASSAGE_SYSTEM
+    data = json.loads(learner["content"])
+    assert data["passage_only"] and data["dialogue"] == []
+    assert data["local_sequence"] == ["e1"] == [r["evidence_id"] for r in data["current_evidence"]]
+    assert "Different earlier example" not in learner["content"]

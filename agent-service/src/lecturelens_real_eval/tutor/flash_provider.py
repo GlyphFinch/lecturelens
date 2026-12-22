@@ -12,7 +12,18 @@ import httpx
 from lecturelens_agent.study.store import StudyError
 
 from .contracts import ABSTENTION
-from .light import GROUNDING, LESSON_GUIDE, LESSON_GUIDE_V3, REPLY_LIMITS, STEP_FIRST, TEACHING, Reply
+from .light import (
+    GROUNDING,
+    LESSON_GUIDE,
+    LESSON_GUIDE_V3,
+    LOCAL_GUIDE,
+    LOCAL_GUIDE_V6,
+    PASSAGE_GUIDE,
+    REPLY_LIMITS,
+    STEP_FIRST,
+    TEACHING,
+    Reply,
+)
 
 MODEL = "deepseek-flash"
 MODEL_VERSION = "DeepSeek-V4.1-Flash-1017"
@@ -51,7 +62,7 @@ PRODUCT_TEXT_SYSTEM_V1 = STEP_FIRST + TEXT_SYSTEM.replace(
     "If the retrieved excerpts are insufficient",
 )
 
-TEXT_CONTRACT_VERSION = "tutor-text-v4"
+TEXT_CONTRACT_VERSION = "tutor-text-v7"
 FULL_REFUSAL = "insufficient_evidence"
 ANSWERED = "answered"
 SOCRATIC_PROMPT = "socratic_prompt"
@@ -80,30 +91,51 @@ Otherwise put answered (socratic=false) or socratic_prompt (socratic=true) alone
 Begin teaching on the next line. A Socratic question must include ? or ？.
 """
 PRODUCT_TEXT_SYSTEM_V3 = _TEXT_HEADER.format(version="tutor-text-v3") + LESSON_GUIDE_V3
-PRODUCT_TEXT_SYSTEM = _TEXT_HEADER.format(version=TEXT_CONTRACT_VERSION) + LESSON_GUIDE
+PRODUCT_TEXT_SYSTEM_V4 = _TEXT_HEADER.format(version="tutor-text-v4") + LESSON_GUIDE
+_CITATION_GUIDE = """Every answered or socratic_prompt response must include a supporting citation, even a single question.
+In Socratic mode, weave a course rule and its citation into one guiding question. Leave the inference to the learner.
+Copy the exact evidence_id from this turn's current_evidence inside square brackets immediately after the rule.
+Never reuse an earlier turn's label, a timestamp, a list position or a placeholder. If unsupported, refuse as above.
+"""
+PRODUCT_TEXT_SYSTEM_V5 = _TEXT_HEADER.format(version="tutor-text-v5") + LESSON_GUIDE + _CITATION_GUIDE
+PRODUCT_TEXT_SYSTEM_V6 = (
+    _TEXT_HEADER.format(version="tutor-text-v6") + LESSON_GUIDE + LOCAL_GUIDE_V6 + _CITATION_GUIDE
+)
+PRODUCT_TEXT_SYSTEM = (
+    _TEXT_HEADER.format(version=TEXT_CONTRACT_VERSION) + LESSON_GUIDE + LOCAL_GUIDE + _CITATION_GUIDE
+)
+PRODUCT_PASSAGE_SYSTEM = _TEXT_HEADER.format(version="tutor-passage-v1") + PASSAGE_GUIDE + _CITATION_GUIDE
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def payload(messages, *, text_reply=False):
+def payload(messages, *, text_reply=False, structured=False, lesson_text=False):
     system, user = messages
     prompt = system["content"]
-    if not text_reply:
+    if structured:
+        # The course teacher validates the raw completion against its own protocol.
+        if text_reply:
+            raise ValueError("Conflicting Tutor reply formats")
+    elif not text_reply:
         prompt = prompt + JSON_INSTRUCTION
     elif prompt not in (
         PRODUCT_TEXT_SYSTEM_V1,
         PRODUCT_TEXT_SYSTEM_V2,
         PRODUCT_TEXT_SYSTEM_V3,
+        PRODUCT_TEXT_SYSTEM_V4,
+        PRODUCT_TEXT_SYSTEM_V5,
+        PRODUCT_TEXT_SYSTEM_V6,
         PRODUCT_TEXT_SYSTEM,
+        PRODUCT_PASSAGE_SYSTEM,
     ):
         prompt = TEXT_SYSTEM
     return json.dumps(
         {
             "model": MODEL,
             "messages": [{**system, "content": prompt}, user],
-            "response_format": {"type": "text" if text_reply else "json_object"},
+            "response_format": {"type": "text" if text_reply or lesson_text else "json_object"},
             "thinking": {"type": "disabled"},
             "temperature": 0.2,
             "max_tokens": OUTPUT_TOKENS,
@@ -172,7 +204,7 @@ def parse_text(content):
     return Reply(outcome=outcome, text=text)
 
 
-def parse(body, *, text_reply=False):
+def parse(body, *, text_reply=False, structured=False):
     response_hash = digest(body)
     try:
         envelope = json.loads(body, object_pairs_hook=unique_object)
@@ -209,6 +241,15 @@ def parse(body, *, text_reply=False):
         return Completion(*result, error="TUTOR_FLASH_BLANK")
     if usage["completion_tokens"] == 0:
         return Completion(None, response_hash, fingerprint, provider_id, error="TUTOR_FLASH_USAGE_UNKNOWN")
+    if structured:
+        # Settle the response even when the course-specific validator rejects it.
+        if message.get("refusal") or not isinstance(content, str) or "\x00" in content:
+            return Completion(*result, error="TUTOR_PROTOCOL_FAILURE")
+        try:
+            content.encode("utf-8")
+        except UnicodeError:
+            return Completion(*result, error="TUTOR_PROTOCOL_FAILURE")
+        return Completion(*result, raw_content=content)
     error = "TUTOR_PROTOCOL_FAILURE" if text_reply else "TUTOR_FLASH_INVALID_JSON"
     try:
         if text_reply and message.get("refusal"):
@@ -230,13 +271,14 @@ def parse(body, *, text_reply=False):
 
 
 class FlashProvider:
-    def __init__(self, api_key, *, transport=None, observer=None, text_reply=False):
+    def __init__(self, api_key, *, transport=None, observer=None, text_reply=False, structured=False):
         if not api_key or not re.fullmatch(r"[!-~]{1,512}", api_key):
             raise RuntimeError("TUTOR_FLASH_KEY_REQUIRED")
         self._key = api_key
         self._transport = transport
         self._observer = observer
         self._text_reply = text_reply
+        self._structured = structured
 
     @property
     def offline(self):
@@ -247,7 +289,7 @@ class FlashProvider:
         return self._text_reply
 
     def request_body(self, messages):
-        return payload(messages, text_reply=self._text_reply)
+        return payload(messages, text_reply=self._text_reply, structured=self._structured)
 
     def complete(self, body, timeout):
         if self._observer is not None:
@@ -298,7 +340,7 @@ class FlashProvider:
                     self._observer(body, b"", status, False)
                     raise StudyError("TUTOR_FLASH_SECRET_IN_RESPONSE")
                 self._observer(body, bytes(buffer), status, complete)
-        return parse(buffer, text_reply=self._text_reply)
+        return parse(buffer, text_reply=self._text_reply, structured=self._structured)
 
     @staticmethod
     def http_error(status):

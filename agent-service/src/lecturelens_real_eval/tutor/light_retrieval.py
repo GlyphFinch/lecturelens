@@ -11,6 +11,8 @@ QUERY_CHARS = 500
 SEARCH_PAGE = 8
 MAX_CONTEXT = 2 * SEARCH_PAGE
 MAX_QUERIES = 3
+# Java TUTOR_FOCUS and WINDOW each return the anchor and its two neighbors.
+WINDOW_SIZE = 3
 RRF_K = 60
 
 _COMPARE = re.compile(
@@ -86,17 +88,49 @@ def fused_ids(searches, limit):
 
 def focus_window(authority, scope, at_ms):
     rows = authority.read(scope, "TUTOR_FOCUS", start_ms=at_ms)["evidence"]
-    if not rows or len(rows) > 3 or not (rows[0]["start_ms"] <= at_ms < rows[0]["end_ms"]):
+    if not rows or len(rows) > WINDOW_SIZE or not (rows[0]["start_ms"] <= at_ms < rows[0]["end_ms"]):
         raise StudyError("TUTOR_FOCUS_UNAVAILABLE")
     if any(row["source_type"] != "SUBTITLE" for row in rows):
         raise StudyError("TUTOR_FOCUS_UNAVAILABLE")
-    return [row["evidence_id"] for row in rows]
+    ids = [row["evidence_id"] for row in rows]
+    observations = [{"anchor_ms": at_ms, "evidence_ids": ids}]
+
+    # A subtitle cut can split the explanation after the learner's position.
+    # Read at most one continuation, even if the transcript has no punctuation.
+    anchor, edge = rows[0], rows[-1]
+    if edge["start_ms"] < anchor["end_ms"] or re.search(r"""[.!?。！？…]["'”’）)」』]*\s*$""", edge["text"]):
+        return ids, observations
+
+    more = authority.read(scope, "WINDOW", evidence_id=ids[-1])["evidence"]
+    # Both reads must agree on the two overlapping originals and their order.
+    if len(more) > WINDOW_SIZE or more[:2] != [anchor, edge]:
+        raise StudyError("TUTOR_FOCUS_UNAVAILABLE")
+    window_ids = [row["evidence_id"] for row in more]
+    observations.append({"window_of": ids[-1], "evidence_ids": window_ids})
+    if len(more) == WINDOW_SIZE:
+        following = more[-1]
+        if (
+            following["source_type"] != "SUBTITLE"
+            or following["start_ms"] < edge["end_ms"]
+            or following["evidence_id"] in ids
+        ):
+            raise StudyError("TUTOR_FOCUS_UNAVAILABLE")
+        ids = [*ids, following["evidence_id"]]
+    return ids, observations
 
 
 def retrieve_context(
-    authority, scope, question, history, *, simple="HYBRID_8_NEIGHBORS", complex_="HYBRID_16", route=True
+    authority,
+    scope,
+    question,
+    history,
+    *,
+    simple="HYBRID_8_NEIGHBORS",
+    complex_="HYBRID_16",
+    route=True,
+    planner=targeted_queries,
 ):
-    queries = targeted_queries(question) if route else [_query(question)]
+    queries = planner(question) if route else [_query(question)]
     strategy = complex_ if len(queries) > 1 else simple
     # The dialogue still reaches generation verbatim. A follow-up also retains
     # the previous topic hint when targeted retrieval leaves room for it.

@@ -15,11 +15,16 @@ from lecturelens_agent.study.authority import EvidenceAuthority, signature
 from lecturelens_agent.study.store import StudyError
 
 from .contracts import Command
+from .learning_contract import AgendaRequest
 from .light import LightTutorRuntime
 from .runtime import TutorRuntime
 from .store import TutorStore
 
 PATH = "/internal/v1/tutor/command"
+AGENDA_PATH = "/internal/v1/tutor/agenda"
+# A signed task page can include a hundred 128-character identifiers plus
+# 64-bit revisions. Keep the smaller, existing turn envelope unchanged.
+AGENDA_BYTES = 64 * 1024
 
 
 def require_mock(mode):
@@ -42,7 +47,25 @@ def create_app(*, tutor=None, trial_transport=None, **kwargs):
         engine = os.environ.get("TUTOR_ENGINE", "p8")
         provider = os.environ.get("TUTOR_PROVIDER", "mock")
         live_trial = provider == "deepseek-flash" and engine == "light"
-        if combined:
+        personal = configured and engine == "course" and provider == "personal-flash"
+        if personal:
+            # A personal connection must not enable a server-funded queue, or
+            # silently detach an existing trial from its receipt and debit log.
+            if (
+                combined
+                or os.environ.get("AGENT_LLM_MODE") != "real"
+                or os.environ.get("STUDY_AGENT_ENABLED", "").lower() != "true"
+                or any(
+                    os.environ.get(k)
+                    for k in ("TUTOR_TRIAL_RECEIPT_FILE", "TUTOR_FLASH_API_KEY", "AGENT_LLM_API_KEY")
+                )
+                or trial_transport is not None
+            ):
+                raise RuntimeError("TUTOR_PERSONAL_CONFIGURATION_INVALID")
+            daily_calls = int(os.environ.get("TUTOR_PERSONAL_DAILY_CALLS", "0"))
+            if daily_calls < 1:
+                raise RuntimeError("TUTOR_PERSONAL_LIMIT_REQUIRED")
+        elif combined:
             # A Tutor-only operator must never activate the real Study queue by
             # omitting AGENT_LLM_MODE (the base application's default is real).
             if not (
@@ -88,11 +111,20 @@ def create_app(*, tutor=None, trial_transport=None, **kwargs):
                     raise RuntimeError("TUTOR_COMBINED_CONFIGURATION_INVALID")
                 # Reject the wrong target before the base app can run any DDL there.
                 await run_in_threadpool(trial.initialize)
-            elif provider != "mock" or trial_transport is not None:
+            elif not personal and (provider != "mock" or trial_transport is not None):
                 raise RuntimeError("TUTOR_PROVIDER_CONFIGURATION_INVALID")
         async with original(app):
             app.state.tutor = trial if trial is not None else tutor
-            if configured and trial is None:
+            if personal:
+                from .course import CourseTutor
+                from .personal import PersonalStore
+
+                app.state.tutor = CourseTutor(
+                    PersonalStore(os.environ["AGENT_DATABASE_URL"], app.state.models, daily_calls),
+                    course_authority(java_url, app.state.secret),
+                    search_authority=EvidenceAuthority(java_url, app.state.secret),
+                )
+            elif configured and trial is None:
                 runtime = LightTutorRuntime if engine == "light" else TutorRuntime
                 # Tutor-specific ranking uses the signed Java route. CHECK and
                 # READ continue through the configured course transport.
@@ -118,14 +150,13 @@ def create_app(*, tutor=None, trial_transport=None, **kwargs):
 
     app.router.lifespan_context = lifespan
 
-    @app.post(PATH)
-    async def command(request: Request):
+    async def signed_request(request: Request, path: str, limit: int):
         import hmac
 
         body = bytearray()
         async for part in request.stream():
             body.extend(part)
-            if len(body) > 16384:
+            if len(body) > limit:
                 raise HTTPException(413, "TUTOR_BODY_LIMIT")
         timestamp = request.headers.get("X-LectureLens-Timestamp", "")
         supplied = request.headers.get("X-LectureLens-Signature", "")
@@ -133,7 +164,7 @@ def create_app(*, tutor=None, trial_transport=None, **kwargs):
             valid = (
                 abs(time.time() - int(timestamp)) <= 60
                 and re.fullmatch(r"[0-9a-f]{64}", supplied) is not None
-                and hmac.compare_digest(supplied, signature(app.state.secret, timestamp, bytes(body), PATH))
+                and hmac.compare_digest(supplied, signature(app.state.secret, timestamp, bytes(body), path))
             )
         except ValueError:
             valid = False
@@ -141,6 +172,24 @@ def create_app(*, tutor=None, trial_transport=None, **kwargs):
             raise HTTPException(401, "Invalid execution context")
         if app.state.tutor is None:
             raise HTTPException(503, "TUTOR_DISABLED")
+        return body
+
+    @app.post(AGENDA_PATH)
+    async def read_agenda(request: Request):
+        body = await signed_request(request, AGENDA_PATH, AGENDA_BYTES)
+        if not getattr(app.state.tutor, "supports_plan", False):
+            raise HTTPException(503, "LEARNING_DISABLED")
+        try:
+            payload = AgendaRequest.model_validate_json(body)
+            return await run_in_threadpool(app.state.tutor.agenda, payload)
+        except ValidationError:
+            raise HTTPException(422, "TUTOR_CONTRACT_INVALID") from None
+        except Exception:  # noqa: BLE001 -- no personal records in gateway errors
+            raise HTTPException(503, "LEARNING_UNAVAILABLE") from None
+
+    @app.post(PATH)
+    async def command(request: Request):
+        body = await signed_request(request, PATH, 16384)
         try:
             payload = Command.model_validate_json(body)
             result = await run_in_threadpool(app.state.tutor.command, payload)

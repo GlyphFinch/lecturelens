@@ -2,6 +2,8 @@
 
 Python/FastAPI + LangGraph + PostgreSQL/pgvector，负责课程学习任务的模型决策、上下文、工具编排和持久执行。学习闭环已完成有限范围验收，仍属实验能力，尚未发布；线上配置保持不变。质量结论与历史失败见[评测索引](../eval/README.md)。
 
+使用[个人学习栈](../docs/ll2/personal-learning.md)时，`course` 引擎可以接收整课问题、画面和选区。PostgreSQL 保存学生主动加入的主题、自评、笔记和复习日程。辅导请求只装入当前授权版本，复习状态不代表客观成绩。使用个人连接前请核对[部署说明](../docs/DEPLOYMENT.md)。
+
 ## 职责与边界
 
 - Python 保存 Session/Run、checkpoint、解释与练习、不可变作答版本、反馈和用户核对记录；PostgreSQL 同时保存派生 Evidence 索引。
@@ -88,4 +90,4 @@ AGENT_TEST_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:PORT/lecturelens_a
 
 ### Experimental P8 Tutor
 
-`lecturelens_real_eval.tutor.app:create_app --factory` is an optional ASGI entry point retaining the original service routes. Set `TUTOR_ENABLED=true` with `AGENT_LLM_MODE=mock` to initialize `tutor_session/tutor_turn` and its bounded worker. The only opt-in combination with real Study is the [isolated Light Tutor trial](../docs/LIGHT_TUTOR_TRIAL.md#同时使用真实练习模型). A Tutor-only grant cannot activate real Study. A paired v2 grant binds both to one account and course revision, with a separate call allowance for single exercises and coaching. Java's Study gateway must also be enabled. See [P8 integration and rollback](../docs/P8_TUTOR.md) and [isolated offline tests/eval](../eval/p8-tutor/README.md). Historical frozen manifests remain unchanged. The Phase 0 provider compatibility fix has a separate, now historical identity; see [Phase 0 integration](../eval/phase0-integration-20261108/REPORT.md). The Step 6 parallel-lanes runtime also has a separate, now historical identity. Verify the current Study identity with `verify_development_agent()` against `study_trial_agent_manifest.json`.
+`lecturelens_real_eval.tutor.app:create_app --factory` is an optional ASGI entry point retaining the original service routes. Set `TUTOR_ENABLED=true` with `AGENT_LLM_MODE=mock` to initialize `tutor_session/tutor_turn` and its bounded worker. The only opt-in combination with real Study is the [isolated Light Tutor trial](../docs/LIGHT_TUTOR_TRIAL.md#同时使用真实练习模型). A Tutor-only grant cannot activate real Study. A paired v2 grant binds both to one account and course revision, with a separate call allowance for single exercises and coaching. Java's Study gateway must also be enabled. See [P8 integration and rollback](../docs/P8_TUTOR.md) and [isolated offline tests/eval](../eval/p8-tutor/README.md). Historical frozen manifests remain unchanged. The Phase 0 provider compatibility fix has a separate, now historical identity; see [Phase 0 integration](../eval/phase0-integration-20261108/REPORT.md). The Step 6 parallel-lanes runtime also has a separate, now historical identity. Verify the current Study identity with `verify_development_agent()` against `study_coaching_agent_manifest.json`.

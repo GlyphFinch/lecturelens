@@ -3,8 +3,55 @@ from types import SimpleNamespace
 
 import pytest
 
+from lecturelens_agent.study.store import StudyError
 from lecturelens_real_eval.tutor.light import LIGHT_ABSTENTION, LightTutorRuntime
-from lecturelens_real_eval.tutor.light_retrieval import MAX_CONTEXT, retrieve_context, targeted_queries
+from lecturelens_real_eval.tutor.light_retrieval import (
+    MAX_CONTEXT,
+    focus_window,
+    retrieve_context,
+    targeted_queries,
+)
+
+
+@pytest.mark.parametrize("ending", ["complete.", "Why?", "结束了。”", "Okay!”", "はい。"])
+def test_finished_neighbor_needs_no_second_read(ending):
+    def read(scope, action, **args):
+        assert action == "TUTOR_FOCUS"
+        return {
+            "evidence": [
+                dict(evidence_id="a", source_type="SUBTITLE", start_ms=50, end_ms=500, text="a"),
+                dict(evidence_id="b", source_type="SUBTITLE", start_ms=500, end_ms=900, text=ending),
+            ]
+        }
+
+    ids, observations = focus_window(SimpleNamespace(read=read), {}, 100)
+    assert ids == ["a", "b"] and len(observations) == 1
+
+
+@pytest.mark.parametrize("defect", ["changed", "moved", "duplicate", "translation", "missing", "oversize"])
+def test_invalid_continuation_stops_before_generation(defect):
+    anchor = dict(evidence_id="a", source_type="SUBTITLE", start_ms=50, end_ms=500, text="a")
+    edge = dict(anchor, evidence_id="b", start_ms=500, end_ms=900, text="When,")
+    next_line = dict(anchor, evidence_id="c", start_ms=900, end_ms=1300)
+
+    def read(scope, action, **args):
+        if action == "TUTOR_FOCUS":
+            return {"evidence": [anchor, edge]}
+        assert action == "WINDOW" and args["evidence_id"] == "b"
+        if defect == "changed":
+            raise StudyError("COURSE_UNAVAILABLE_OR_CHANGED")
+        return {
+            "evidence": {
+                "moved": [anchor, dict(edge, end_ms=890), next_line],
+                "duplicate": [anchor, edge, dict(next_line, evidence_id="a")],
+                "translation": [anchor, edge, dict(next_line, source_type="SUBTITLE_TRANSLATION")],
+                "missing": [next_line],
+                "oversize": [anchor, edge, next_line, next_line],
+            }[defect]
+        }
+
+    with pytest.raises(StudyError, match="COURSE_UNAVAILABLE_OR_CHANGED|TUTOR_FOCUS_UNAVAILABLE"):
+        focus_window(SimpleNamespace(read=read), {}, 100)
 
 
 def test_queries_focus_compared_subjects_and_separate_interrogatives():

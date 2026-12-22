@@ -7,6 +7,9 @@ from psycopg.types.json import Jsonb
 
 from lecturelens_agent.study.store import StudyError, StudyStore
 
+# One menu page of question titles, each potentially a full learner prompt.
+HISTORY_PAGE = 20
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tutor_session (
  session_id text PRIMARY KEY, owner_id bigint NOT NULL, course_id text NOT NULL,
@@ -34,6 +37,14 @@ CREATE TABLE IF NOT EXISTS tutor_turn (
  finished_at timestamptz, UNIQUE(session_id,client_turn_id), UNIQUE(session_id,ordinal)
 );
 ALTER TABLE tutor_turn ADD COLUMN IF NOT EXISTS anchor_ms bigint CHECK (anchor_ms >= 0);
+ALTER TABLE tutor_turn ADD COLUMN IF NOT EXISTS passage_only boolean NOT NULL DEFAULT false
+    CHECK (NOT passage_only OR anchor_ms IS NOT NULL);
+-- Purge operates one session at a time, in arbitrary order. The course
+-- tombstone has already fenced all its sessions before physical deletion.
+ALTER TABLE tutor_session ADD COLUMN IF NOT EXISTS prior_turn_id text
+    REFERENCES tutor_turn ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tutor_session_prior ON tutor_session(prior_turn_id)
+    WHERE prior_turn_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS tutor_one_active_turn ON tutor_turn(session_id)
  WHERE status IN ('queued','running');
 """
@@ -84,14 +95,23 @@ class TutorStore(StudyStore):
         ):
             raise StudyError("COURSE_UNAVAILABLE_OR_CHANGED", 404)
 
+    def prior_question(self, conn, session, *, with_answer=False):
+        raise StudyError("TUTOR_CONTINUATION_UNSUPPORTED", 422)
+
     def command(self, command):
         error = None
         with self.connect() as conn:
             self.fence(conn, command.model_dump())
             if command.operation == "CREATE":
+                if command.prior_turn_id:
+                    # Resolve the authorized parent before the FK check so a
+                    # foreign id is indistinguishable from an absent one.
+                    self.prior_question(conn, command.model_dump())
                 sid = self.session_id(command)
                 conn.execute(
-                    "INSERT INTO tutor_session(session_id,owner_id,course_id,revision,engine,experiment,max_turns,max_calls,max_tokens) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                    """INSERT INTO tutor_session(session_id,owner_id,course_id,revision,engine,experiment,
+                              prior_turn_id,max_turns,max_calls,max_tokens)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
                     (
                         sid,
                         command.owner_id,
@@ -99,17 +119,19 @@ class TutorStore(StudyStore):
                         command.revision,
                         self.engine,
                         self.experiment,
+                        command.prior_turn_id,
                         6 if self.engine == "light" else 40,
                         6 if self.engine == "light" else 60,
                         # Six turns at the light per-turn reservation limit (400,000).
                         2_400_000 if self.engine == "light" else 640000,
                     ),
                 )
-                return {
-                    "session": self.public_session(
-                        conn.execute("SELECT * FROM tutor_session WHERE session_id=%s", (sid,)).fetchone()
-                    )
-                }
+                session = conn.execute("SELECT * FROM tutor_session WHERE session_id=%s", (sid,)).fetchone()
+                if session["prior_turn_id"] != command.prior_turn_id:
+                    raise StudyError("REQUEST_KEY_CONFLICT")
+                if command.prior_turn_id:
+                    return self.view(conn, session)
+                return {"session": self.public_session(session)}
             # Committed staleness survives the conflict response and future retries.
             conn.execute(
                 "UPDATE tutor_session SET status='stale' WHERE owner_id=%s AND course_id=%s AND revision<>%s",
@@ -132,13 +154,14 @@ class TutorStore(StudyStore):
                                  ON t.session_id=s.session_id AND t.ordinal=1
                                  AND s.status='active' AND s.revision=%s
                                WHERE s.owner_id=%s AND s.course_id=%s AND s.engine=%s AND s.experiment=%s
-                               ORDER BY s.created_at DESC,s.session_id LIMIT 20""",
+                               ORDER BY s.created_at DESC,s.session_id LIMIT %s""",
                             (
                                 command.revision,
                                 command.owner_id,
                                 command.course_id,
                                 self.engine,
                                 self.experiment,
+                                HISTORY_PAGE,
                             ),
                         ).fetchall()
                     ]
@@ -168,10 +191,20 @@ class TutorStore(StudyStore):
                     (session["session_id"], command.client_turn_id),
                 ).fetchone()
                 if prior:
-                    if (prior["learner_text"], prior["socratic"], prior["anchor_ms"]) != (
+                    if (
+                        prior["learner_text"],
+                        prior["socratic"],
+                        prior["anchor_ms"],
+                        prior["passage_only"],
+                        prior["checkpoint"].get("visual"),
+                        prior["checkpoint"].get("guided"),
+                    ) != (
                         command.text,
                         command.socratic,
                         command.anchor_ms,
+                        command.passage_only,
+                        command.visual,
+                        command.guided.identity() if command.guided else None,
                     ):
                         raise StudyError("REQUEST_KEY_CONFLICT")
                     return {**self.view(conn, session), "replayed": True}
@@ -191,7 +224,8 @@ class TutorStore(StudyStore):
                     raise StudyError("TUTOR_SESSION_BUDGET")
                 self.before_enqueue(conn, command, session, count + 1)
                 conn.execute(
-                    "INSERT INTO tutor_turn(turn_id,session_id,client_turn_id,ordinal,learner_text,socratic,anchor_ms) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    """INSERT INTO tutor_turn(turn_id,session_id,client_turn_id,ordinal,learner_text,
+                       socratic,anchor_ms,passage_only,checkpoint) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                     (
                         str(uuid.uuid4()),
                         session["session_id"],
@@ -200,6 +234,8 @@ class TutorStore(StudyStore):
                         command.text,
                         command.socratic,
                         command.anchor_ms,
+                        command.passage_only,
+                        Jsonb(self.initial_checkpoint(conn, command)),
                     ),
                 )
                 return {**self.view(conn, session), "replayed": False}
@@ -220,6 +256,9 @@ class TutorStore(StudyStore):
     def before_enqueue(self, conn, command, session, ordinal):
         pass
 
+    def initial_checkpoint(self, conn, command):
+        return {"phase": "ready", "observations": [], "selected": []}
+
     def view(self, conn, session):
         rows = conn.execute(
             "SELECT * FROM tutor_turn WHERE session_id=%s ORDER BY ordinal", (session["session_id"],)
@@ -228,7 +267,14 @@ class TutorStore(StudyStore):
 
     @staticmethod
     def public_session(row):
-        return {k: v for k, v in row.items() if k not in {"summary", "summary_through", "experiment"}}
+        result = {
+            k: v
+            for k, v in row.items()
+            if k not in {"summary", "summary_through", "experiment", "prior_turn_id"}
+        }
+        if row.get("prior_turn_id"):
+            result["continued"] = True
+        return result
 
     @staticmethod
     def public_turn(row):

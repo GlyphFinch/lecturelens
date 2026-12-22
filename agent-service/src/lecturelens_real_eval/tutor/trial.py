@@ -13,7 +13,7 @@ from lecturelens_agent.study.store import StudyError
 from .flash_app import FlashTutorRuntime
 from .flash_ledger import FlashAuthorization, FlashLedgerStore
 from .flash_phase import mark_dispatch, verify_dispatch_markers
-from .flash_provider import PRODUCT_TEXT_SYSTEM, FlashProvider, digest
+from .flash_provider import PRODUCT_PASSAGE_SYSTEM, PRODUCT_TEXT_SYSTEM, FlashProvider, digest
 
 
 class TrialAuthorization(FlashAuthorization):
@@ -92,15 +92,28 @@ class TrialTutorRuntime(FlashTutorRuntime):
         # A trial is shared by all conversations. A new session cannot
         # reset its cap. Slot reservations count even before publication.
         with self.store.connect() as conn:
-            used = conn.execute("SELECT count(*) AS used FROM tutor_flash_call").fetchone()["used"]
+            trial = self.store.lock_trial(conn)
+            snapshot = conn.execute(
+                "SELECT clock_timestamp() AS now, count(*) AS used FROM tutor_flash_call"
+            ).fetchone()
+            grant = self.store.grant
+            closed = bool(trial["stop_code"]) or not (
+                max(trial["issued_at"], grant.issued_at)
+                <= snapshot["now"]
+                < min(trial["expires_at"], grant.expires_at)
+            )
+            remaining = min(trial["request_limit"], grant.request_limit) - snapshot["used"]
         return result | {
             "provider_mode": mode,
-            "trial_calls_left": max(0, self.store.grant.request_limit - used),
+            "trial_closed": closed,
+            "trial_calls_left": 0 if closed else max(0, remaining),
         }
 
     def prepare(self, session, turn, history):
         state = super().prepare(session, turn, history)
-        state["messages"][0]["content"] = PRODUCT_TEXT_SYSTEM
+        state["messages"][0]["content"] = (
+            PRODUCT_PASSAGE_SYSTEM if turn.get("passage_only") else PRODUCT_TEXT_SYSTEM
+        )
         return state
 
     def audit_completion(self, state, result):

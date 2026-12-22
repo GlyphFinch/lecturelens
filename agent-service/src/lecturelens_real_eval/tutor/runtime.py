@@ -138,8 +138,17 @@ class TutorRuntime:
             self.stop.wait(0.5)
 
     supports_focus = False
+    supports_frames = False
+    supports_plan = False
+    supports_history = False
 
     def command(self, command):
+        if command.history and not self.supports_history:
+            raise StudyError("TUTOR_HISTORY_UNSUPPORTED", 422)
+        if (command.plan or command.guided) and not self.supports_plan:
+            raise StudyError("LEARNING_DISABLED", 422)
+        if command.visual and not self.supports_frames:
+            raise StudyError("TUTOR_FRAMES_UNSUPPORTED", 422)
         if command.anchor_ms is not None and not self.supports_focus:
             raise StudyError("TUTOR_FOCUS_UNSUPPORTED", 422)
         scope = command.model_dump()
@@ -149,6 +158,9 @@ class TutorRuntime:
         self.authority.read(scope)
         if command.operation == "LIST" and self.supports_focus:
             result["supports_focus"] = True
+            result["supports_passage"] = True
+        if command.operation == "LIST" and self.supports_plan:
+            result["supports_plan"] = True
         return result
 
     def guard(self, session, turn):
