@@ -515,7 +515,8 @@ def test_socratic_does_not_receive_instructions_to_give_the_conclusion(lab):
     assert "Do not show the correction" in system and "include it in full" not in system
     assert "EACH teaching point" not in system
     assert "reply_instructions" not in auth.requests[-1]
-    assert "下一步推断" in system and "正解" in system and "直接解答" not in system
+    assert "下一步推断" in system and "不给判断或做法" in system and "直接解答" not in system
+    assert "不给中间步骤或结果" in system
     assert command(lab, "GET")["turns"][0]["outcome"] == "socratic_prompt"
     auth.lesson_text = "[[e201]]\nCheck the units before comparing."
     command(lab, "TURN", client_turn_id="back", text="我查了高度。请讲解。", socratic=False)

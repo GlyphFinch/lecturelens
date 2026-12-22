@@ -1496,10 +1496,14 @@ def test_adaptive_followup_switches_after_replay_and_retires_only_current_sugges
 
 def test_adaptive_variation_replaces_old_problem_even_after_an_intermediate_hint():
     state = dict(coaching_version=COACHING_VERSION, guided={"focus": "adaptive"})
-    old = dict(task="old input", options=["old option"], student_reflection="old reflection")
+    old = dict(
+        task="REMOVED_VARIANT_input",
+        options=["REMOVED_VARIANT_option"],
+        student_reflection="REMOVED_VARIANT_reflection",
+    )
     dialogue = [
-        dict(question="original", activity="question", next_step="old hint"),
-        dict(question="old reply", activity="practice", next_step="use X"),
+        dict(question="original", activity="question", next_step="REMOVED_VARIANT_hint"),
+        dict(question="REMOVED_VARIANT_reply", activity="practice", next_step="use X"),
         dict(question="try X", activity="practice", next_step="use Y"),
         dict(question="try Y", activity="replay", next_step="look at rule"),
     ]
@@ -1514,7 +1518,7 @@ def test_adaptive_variation_replaces_old_problem_even_after_an_intermediate_hint
     assert data["dialogue"] == [dict(question=None, activity="practice", next_step="use Y"), dialogue[-1]]
     assert data["focus_field"] == "learner_question"
     assert data["available_actions"] == ["question", "practice"]
-    assert "old" not in str(data)
+    assert "REMOVED_VARIANT_" not in str(data)
 
 
 def test_learning_path_rebuilds_after_correction_and_isolates_variations(lab):
