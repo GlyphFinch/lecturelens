@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LearningPath from "./LearningPath.vue";
 import { computed, nextTick, onActivated, onBeforeUnmount, ref, watch } from "vue";
 import { ArrowLeft, ArrowRight, Calendar, RefreshRight } from "@element-plus/icons-vue";
 import { REFLECTION_LIMIT, canCompare, canUseRelated, changePlan, dateLabel, guidance, listTopics, planNotice, ratingNames, readTopic,
@@ -356,6 +357,8 @@ async function save(observation?: Observation, key = randomUuid()) {
         </div>
         <section v-if="topic.supports_adaptive && canCompare(record) && !choice" class="resume">
           <strong>接着上次学</strong>
+          <LearningPath v-if="topic.learning_path" :path="topic.learning_path"
+            @inspect="link => emit('coach', { session_id: link.session_id, turn_id: link.turn_id, focus: 'adaptive', revision: topic!.revision })" />
           <button v-if="lastAdaptive" type="button" class="primary"
             @click="emit('coach', { ...lastAdaptive, revision: topic.revision })">回到上次辅导，继续回应</button>
           <p v-else>{{ ratingNames[record.history[1]!.rating] }} → {{ ratingNames[record.history[0]!.rating] }} · 对照两次思路，看看下一步适合回看、追问还是练习。</p>

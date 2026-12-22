@@ -21,6 +21,8 @@ export interface Topic extends PlanSource {
   choice_correct: boolean | null; answer_version: number | null;
 }
 export interface TopicDetail extends Topic {
+  learning_path?: LearningSignal[];
+  prior_path?: LearningSummary[];
   supports_reflection_focus?: boolean;
   supports_comparison?: boolean;
   supports_adaptive?: boolean;
@@ -131,4 +133,18 @@ export async function readAgenda(taskIds: string[], signal: AbortSignal) {
   const response = await http.post<ApiResponse<AgendaEntry[]>>("/api/learning/agenda",
     { taskIds }, { signal, headers: authHeader() });
   return response.data.data;
+}
+
+export const skillNames = { meaning: "读懂表示", condition: "适用条件", order: "步骤顺序", operation: "实际操作", boundary: "边界与例外" };
+export const findingNames = { stuck: "还没找到起点", error: "有一步需核对", uncertain: "依据还不明确", partial: "已说清一部分", reasoned: "这次说明了理由" };
+export const moveNames = { trace: "逐步推演", contrast: "对比条件", example: "示范一步", probe: "检查前提", replay: "回看", practice: "变式" };
+export type TeachingSignal = {
+  skill: keyof typeof skillNames; finding: keyof typeof findingNames; move: keyof typeof moveNames;
+  responded_to?: keyof typeof moveNames;
+};
+export interface LearningSignal extends CoachingLink, LearningSummary {}
+export interface LearningSummary {
+  skill: TeachingSignal["skill"]; latest: TeachingSignal["finding"]; observations: number; review: number;
+  last_difficulty?: number; last_reasoned?: number;
+  responses: Partial<Record<TeachingSignal["move"], Partial<Record<TeachingSignal["finding"], number>>>>;
 }

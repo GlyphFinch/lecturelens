@@ -19,8 +19,8 @@ from .telemetry import traced_node
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Sources = Annotated[list[Text], Field(min_length=1, max_length=READ_PAGE)]
 SelectedSources = Annotated[list[Text], Field(min_length=1)]
-SOLUTION_VERSION = 13
-GUIDANCE_VERSION = 10
+SOLUTION_VERSION = 14
+GUIDANCE_VERSION = 11
 
 
 class Problem(Contract):
@@ -617,7 +617,7 @@ _GAP_HELP = {
     "visual": "这一步依赖原文里看不到的画面。请选中讲解图示或代码细节的原文。",
 }
 
-_PROTOCOLS[SOLUTION_VERSION] = (
+_PROTOCOLS[13] = (
     DecisionCase,
     """Design one self-contained application of the learner's target decision.
 First locate its teaching evidence. Read course in order across subtitle cuts. Select in sources
@@ -644,11 +644,37 @@ set_problem example shape:
     DecisionSolution,
     _PROTOCOLS[12][3],
 )
-_GUIDANCE[GUIDANCE_VERSION] = (
+_GUIDANCE[10] = (
     LinkedProbe,
     _GUIDANCE[9][1]
     + """Choose literal substrings inside the text for all quotations. Keep each quote in a
 single passage or line when possible. Do not add formatting to the copied characters.
+""",
+)
+
+
+# The solver writes prose and code inside JSON. Keep quotation syntax separate
+# from program literals. Ambiguous tool arguments must still fail closed.
+_WIRE = r"""
+Use backticks for prose references to variables or expressions, and 「」 for
+ordinary quotations. Inside code preserve the exact program characters. Encode
+literal double quotes as \" and line breaks as \n inside JSON strings.
+Use only declared properties. A step has exactly text and sources, even when
+explaining a deduction. Keep all explanation inside text.
+"""
+_PROTOCOLS[SOLUTION_VERSION] = (
+    DecisionCase,
+    _PROTOCOLS[13][1] + _WIRE,
+    DecisionSolution,
+    _PROTOCOLS[13][3] + _WIRE,
+)
+_GUIDANCE[GUIDANCE_VERSION] = (
+    LinkedProbe,
+    _GUIDANCE[10][1]
+    + """Check the meaning of the learner's stated rule before tracing its consequences.
+When they confuse two operations, target the distinction on their own input. Avoid
+shifting to an adjacent feature that leaves the mistaken rule untested. Copy quotes
+literally, escaping embedded quotation marks for JSON.
 """,
 )
 
@@ -823,7 +849,8 @@ def solution_fields(solution, indexed, version):
             10: 7,
             11: 8,
             12: 9,
-            13: GUIDANCE_VERSION,
+            13: 10,
+            14: GUIDANCE_VERSION,
         }[version]
     if isinstance(solution, (WorkedSolution, SupportedSolution)):
         texts = [step.text for step in solution.steps]

@@ -536,3 +536,21 @@ it("offers a pinned return without revealing notes, then reopens paid coaching",
   await press(again, "回到上次辅导");
   expect(requested.mock.calls[1][0]).toEqual({ ...link, revision: 4 });
 });
+
+it("links a skill trend to its own evidence without sending the summary or exposing notebook text", async () => {
+  const saved = structuredClone(detail);
+  saved.topic.supports_comparison = saved.topic.supports_adaptive = true;
+  saved.history.push({ version: 2, observed_at: now, rating: "Hard", reflection: "Private before" });
+  saved.topic.learning_path = [{
+    skill: "order", latest: "reasoned", last_difficulty: 2, observations: 3, review: 4,
+    responses: { example: { reasoned: 1 } }, turn_id: "basis", session_id: "old", focus: "adaptive",
+  }];
+  vi.mocked(readTopic).mockResolvedValue(saved);
+  const w = render(); await flushPromises();
+  await press(w, "开始回忆");
+  expect(w.text()).toContain("之前曾卡住");
+  expect(w.text()).toContain("示范一步后");
+  expect(w.text()).not.toContain("Private before");
+  await press(w, "核对最近一次回应");
+  expect(requested.mock.calls[0][0]).toEqual({ session_id: "old", turn_id: "basis", focus: "adaptive", revision: 4 });
+});

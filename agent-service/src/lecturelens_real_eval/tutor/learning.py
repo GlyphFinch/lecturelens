@@ -12,6 +12,7 @@ from lecturelens_agent.study.scheduling import new_state, schedule
 
 from .course_sections import sections
 from .learning_contract import ENROLL, READS
+from .teaching import path_for
 
 # A page matches the saved-attempt history view. The cursor can reach every row.
 PAGE = 20
@@ -307,9 +308,10 @@ def prior_coaching(conn, scope, topic_id, version):
     The old tutor's explanation is neither course evidence nor a student claim.
     A related-search discussion may have changed subjects and source boundaries.
     """
-    return conn.execute(
+    prior = conn.execute(
         """WITH steps AS (
             SELECT t.turn_id, t.created_at, t.learner_text,
+                   t.checkpoint->'guided'->>'focus' AS focus,
                    t.checkpoint->'next_action'->>'kind' AS activity,
                    t.checkpoint->'next_action'->>'text' AS challenge,
                    lag(t.checkpoint->'next_action'->>'text') OVER
@@ -322,10 +324,15 @@ def prior_coaching(conn, scope, topic_id, version):
               AND s.owner_id=%s AND s.course_id=%s AND s.revision=%s
               AND s.engine=%s AND s.experiment=%s AND s.status='active'
         )
-        SELECT turn_id,activity,challenge,prompt,CASE WHEN prompt IS NOT NULL THEN learner_text END AS reply
+        SELECT focus,turn_id,activity,challenge,prompt,CASE WHEN prompt IS NOT NULL THEN learner_text END AS reply
         FROM steps WHERE challenge IS NOT NULL ORDER BY created_at DESC,turn_id DESC LIMIT 1""",
         (topic_id, str(version), *scope_args(scope), scope["engine"], scope["experiment"]),
     ).fetchone()
+    # Adaptive dialogue can contain a different exercise. Carry its abstract
+    # learning signals only, even if its last action was an intermediate hint.
+    if prior and prior.pop("focus") != "adaptive":
+        return prior
+    return None
 
 
 def can_find_related(original, reflection):
@@ -373,6 +380,10 @@ def view(conn, scope, request):
         if not request.after and len(history) > 1 and all(row["reflection"].strip() for row in history[:2]):
             topic["supports_comparison"] = True
             topic["supports_adaptive"] = True
+            topic["learning_path"] = path_for(conn, scope, topic, include_current=True)
+            # The visible trend may include today's replies. Preview precisely
+            # the older aggregate used alongside this session's dialogue.
+            topic["prior_path"] = path_for(conn, scope, topic)
             topic["prior_coaching"] = prior_coaching(conn, scope, request.topic_id, history[1]["version"])
         attach_guidance(conn, scope, request.topic_id, history[:PAGE])
         return {
@@ -555,6 +566,7 @@ def coaching_context(conn, scope, guided):
             if (step or {}).get("turn_id") != guided.get("previous_turn_id"):
                 raise StudyError("LEARNING_VERSION_CONFLICT", 409)
             record["prior_note"] = previous
+            record["learning_path"] = path_for(conn, scope, topic)
             if step:
                 step.pop("turn_id")
                 record["prior_coaching"] = step

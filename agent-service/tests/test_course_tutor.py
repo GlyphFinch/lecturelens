@@ -78,7 +78,10 @@ class Lecture:
             content = json.dumps(
                 dict(
                     outcome="answered",
-                    assessment=status,
+                    finding=getattr(self, "finding", None)
+                    or {"gap": "error", "clarify": "uncertain", "transfer": "reasoned"}.get(status, status),
+                    skill="condition",
+                    technique=data["response_schema"]["properties"]["technique"]["enum"][0],
                     current=result["quote"],
                     previous=None if data["dialogue"] else prior,
                     sources=result["sources"],

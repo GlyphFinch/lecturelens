@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LearningPath from "./LearningPath.vue";
 import { computed, onActivated, onBeforeUnmount, onDeactivated, nextTick, ref, watch } from "vue";
 import { cancelTutorTurn, continueTutorSession, createTutorSession, getTutorSession, listTutorSessions, submitTutorTurn } from "../../api/tutor";
 import type { PersonalTutor, TutorProviderMode, TutorPractice, TutorQuestion, TutorSession, TutorTurn, TutorView } from "../../api/tutor";
@@ -110,13 +111,15 @@ const guideNotice = computed(() => {
   if (guide.value.focus === "related") return priorGuidance.value
     ? "用最新笔记和回复在本课查找原文。发送本次回复、本项辅导对话、原出处和补充原文。不带入原题。"
     : "发送问题、最新笔记、自评、原出处和从本课查到的相关原文。不发送当时的作答、原题、旧笔记或画面。";
+  const history = guide.value.focus === "adaptive" && confirmed.value?.prior_path?.length
+    ? "另参考本项过往的推理环节及提示后的表现。" : "";
   if (priorGuidance.value && guide.value.focus === "adaptive" &&
       view.value?.turns.some(t => t.guided?.topic_id === guide.value?.topic_id &&
         t.guided?.expected_version === guide.value?.expected_version && t.guided?.focus === "adaptive" &&
-        t.next_action?.kind === "practice")) return "发送本次回复、最近一道变式及后续对话、所选出处" + images + "。不带入原题或笔记。";
-  if (priorGuidance.value) return "发送本次回复、原题、本项辅导对话、所选出处" + images;
+        t.next_action?.kind === "practice")) return "发送本次回复、最近一道变式及后续对话、所选出处" + images + "。不带入原题或笔记。" + history;
+  if (priorGuidance.value) return "发送本次回复、原题、本项辅导对话、所选出处" + images + history;
   if (guide.value.focus === "adaptive") return "发送问题、原题、最近两次笔记、自评和所选出处" + images +
-    (guide.value.previous_turn_id ? "，以及下方列出的上轮辅导记录" : "") + "。不发送当时的作答。";
+    (guide.value.previous_turn_id ? "，以及下方列出的上轮辅导记录" : "") + "。不发送当时的作答。" + history;
   if (guide.value.focus === "comparison") return "发送问题、原题、最近两次笔记、自评和所选出处" + images + "。不发送当时的作答。";
   if (guide.value.focus === "reflection") return "发送问题、原题、最新复习笔记、自评和所选出处" + images + "。不发送当时的作答。";
   return "发送问题、原题、" + record + "自评" + (notePreview.value.length ? "和最近笔记" : "") + "、所选出处" + images;
@@ -434,7 +437,7 @@ function nextStep(turn: TutorTurn) {
   }
 }
 const responseBlocked = computed(() => busy.value || !!pending.value || exhausted.value || !!guide.value || !!activeTurn.value);
-async function respond(turn: TutorTurn) {
+async function respond(turn: TutorTurn, switchApproach = false) {
   if (!turn.guided || !view.value || lastGuidance(turn.guided) !== turn || responseBlocked.value) return;
   const version = epoch;
   try {
@@ -445,6 +448,9 @@ async function respond(turn: TutorTurn) {
       return;
     }
     attachGuidance({ ...guidance(topic), ...turn.guided }, true);
+    if (switchApproach && guide.value && !draft.value.trim()) {
+      draft.value = "我还不知道从哪里开始。请换一种讲法，先示范一个小步骤，再让我自己试。";
+    }
   } catch (reason) { if (version === epoch) error.value = planNotice(reason); }
 }
 defineExpose({ compose, showLatest, prepareGuidance });
@@ -1024,6 +1030,8 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
                 type="button" :disabled="responseBlocked" @click="respond(turn)">直接回答变式</button>
               <button v-if="turn.next_action.kind === 'replay' && lastGuidance(turn.guided) === turn" type="button"
                 :disabled="responseBlocked" @click="respond(turn)">说说回看后的想法</button>
+              <button v-if="turn.guided?.focus === 'adaptive' && lastGuidance(turn.guided) === turn"
+                type="button" :disabled="responseBlocked || Boolean(draft.trim())" @click="respond(turn, true)">还没懂，换种讲法</button>
             </aside>
             <button v-if="turn === latestTurn && relatedReview" class="related-review" type="button"
               @click="plan?.recall(relatedReview)">
@@ -1081,6 +1089,8 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         <div>
           <span v-if="guideError || !guidePrompt">{{ guideError || "正在核对所选记录…" }}</span>
           <div v-else-if="view?.turns.length" class="guide-question"><LessonAnswer :text="guidePrompt" compact /></div>
+          <LearningPath v-if="guide?.focus === 'adaptive' && confirmed?.prior_path" preview
+            :path="confirmed.prior_path" />
           <GuideNotes :notes="notePreview" :prior="guide?.focus === 'adaptive' ? confirmed?.prior_coaching : null" />
           <small v-if="!guideError && guidePrompt">{{ guideNotice }}</small>
         </div>
@@ -1194,7 +1204,9 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       <label v-if="!guide"><input v-model="socratic" type="checkbox" :disabled="busy || !!pending" /> Socratic · 用问题引导我</label>
       <div v-if="guide" role="status" class="guide">
           <div>{{ guideError || guidePrompt || "正在核对所选记录…" }}
-            <GuideNotes :notes="notePreview" :prior="guide?.focus === 'adaptive' ? confirmed?.prior_coaching : null" />
+            <LearningPath v-if="guide?.focus === 'adaptive' && confirmed?.prior_path" preview
+            :path="confirmed.prior_path" />
+          <GuideNotes :notes="notePreview" :prior="guide?.focus === 'adaptive' ? confirmed?.prior_coaching : null" />
           </div>
         <button type="button" :disabled="busy || !!pending" @click="guide = undefined">取消辅导</button>
       </div>

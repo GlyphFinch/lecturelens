@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { assessmentNames } from "../../api/learningPlan";
+import { assessmentNames, skillNames, findingNames, moveNames } from "../../api/learningPlan";
 import { computed } from "vue";
 import type { TutorTurn } from "../../api/tutor";
 import { replayCue } from "./coachingReplay";
@@ -17,11 +17,13 @@ const title = computed(() => focus.value && ({
   <aside v-if="focus" class="observed">
     <template v-if="focus.assessment">
       <strong>{{ assessmentNames[focus.assessment] }}</strong> <small>辅导建议 · 不计成绩</small>
+      <div v-if="focus.finding && focus.skill"><small>{{ skillNames[focus.skill] }} · {{ focus.responded_to ? moveNames[focus.responded_to] + "后" : "" }}{{ findingNames[focus.finding] }}</small></div>
       <template v-if="focus.prior_quote"><div><small>前一次笔记</small></div><blockquote>{{ focus.prior_quote }}</blockquote></template>
     </template>
     <small>{{ title }}</small>
     <blockquote>{{ focus.quote }}</blockquote>
-    <details v-if="turn.next_action && replayCue(turn)">
+    <LessonAnswer v-if="focus.finding === 'stuck'" :text="focus.text" />
+    <details v-else-if="turn.next_action && replayCue(turn)">
       <summary>查看辅导提示</summary>
       <LessonAnswer :text="focus.text" />
       <LessonAnswer :text="turn.next_action.text" />

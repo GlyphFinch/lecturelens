@@ -1515,3 +1515,88 @@ def test_adaptive_variation_replaces_old_problem_even_after_an_intermediate_hint
     assert data["focus_field"] == "learner_question"
     assert data["available_actions"] == ["question", "practice"]
     assert "old" not in str(data)
+
+
+def test_learning_path_rebuilds_after_correction_and_isolates_variations(lab):
+    store, auth, runtime, scope = lab
+    store.daily_calls = 8
+    examples(lab)
+    first = remember(lab, attempt_id="answer1")
+    tid = first["topic_id"]
+
+    def review(version, text, action="REVIEW"):
+        return plan(
+            lab,
+            action,
+            topic_id=tid,
+            expected_version=version,
+            rating="Good",
+            reflection=text,
+            request_key=f"review{version}",
+        )
+
+    def step(t, client, finding, task, kind="question"):
+        auth.finding = finding
+        auth.change = lambda result: focused(
+            result,
+            observation=dict(field="student_reflection", quote="c1", text="clarify p1 A small hint."),
+            next_action=dict(kind=kind, text=task),
+        )
+        guided(lab, t, client, focus="adaptive")
+        runtime.execute(store.candidates()[0])
+        turn = command(lab, "GET")["turns"][-1]
+        assert turn["status"] == "completed"
+        return turn
+
+    current = review(1, "old reasoning")
+    step(current, "initial", "reasoned", "SECRET_CASE", "practice")
+    assert detail(lab, current)["topic"]["learning_path"][0]["responses"] == {}
+    step(current, "lost", "stuck", "Where does the movement start?")
+    step(current, "lost2", "stuck", "Which marker is fixed?")
+    assert "trace" not in auth.requests[-1]["response_schema"]["properties"]["technique"]["enum"]
+    assert auth.requests[-1]["dialogue"][-1]["shown_hint"] == "A small hint."
+    last = step(current, "try", "reasoned", "SECRET_OTHER", "practice")
+    path = detail(lab, current)["topic"]["learning_path"]
+    assert path[0]["turn_id"] == last["turn_id"]
+    assert path[0]["responses"] == dict(practice={"stuck": 1}, trace={"stuck": 1}, contrast={"reasoned": 1})
+    assert path[0]["last_reasoned"] == 2 and path[0]["last_difficulty"] == 2
+    assert "learning_path" not in str(plan(lab, "LIST"))
+    current = review(2, "fresh reasoning")
+    scope["session_id"] = command(lab, "CREATE", session_id=None, request_key="fresh")["session"][
+        "session_id"
+    ]
+    step(current, "resume", "reasoned", "new input", "practice")
+    step(current, "reply", "partial", "What remains?")
+    payload = auth.requests[-1]
+    assert payload["learner_record"] == {}
+    assert payload["learning_path"][0]["responses"] == path[0]["responses"]
+    assert not any(
+        word in str(payload) for word in ("SECRET_", "old reasoning", "fresh reasoning", last["turn_id"])
+    )
+    fixed = review(3, "correction", "CORRECT")
+    assert detail(lab, fixed)["topic"]["learning_path"] == path
+    review(4, "")
+    review(5, "next")
+    again = review(6, "another")
+    assert detail(lab, again)["topic"]["learning_path"] == []
+
+
+def test_previous_addressed_adaptive_checkpoint_still_publishes():
+    state = dict(
+        coaching_version=24, adaptive_version=3, guided={"focus": "adaptive"}, focus_field="learner_question"
+    )
+    msg = dict(
+        outcome="answered",
+        assessment="clarify",
+        current="c1",
+        previous=None,
+        sources=["e101"],
+        action="question",
+        instruction="What is the first step?",
+        reason="Check the premise.",
+    )
+    turn = dict(checkpoint=state, ordinal=1, learner_text="I guessed.")
+    rows = [dict(evidence_id="rule", source_type="SUBTITLE")]
+    result = checked_guidance(json.dumps(msg), rows, turn, {})[0]
+    assert result["observation"]["assessment"] == "clarify"
+    assert "finding" not in result["observation"]

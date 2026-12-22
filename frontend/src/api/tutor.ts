@@ -28,7 +28,7 @@ export interface TutorTurn {
   sections?: { section_id: string; heading: string }[];
   guided?: GuidedRef;
   method_links?: boolean;
-  observation?: {
+  observation?: Partial<import("./learningPlan").TeachingSignal> & {
     field: "selected_answer" | "task" | "learner_question" | "student_reflection";
     assessment?: keyof typeof import("./learningPlan").assessmentNames; prior_quote?: string;
     quote: string; text: string; answer_version: number | null;

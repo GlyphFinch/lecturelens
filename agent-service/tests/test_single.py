@@ -125,7 +125,7 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
         assert view["artifact"]["kind"] == "insufficient_evidence"
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
 def test_strict_selection_and_recovery_replay(setup, monkeypatch, version):
     from lecturelens_agent.study import single
 
@@ -895,7 +895,7 @@ def test_diagnostic_uses_an_exact_code_line_not_a_model_rendering(fault):
         assert obs["learner_quote"] == source["answer_text"]
 
 
-@pytest.mark.parametrize("version", [12, 13])
+@pytest.mark.parametrize("version", [12, 13, 14])
 def test_subtitle_order_through_independent_review_and_coaching(version):
     from lecturelens_agent.study.single import compose, guide
 
@@ -907,7 +907,7 @@ def test_subtitle_order_through_independent_review_and_coaching(version):
         name = tools[0]["function"]["name"]
         body = json.loads(messages[-1]["content"])
         seen.append(name)
-        assert list(body["course"]) == (labels if version == 13 else sorted(labels))
+        assert list(body["course"]) == (labels if version >= 13 else sorted(labels))
         if name == "set_problem":
             args = dict(givens="A", decision="Next?", sources=["s10"])
         elif name == "solve_problem":
@@ -925,7 +925,7 @@ def test_subtitle_order_through_independent_review_and_coaching(version):
 
     run = dict(goal="choose", revision=1, model_mode="real")
     (q,) = compose(run, rows, model, solution_version=version)["questions"]
-    assert q["guidance_version"] == (10 if version == 13 else 9)
+    assert q["guidance_version"] == {12: 9, 13: 10, 14: 11}[version]
     guide(dict(question=q, answer_text="guess"), rows, model, "real")
     assert seen == ["set_problem", "solve_problem", "guide_answer"]
 

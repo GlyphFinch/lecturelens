@@ -330,11 +330,18 @@ class CourseTutor(LightTutorRuntime):
                 discussion = conn.execute(
                     """SELECT learner_text AS question,
                               checkpoint->'next_action'->>'kind' AS activity,
-                              checkpoint->'next_action'->>'text' AS next_step
-                       FROM tutor_turn WHERE session_id=%s AND status='completed'
+                              checkpoint->'next_action'->>'text' AS next_step,
+                              checkpoint->'observation' AS teaching
+                       FROM tutor_turn WHERE session_id=%s AND status='completed' AND outcome='answered'
                          AND checkpoint->'guided'=%s ORDER BY ordinal""",
                     (session["session_id"], Jsonb(guided)),
                 ).fetchall()
+            for entry in discussion:
+                signal = entry.pop("teaching") or {}
+                if guided.get("focus") == "adaptive" and signal.get("finding"):
+                    entry.update({k: signal[k] for k in ("finding", "skill", "move")})
+                    if signal["finding"] == "stuck":
+                        entry["shown_hint"] = signal["text"]
             original = {e["evidence_id"] for e in sources}
             if guided.get("focus") == "related":
                 # The timeline digest is checked again by verify_text. Only a
@@ -359,7 +366,8 @@ class CourseTutor(LightTutorRuntime):
         body, image_bytes = model_input(
             messages,
             images,
-            lesson_text=(bool(guided) and state.get("adaptive_version") != 3) or protocol in TEXT_PROTOCOLS,
+            lesson_text=(bool(guided) and state.get("adaptive_version") not in (3, 4))
+            or protocol in TEXT_PROTOCOLS,
             mark_images=protocol in TEXT_PROTOCOLS and protocol != PREVIOUS,
             method_images=bool(guided),
             layout=state.get("screen_layout", False),
