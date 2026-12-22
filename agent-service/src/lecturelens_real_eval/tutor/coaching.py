@@ -21,7 +21,7 @@ from .teaching import Finding, Skill, Technique
 
 # Study accepts this same goal when the learner explicitly starts the exercise.
 GOAL = TypeAdapter(StudyCommand.model_fields["goal"].rebuild_annotation())
-COACHING_VERSION = 26
+COACHING_VERSION = 27
 # These are neutral playback cues. Specific expressions and answers remain
 # behind the learner's explicit request for the full hint.
 REPLAY_AREAS = {
@@ -177,12 +177,14 @@ last next_step. The latest practice sets ALL inputs until solved, including afte
 Never substitute a worked example from class. Without dialogue, compare prior_note and
 student_reflection on the original task, following today's request. A prior challenge
 was offered, not necessarily tried. Only reply answers prompt.
-Use learning_path to choose what to test, not as proof. It summarizes earlier reviews by skill.
+Use learning_path to choose how to teach, not as proof. It summarizes earlier reviews by skill.
 responses counts what followed a teaching move. If stuck or error followed it, try a different
 representation. For a matching skill with a fresh difficulty, use try_first to scaffold
 the new input unless the learner requests otherwise. Avoid change_from. A contrast must show
 two concrete alternatives differing in one condition. A trace must walk through one state.
 An example must model a parallel case without solving this one. A probe tests a prerequisite.
+If a previous move left this skill stuck (change_from) and there is no try_first, start
+with another technique, e.g. trace a concrete input rather than another example.
 Do not just label the technique. Recheck a recurring difficulty on today's
 data. Retire resolved errors. Ratings, confidence and earlier diagnoses cannot establish mastery.
 
@@ -277,8 +279,14 @@ def adaptive_request(system, data, record, discussion, state):
             if move in choices:
                 choices.remove(move)
                 state["avoid_move"] = move
+                if discussion[-1].get("shown_hint"):
+                    state["shown_support"] = [
+                        step_digest(step["shown_hint"]) for step in data["dialogue"] if step.get("shown_hint")
+                    ]
             data["support_needed"] = (
-                "Change representation. Model one prerequisite, leave the next move open."
+                "Compare the last shown_hint with what the learner needs. Show a DIFFERENT concrete "
+                "representation in reason. Model one prerequisite without giving the missing inference. "
+                "Prefer a smaller response. Keep the same blank only if it is already one atomic decision."
             )
     if prefers_chinese(data["learner_question"]):
         system = {
@@ -669,6 +677,7 @@ def checked_guidance(content, rows, turn, record):
         23,
         24,
         25,
+        26,
         COACHING_VERSION,
     ):
         raise StudyError("TUTOR_PROTOCOL_FAILURE")
@@ -709,6 +718,19 @@ def checked_guidance(content, rows, turn, record):
             raise StudyError("TUTOR_ABSTENTION_CONTRACT")
         return {"outcome": answer.outcome, "text": LIGHT_ABSTENTION}, {}, []
     ids = method_links(answer.sources, rows, turn["ordinal"])
+    # Re-attempting the same blank can be useful only after new visible scaffolding.
+    # Preserve the repeat fence for ordinary questions and every earlier checkpoint.
+    if (
+        isinstance(decision, LearningStep)
+        and state["coaching_version"] >= 27
+        and decision.finding == "stuck"
+        and state.get("avoid_move")
+        and state.get("shown_support")
+        and step_digest(decision.instruction) == state.get("previous_step")
+        and step_digest(decision.reason) not in state["shown_support"]
+    ):
+        # adaptive_step already requires a different technique and a question.
+        state = {**state, "previous_step": None}
     action = authorized_action(answer.next_action, answer.instruction, ids, rows, state)
     if "area" in answer.model_fields_set:
         medium = next(row["source_type"] for row in rows if row["evidence_id"] == ids[0])

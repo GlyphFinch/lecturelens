@@ -1620,3 +1620,51 @@ def test_method_preference_tracks_reversals_and_never_transfers_across_skills():
     latest = summarize(events, links=False)[0]
     assert latest["try_first"] == "example" and latest["change_from"] == ["trace"]
     assert latest["responses"]["trace"] == {"reasoned": 1, "error": 1}
+
+
+@pytest.mark.parametrize("case", ["new_support", "same_hint", "same_move", "older", "hidden", "other"])
+def test_same_atomic_task_requires_visible_changed_support(case):
+    state = dict(coaching_version=COACHING_VERSION, guided={"focus": "adaptive"})
+    discussion = [
+        dict(
+            activity="question",
+            question="lost",
+            next_step="What changes?",
+            finding="stuck",
+            move="example",
+            shown_hint="Walk one step.",
+        )
+    ]
+    if case == "hidden":
+        discussion[0].pop("shown_hint")
+    coaching_request(
+        dict(content=COACH),
+        dict(learner_question="still lost", speech=[["e101", 0, 1, "rule"]]),
+        dict(task="original"),
+        discussion,
+        state,
+    )
+    if case == "older":
+        state["coaching_version"] = 26
+    turn = dict(checkpoint=state, ordinal=1, learner_text="still lost")
+    msg = dict(
+        outcome="answered",
+        skill="order",
+        finding="partial" if case == "other" else "stuck",
+        current="c1",
+        previous=None,
+        sources=["e101"],
+        action="question",
+        technique="example" if case == "same_move" else "contrast",
+        instruction="What changes?",
+        reason=" WALK one STEP!" if case == "same_hint" else "Compare A with B.",
+    )
+    args = (json.dumps(msg), [dict(evidence_id="rule", source_type="SUBTITLE")], turn, {})
+    if case == "new_support":
+        reply = checked_guidance(*args)[0]
+        assert reply["observation"]["move"] == "contrast"
+        assert reply["observation"]["responded_to"] == "example"
+        assert state["previous_step"] == step_digest("What changes?")
+    else:
+        with pytest.raises(StudyError, match="TUTOR_PROTOCOL_FAILURE"):
+            checked_guidance(*args)

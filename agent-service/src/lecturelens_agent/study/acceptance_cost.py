@@ -51,7 +51,7 @@ STUDY_SELECTION_AGENT = "study-content-af6903840bb08a07"
 STUDY_STEP_SCHEMA_AGENT = "study-content-1aa30893235dacf2"
 STUDY_INDEXED_INPUT_AGENT = "study-content-857d734a244d4ca5"
 STUDY_CUE_LINKS_AGENT = "study-content-57f45c37d9220d0d"
-DEVELOPMENT_AGENT = "study-content-72db8ac06543a22a"
+DEVELOPMENT_AGENT = "study-content-1f57d7785ff240b0"
 STUDY_DECISION_CASE_AGENT = "study-content-833bdc110cedec86"
 STUDY_APPLICATION_AGENT = "study-content-d26cff486a48dd6b"
 STUDY_ORDERED_SOURCES_AGENT = "study-content-c2bb850ff5056d1c"
@@ -87,7 +87,8 @@ STUDY_CUE_LINKS_MANIFEST_SHA256 = "57f45c37d9220d0de66285d35c3dce5c7df6a839daa28
 STUDY_CODE_QUOTE_MANIFEST_SHA256 = "f5a2476ce8781301385f7e445f4fb4a653a643ff9cb7de5dac2837f12692e713"
 STUDY_ORDERED_MANIFEST_SHA256 = "0371d48844aae13bbe7a211a45f7c077d24fc1a52619fd5559b97854fd4ec387"
 STUDY_LITERAL_MANIFEST_SHA256 = "46de0dee1cad0a2dbe7313cf02225544873fab5badb951c9001a70b1586349fc"
-DEVELOPMENT_MANIFEST_SHA256 = "72db8ac06543a22a940f845648bbbe8be7a306845c2b6942f69ae2f2e75e19ad"
+STUDY_ADDRESSED_MANIFEST_SHA256 = "72db8ac06543a22a940f845648bbbe8be7a306845c2b6942f69ae2f2e75e19ad"
+DEVELOPMENT_MANIFEST_SHA256 = "1f57d7785ff240b05ce2fd29cb0106ca07d3f7838b892840bc105a4b042d98c7"
 STUDY_DECISION_CASE_MANIFEST_SHA256 = "833bdc110cedec86204a03c1e60a8ddd70a93681376e7b5ca2e6f9b9989d1d2f"
 STUDY_APPLICATION_MANIFEST_SHA256 = "d26cff486a48dd6bc4a33f95496207959ce1171605283dfd19ed789a53f9fa8b"
 STUDY_ORDERED_SOURCES_MANIFEST_SHA256 = "c2bb850ff5056d1cd722180df27b5b5e9995db331adeb267c67e7be0af9ffa19"
@@ -356,9 +357,13 @@ def verify_study_literal_agent(package=None):
     return _verify_agent(package, "study_literal_agent_manifest.json", STUDY_LITERAL_MANIFEST_SHA256)
 
 
+def verify_study_addressed_agent(package=None):
+    return _verify_agent(package, "study_addressed_agent_manifest.json", STUDY_ADDRESSED_MANIFEST_SHA256)
+
+
 def verify_development_agent(package=None):
     """Current Study candidate with independently testable tool-call decisions."""
-    return _verify_agent(package, "study_addressed_agent_manifest.json", DEVELOPMENT_MANIFEST_SHA256)
+    return _verify_agent(package, "study_anchor_agent_manifest.json", DEVELOPMENT_MANIFEST_SHA256)
 
 
 @dataclass(frozen=True)

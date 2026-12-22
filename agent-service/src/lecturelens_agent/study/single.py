@@ -19,7 +19,7 @@ from .telemetry import traced_node
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Sources = Annotated[list[Text], Field(min_length=1, max_length=READ_PAGE)]
 SelectedSources = Annotated[list[Text], Field(min_length=1)]
-SOLUTION_VERSION = 15
+SOLUTION_VERSION = 16
 GUIDANCE_VERSION = 12
 
 
@@ -680,7 +680,21 @@ literally, escaping embedded quotation marks for JSON.
 
 
 # Preserve the guidance policy attached to saved questions and queued runs.
-_PROTOCOLS[SOLUTION_VERSION] = _PROTOCOLS[14]
+_PROTOCOLS[15] = _PROTOCOLS[14]
+# The setter locates the decision. The solver independently supplies the complete
+# evidence for publication. Do not let a range of incidental cues stand in for it.
+_PROTOCOLS[SOLUTION_VERSION] = (
+    DecisionCase,
+    _PROTOCOLS[14][1].replace(
+        "Select in sources\nthe cues that teach the rule AND its conditions. Include both halves of split explanations.",
+        "In sources select the exact labels of the decisive teaching statement, including its "
+        "conditions if split. Never enumerate a range. Every label starts with s. "
+        "If only a result is spoken and its implementation is off screen, test the observed "
+        "behavior only when that meets the learner's goal. Do not infer an unstated API.",
+    ),
+    DecisionSolution,
+    _PROTOCOLS[14][3],
+)
 
 
 class AddressedProbe(LinkedProbe):
@@ -892,7 +906,8 @@ def solution_fields(solution, indexed, version):
             12: 9,
             13: 10,
             14: 11,
-            15: GUIDANCE_VERSION,
+            15: 12,
+            16: GUIDANCE_VERSION,
         }[version]
     if isinstance(solution, (WorkedSolution, SupportedSolution)):
         texts = [step.text for step in solution.steps]

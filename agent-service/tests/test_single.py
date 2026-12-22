@@ -891,7 +891,7 @@ def test_diagnostic_uses_an_exact_code_line_not_a_model_rendering(fault):
         assert obs["learner_quote"] == source["answer_text"]
 
 
-@pytest.mark.parametrize("version", [12, 13, 14, 15])
+@pytest.mark.parametrize("version", [12, 13, 14, 15, 16])
 def test_subtitle_order_through_independent_review_and_coaching(version):
     from lecturelens_agent.study.single import compose, guide
 
@@ -905,6 +905,7 @@ def test_subtitle_order_through_independent_review_and_coaching(version):
         seen.append(name)
         assert list(body["course"]) == (labels if version >= 13 else sorted(labels))
         if name == "set_problem":
+            assert ("Never enumerate a range" in messages[0]["content"]) == (version >= 16)
             args = dict(givens="A", decision="Next?", sources=["s10"])
         elif name == "solve_problem":
             args = dict(
@@ -921,7 +922,7 @@ def test_subtitle_order_through_independent_review_and_coaching(version):
 
     run = dict(goal="choose", revision=1, model_mode="real")
     (q,) = compose(run, rows, model, solution_version=version)["questions"]
-    assert q["guidance_version"] == {12: 9, 13: 10, 14: 11, 15: 12}[version]
+    assert q["guidance_version"] == {12: 9, 13: 10, 14: 11, 15: 12, 16: 12}[version]
     guide(dict(question=q, answer_text="guess"), rows, model, "real")
     assert seen == ["set_problem", "solve_problem", "guide_answer"]
 
