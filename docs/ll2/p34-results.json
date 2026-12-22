@@ -1,0 +1,2074 @@
+{
+  "compact": {
+    "batches": {
+      "factor": {
+        "build": "9108409a40719ee2ff5d41d8fa895ece7e3239b1afb0685df68982896dda0697",
+        "calls": 22,
+        "cap": 22,
+        "completion_tokens": 43695,
+        "concurrency": 1,
+        "end": 1797964854.3911424,
+        "finish": {
+          "stop": 22
+        },
+        "git": "e8e0a2d5ae333304bb79793849fbe93aa9c5bbe0",
+        "journal": "97d5490698e553243c040f9a343dfce15f32a3e03f671994dbd932e5d8c26507",
+        "last": 1797963845.7481296,
+        "median_seconds": 5.196,
+        "peak_nano_usd": 68704872,
+        "prompt_cache_hit_tokens": 29312,
+        "prompt_cache_miss_tokens": 53650,
+        "prompt_tokens": 82962,
+        "start": 1797963654.3911421
+      },
+      "isolate": {
+        "build": "b02603704e06a348ee2c89f335617da313eb9aa20c29d055344550dd5ebf8a7a",
+        "calls": 11,
+        "cap": 11,
+        "completion_tokens": 9687,
+        "concurrency": 1,
+        "end": 1797965095.8509555,
+        "finish": {
+          "stop": 11
+        },
+        "git": "e8e0a2d5ae333304bb79793849fbe93aa9c5bbe0",
+        "journal": "3ad55ca9114ee3f0cd3041d220acd8461910277a7d05fef2f85a2a5aa966b8c3",
+        "last": 1797963957.1811953,
+        "median_seconds": 2.962,
+        "peak_nano_usd": 19980636,
+        "prompt_cache_hit_tokens": 22656,
+        "prompt_cache_miss_tokens": 27401,
+        "prompt_tokens": 50057,
+        "start": 1797963895.8509552
+      },
+      "trial": {
+        "build": "a16fe3bc5e2b66b754f456b0635befcf0e8519baaf17b958fa49a5391ce610c6",
+        "calls": 83,
+        "cap": 100,
+        "completion_tokens": 110319,
+        "concurrency": 2,
+        "end": 1797965803.5223145,
+        "finish": {
+          "stop": 83
+        },
+        "git": "b66a83f1a0f88750c552df5f8c09d2b25058ff9a",
+        "journal": "0af33965126adf294e613ae21431cd85c04d86e62aa9b04331544a8d6d805973",
+        "last": 1797964272.695598,
+        "median_seconds": 4.555,
+        "peak_nano_usd": 210481728,
+        "prompt_cache_hit_tokens": 89088,
+        "prompt_cache_miss_tokens": 258548,
+        "prompt_tokens": 347636,
+        "start": 1797964003.522314
+      }
+    },
+    "candidate": "b66a83f1a0f88750c552df5f8c09d2b25058ff9a",
+    "comparison": {
+      "groups": {
+        "B": {
+          "all_four": 2,
+          "both": 14,
+          "calls": 20,
+          "completion_tokens": 17471,
+          "final": 3,
+          "median_seconds": 3.702,
+          "outcomes": {
+            "answered": 15,
+            "socratic_prompt": 5
+          },
+          "peak_nano_usd": 51437436,
+          "prompt_cache_hit_tokens": 9856,
+          "prompt_cache_miss_tokens": 101377,
+          "prompt_tokens": 111233,
+          "session_median_seconds": 15.918,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 25.729
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 4,
+              "total_seconds": 8.446
+            },
+            {
+              "final_pass": false,
+              "passed_turns": 2,
+              "total_seconds": 13.808
+            },
+            {
+              "final_pass": false,
+              "passed_turns": 2,
+              "total_seconds": 18.523
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 4,
+              "total_seconds": 15.918
+            }
+          ],
+          "simple": {
+            "calls": 3,
+            "completion_tokens": 248,
+            "median_seconds": 0.936,
+            "peak_nano_usd": 3481848,
+            "prompt_cache_hit_tokens": 4608,
+            "prompt_cache_miss_tokens": 10522,
+            "prompt_tokens": 15130
+          },
+          "strict": [
+            14,
+            16,
+            20,
+            15
+          ]
+        },
+        "D": {
+          "all_four": 0,
+          "both": 12,
+          "calls": 20,
+          "completion_tokens": 33807,
+          "final": 3,
+          "median_seconds": 5.264,
+          "outcomes": {
+            "direct": 20
+          },
+          "peak_nano_usd": 44271864,
+          "prompt_cache_hit_tokens": 12544,
+          "prompt_cache_miss_tokens": 12094,
+          "prompt_tokens": 24638,
+          "session_median_seconds": 20.435,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 3,
+              "total_seconds": 51.259
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 20.349
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 3,
+              "total_seconds": 18.04
+            },
+            {
+              "final_pass": false,
+              "passed_turns": 1,
+              "total_seconds": 20.435
+            },
+            {
+              "final_pass": false,
+              "passed_turns": 3,
+              "total_seconds": 21.822
+            }
+          ],
+          "simple": {
+            "calls": 3,
+            "completion_tokens": 872,
+            "median_seconds": 0.941,
+            "peak_nano_usd": 1068300,
+            "prompt_cache_hit_tokens": 0,
+            "prompt_cache_miss_tokens": 73,
+            "prompt_tokens": 73
+          },
+          "strict": [
+            14,
+            15
+          ]
+        },
+        "M": {
+          "all_four": 3,
+          "both": 16,
+          "calls": 20,
+          "completion_tokens": 19609,
+          "final": 4,
+          "median_seconds": 3.921,
+          "outcomes": {
+            "answered": 15,
+            "socratic_prompt": 5
+          },
+          "peak_nano_usd": 52441128,
+          "prompt_cache_hit_tokens": 15488,
+          "prompt_cache_miss_tokens": 96058,
+          "prompt_tokens": 111546,
+          "session_median_seconds": 15.918,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 25.729
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 4,
+              "total_seconds": 13.4
+            },
+            {
+              "final_pass": false,
+              "passed_turns": 2,
+              "total_seconds": 13.808
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 4,
+              "total_seconds": 21.683
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 4,
+              "total_seconds": 15.918
+            }
+          ],
+          "simple": {
+            "calls": 3,
+            "completion_tokens": 248,
+            "median_seconds": 0.936,
+            "peak_nano_usd": 3481848,
+            "prompt_cache_hit_tokens": 4608,
+            "prompt_cache_miss_tokens": 10522,
+            "prompt_tokens": 15130
+          },
+          "strict": [
+            16,
+            17,
+            20,
+            15
+          ]
+        },
+        "N": {
+          "all_four": 0,
+          "both": 10,
+          "calls": 20,
+          "completion_tokens": 28220,
+          "final": 4,
+          "median_seconds": 6.15,
+          "outcomes": {
+            "answered": 13,
+            "rejected": 3,
+            "socratic_prompt": 4
+          },
+          "peak_nano_usd": 63906480,
+          "prompt_cache_hit_tokens": 4480,
+          "prompt_cache_miss_tokens": 100052,
+          "prompt_tokens": 104532,
+          "session_median_seconds": 20.267,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 3,
+              "total_seconds": 32.222
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 19.655
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 17.317
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 34.652
+            },
+            {
+              "final_pass": false,
+              "passed_turns": 1,
+              "total_seconds": 20.267
+            }
+          ],
+          "simple": {
+            "calls": 3,
+            "completion_tokens": 503,
+            "median_seconds": 0.948,
+            "peak_nano_usd": 3770244,
+            "prompt_cache_hit_tokens": 4224,
+            "prompt_cache_miss_tokens": 10471,
+            "prompt_tokens": 14695
+          },
+          "strict": [
+            11,
+            13,
+            20,
+            8
+          ]
+        },
+        "R": {
+          "all_four": 2,
+          "both": 13,
+          "calls": 20,
+          "completion_tokens": 26897,
+          "final": 4,
+          "median_seconds": 4.704,
+          "outcomes": {
+            "direct": 20
+          },
+          "peak_nano_usd": 42208980,
+          "prompt_cache_hit_tokens": 55680,
+          "prompt_cache_miss_tokens": 31995,
+          "prompt_tokens": 87675,
+          "session_median_seconds": 20.052,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 29.278
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 1,
+              "total_seconds": 23.209
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 4,
+              "total_seconds": 18.965
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 4,
+              "total_seconds": 20.052
+            },
+            {
+              "final_pass": false,
+              "passed_turns": 2,
+              "total_seconds": 14.585
+            }
+          ],
+          "simple": {
+            "calls": 3,
+            "completion_tokens": 1075,
+            "median_seconds": 0.866,
+            "peak_nano_usd": 3294192,
+            "prompt_cache_hit_tokens": 2432,
+            "prompt_cache_miss_tokens": 6632,
+            "prompt_tokens": 9064
+          },
+          "strict": [
+            17,
+            14
+          ]
+        }
+      },
+      "items": {
+        "s1.1": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 3.833
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 20.176
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 3.833,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 7.264
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "21",
+            "seconds": 11.953
+          },
+          "images": 2,
+          "kind": "visual"
+        },
+        "s1.2": {
+          "B": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "1122",
+            "seconds": 3.499
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "21",
+            "seconds": 3.449
+          },
+          "M": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "1122",
+            "seconds": 3.499,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 2.594
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "21",
+            "seconds": 3.456
+          },
+          "images": 2,
+          "kind": "guide"
+        },
+        "s1.3": {
+          "B": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "1122",
+            "seconds": 4.981
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 5.173
+          },
+          "M": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "1122",
+            "seconds": 4.981,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "1121",
+            "seconds": 4.358
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 4.218
+          },
+          "images": 2,
+          "kind": "guide"
+        },
+        "s1.4": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2221",
+            "seconds": 13.416,
+            "shared_with": "M"
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 22.461
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2221",
+            "seconds": 13.416
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 18.006
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 9.651
+          },
+          "images": 2,
+          "kind": "visual"
+        },
+        "s2.1": {
+          "B": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "2222",
+            "seconds": 0.996
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "11",
+            "seconds": 2.817
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "2222",
+            "seconds": 0.996,
+            "shared_with": "B"
+          },
+          "N": {
+            "failure": "TUTOR_CITATION_MISMATCH",
+            "outcome": "rejected",
+            "reason": false,
+            "score": "0020",
+            "seconds": 1.64
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "12",
+            "seconds": 3.994
+          },
+          "images": 0,
+          "kind": "simple"
+        },
+        "s2.2": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 3.571
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 6.778
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 3.571,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2221",
+            "seconds": 7.126
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "11",
+            "seconds": 9.024
+          },
+          "images": 0,
+          "kind": "trace"
+        },
+        "s2.3": {
+          "B": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "2221",
+            "seconds": 1.725,
+            "shared_with": "M"
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "11",
+            "seconds": 3.562
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "2221",
+            "seconds": 1.725
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "1221",
+            "seconds": 2.354
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "21",
+            "seconds": 4.037
+          },
+          "images": 0,
+          "kind": "trace"
+        },
+        "s2.4": {
+          "B": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "2222",
+            "seconds": 2.154
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 7.192
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 7.108
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 8.535
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 6.154
+          },
+          "images": 0,
+          "kind": "trace"
+        },
+        "s3.1": {
+          "B": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "1221",
+            "seconds": 0.936
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "22",
+            "seconds": 0.606
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "1221",
+            "seconds": 0.936,
+            "shared_with": "B"
+          },
+          "N": {
+            "failure": "TUTOR_CITATION_MISMATCH",
+            "outcome": "rejected",
+            "reason": false,
+            "score": "0020",
+            "seconds": 0.673
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "22",
+            "seconds": 0.323
+          },
+          "images": 0,
+          "kind": "simple"
+        },
+        "s3.2": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 4.555,
+            "shared_with": "M"
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "12",
+            "seconds": 9.654
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 4.555
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1221",
+            "seconds": 5.752
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 8.279
+          },
+          "images": 2,
+          "kind": "visual"
+        },
+        "s3.3": {
+          "B": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 2.625
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 2.426
+          },
+          "M": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 2.625,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2221",
+            "seconds": 1.39
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 3.898
+          },
+          "images": 0,
+          "kind": "guide"
+        },
+        "s3.4": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1121",
+            "seconds": 5.692
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 5.354
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1121",
+            "seconds": 5.692,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2221",
+            "seconds": 9.502
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 6.465
+          },
+          "images": 0,
+          "kind": "trace"
+        },
+        "s4.1": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 9.68,
+            "shared_with": "M"
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "12",
+            "seconds": 5.972
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 9.68
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 6.548
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 8.268
+          },
+          "images": 2,
+          "kind": "visual"
+        },
+        "s4.2": {
+          "B": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 2.99
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 3.693
+          },
+          "M": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 2.99,
+            "shared_with": "B"
+          },
+          "N": {
+            "failure": "TUTOR_PROTOCOL_FAILURE",
+            "outcome": "rejected",
+            "reason": true,
+            "score": "0020",
+            "seconds": 3.062
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 2.036
+          },
+          "images": 2,
+          "kind": "guide"
+        },
+        "s4.3": {
+          "B": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "1122",
+            "seconds": 1.604
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "11",
+            "seconds": 5.125
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2221",
+            "seconds": 6.207
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1121",
+            "seconds": 17.795
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 4.361
+          },
+          "images": 0,
+          "kind": "trace"
+        },
+        "s4.4": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1221",
+            "seconds": 4.249
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "12",
+            "seconds": 5.645
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 2.806
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 7.247
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 5.387
+          },
+          "images": 0,
+          "kind": "trace"
+        },
+        "s5.1": {
+          "B": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "2222",
+            "seconds": 0.683
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "22",
+            "seconds": 0.941
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "2222",
+            "seconds": 0.683,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "2221",
+            "seconds": 0.948
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "22",
+            "seconds": 0.866
+          },
+          "images": 0,
+          "kind": "simple"
+        },
+        "s5.2": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 5.469
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 7.319
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 5.469,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1222",
+            "seconds": 8.087
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 5.366
+          },
+          "images": 2,
+          "kind": "visual"
+        },
+        "s5.3": {
+          "B": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 4.009
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 4.244
+          },
+          "M": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 4.009,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2122",
+            "seconds": 3.366
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "21",
+            "seconds": 3.307
+          },
+          "images": 1,
+          "kind": "guide"
+        },
+        "s5.4": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 5.757
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "21",
+            "seconds": 9.318
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 5.757,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1121",
+            "seconds": 7.866
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "11",
+            "seconds": 5.046
+          },
+          "images": 1,
+          "kind": "visual"
+        }
+      }
+    },
+    "development": {
+      "factor.0.B": {
+        "outcome": "answered",
+        "output": 7227,
+        "seconds": 27.493
+      },
+      "factor.0.P": {
+        "outcome": "answered",
+        "output": 4940,
+        "seconds": 18.6
+      },
+      "factor.0.fast": {
+        "outcome": "answered",
+        "output": 431,
+        "seconds": 2.335
+      },
+      "factor.0.lean": {
+        "outcome": "answered",
+        "output": 2362,
+        "seconds": 10.899
+      },
+      "factor.0.lite": {
+        "outcome": "answered",
+        "output": 434,
+        "seconds": 2.785
+      },
+      "factor.1.B": {
+        "outcome": "answered",
+        "output": 4911,
+        "seconds": 21.193
+      },
+      "factor.1.P": {
+        "outcome": "answered",
+        "output": 4054,
+        "seconds": 17.127
+      },
+      "factor.1.detail": {
+        "outcome": "answered",
+        "output": 4833,
+        "seconds": 21.881
+      },
+      "factor.1.fast": {
+        "outcome": "answered",
+        "output": 313,
+        "seconds": 1.975
+      },
+      "factor.1.lean": {
+        "outcome": "answered",
+        "output": 2832,
+        "seconds": 13.049
+      },
+      "factor.1.lite": {
+        "outcome": "answered",
+        "output": 459,
+        "seconds": 2.747
+      },
+      "factor.2.B": {
+        "outcome": "answered",
+        "output": 2055,
+        "seconds": 8.541
+      },
+      "factor.2.P": {
+        "outcome": "answered",
+        "output": 3045,
+        "seconds": 12.316
+      },
+      "factor.2.fast": {
+        "outcome": "answered",
+        "output": 439,
+        "seconds": 1.981
+      },
+      "factor.2.lean": {
+        "outcome": "answered",
+        "output": 1498,
+        "seconds": 5.873
+      },
+      "factor.2.lite": {
+        "outcome": "answered",
+        "output": 313,
+        "seconds": 1.438
+      },
+      "factor.3.B": {
+        "outcome": "socratic_prompt",
+        "output": 1019,
+        "seconds": 5.063
+      },
+      "factor.3.P": {
+        "outcome": "socratic_prompt",
+        "output": 1012,
+        "seconds": 5.329
+      },
+      "factor.3.context": {
+        "outcome": "socratic_prompt",
+        "output": 570,
+        "seconds": 3.078
+      },
+      "factor.3.fast": {
+        "outcome": "socratic_prompt",
+        "output": 38,
+        "seconds": 0.783
+      },
+      "factor.3.lean": {
+        "outcome": "socratic_prompt",
+        "output": 856,
+        "seconds": 4.044
+      },
+      "factor.3.lite": {
+        "outcome": "socratic_prompt",
+        "output": 54,
+        "seconds": 0.856
+      },
+      "isolate.0.0.0": {
+        "outcome": "answered",
+        "output": 669,
+        "seconds": 2.901
+      },
+      "isolate.0.0.1": {
+        "outcome": "answered",
+        "output": 164,
+        "seconds": 1.906
+      },
+      "isolate.0.1.0": {
+        "outcome": "answered",
+        "output": 651,
+        "seconds": 2.962
+      },
+      "isolate.0.1.1": {
+        "outcome": "answered",
+        "output": 124,
+        "seconds": 0.905
+      },
+      "isolate.1.0.0": {
+        "outcome": "answered",
+        "output": 2213,
+        "seconds": 9.396
+      },
+      "isolate.1.0.1": {
+        "outcome": "answered",
+        "output": 407,
+        "seconds": 1.821
+      },
+      "isolate.1.1.0": {
+        "outcome": "rejected",
+        "output": 1746,
+        "seconds": 6.952
+      },
+      "isolate.1.1.1": {
+        "outcome": "answered",
+        "output": 290,
+        "seconds": 1.441
+      },
+      "isolate.2.pin": {
+        "outcome": "answered",
+        "output": 742,
+        "seconds": 4.242
+      },
+      "isolate.2.prompt": {
+        "outcome": "answered",
+        "output": 975,
+        "seconds": 5.292
+      },
+      "isolate.2.without": {
+        "outcome": "answered",
+        "output": 1706,
+        "seconds": 8.105
+      }
+    },
+    "freeze": "3772e16ba11cac709cf72c055209cd3c39ad1fae0b6ee9f5957d829718bb4f87",
+    "hashes": {
+      "anonymized.json": "54892beb231d0e9d3f95d62e36759e877ae7c1aaeb46f8888620b402b51b0215",
+      "cases.json": "e3dc585c7df42b32d43ca40e929e7e946931e008078fcf009b16c8643eaada05",
+      "delivery": "6ae8998b9d21042777c696489e3e812536c75c5b7340642a2cd18a24879a4951",
+      "key.json": "7e573d843e41935d99ba684f4f4de875abab094142ab7ebb5e51917046443b69",
+      "notes.json": "a37f64f5e9df5b35da21ccf5eff348f02cadb259f1394a483aa93433b10d09a4",
+      "quality.json": "6a40dab8236834044fcc61d71782f86f9229d953acf99ae837ae46006e7b3100",
+      "rubric.json": "2f155201229bab1f3c978ecbc0be591bf17644da7d9663af32b86635b9fdb17f",
+      "sources.json": "9dd491d87433bc8d82b6a78d8c5f66090b11dd83acea74511f41297fbead478d",
+      "support.json": "0ea00507b49e6dbe044c2f343c4ea7f08c94584808ad863fa13347ba040e92a6"
+    },
+    "peak_nano_usd_per_token": {
+      "deepseek-flash": {
+        "completion_tokens": 1200,
+        "prompt_cache_hit_tokens": 6,
+        "prompt_cache_miss_tokens": 300
+      }
+    },
+    "provider_fingerprint_excluding_browser": "73542ed2c8053d571c85d712aa4ac397",
+    "request_set": "2f38860f47996e5c448dbe88211f35a8a3b6e182b09263226aff155e5b10c5bc",
+    "total": {
+      "calls": 117,
+      "completion_tokens": 164675,
+      "median_seconds": 4.555,
+      "peak_nano_usd": 301542936,
+      "prompt_cache_hit_tokens": 141056,
+      "prompt_cache_miss_tokens": 343622,
+      "prompt_tokens": 484678
+    },
+    "tutor_digest": "a16fe3bc5e2b66b754f456b0635befcf0e8519baaf17b958fa49a5391ce610c6",
+    "web": {
+      "calls": 1,
+      "completion_tokens": 974,
+      "failure": "TUTOR_PROTOCOL_FAILURE",
+      "last": 1797964296.3470337,
+      "median_seconds": 4.801,
+      "peak_nano_usd": 2375700,
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 4023,
+      "prompt_tokens": 4023,
+      "server_seconds": [
+        5.545
+      ],
+      "visible_ms": null
+    }
+  },
+  "final": {
+    "batches": {
+      "trial": {
+        "build": "ea63630eadce1f651c136a405b05f9fccce769d4d49ad3e1b59b0cf0d42420e6",
+        "calls": 47,
+        "cap": 60,
+        "completion_tokens": 56270,
+        "concurrency": 2,
+        "end": 1797966286.765638,
+        "finish": {
+          "stop": 47
+        },
+        "git": "50d2333206fa52c9e19f99bc9999c9eba2dc20b8",
+        "journal": "313d6fe9d69eae175d24361234482293509a6824e774bd1a226d9513faf34773",
+        "last": 1797964646.9708772,
+        "median_seconds": 4.429,
+        "peak_nano_usd": 103001124,
+        "prompt_cache_hit_tokens": 37504,
+        "prompt_cache_miss_tokens": 117507,
+        "prompt_tokens": 155011,
+        "start": 1797964486.7656376
+      }
+    },
+    "candidate": "50d2333206fa52c9e19f99bc9999c9eba2dc20b8",
+    "comparison": {
+      "groups": {
+        "B": {
+          "all_four": 0,
+          "both": 4,
+          "calls": 12,
+          "completion_tokens": 13507,
+          "final": 2,
+          "median_seconds": 4.844,
+          "outcomes": {
+            "answered": 7,
+            "rejected": 1,
+            "socratic_prompt": 4
+          },
+          "peak_nano_usd": 30705972,
+          "prompt_cache_hit_tokens": 3712,
+          "prompt_cache_miss_tokens": 48251,
+          "prompt_tokens": 51963,
+          "session_median_seconds": 21.144,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 21.144
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 22.892
+            },
+            {
+              "final_pass": false,
+              "passed_turns": 0,
+              "total_seconds": 15.825
+            }
+          ],
+          "simple": {
+            "calls": 2,
+            "completion_tokens": 206,
+            "median_seconds": 0.839,
+            "peak_nano_usd": 1715436,
+            "prompt_cache_hit_tokens": 256,
+            "prompt_cache_miss_tokens": 4889,
+            "prompt_tokens": 5145
+          },
+          "strict": [
+            7,
+            5,
+            12,
+            8
+          ]
+        },
+        "D": {
+          "all_four": 1,
+          "both": 10,
+          "calls": 12,
+          "completion_tokens": 14516,
+          "final": 3,
+          "median_seconds": 4.274,
+          "outcomes": {
+            "direct": 12
+          },
+          "peak_nano_usd": 19608888,
+          "prompt_cache_hit_tokens": 8448,
+          "prompt_cache_miss_tokens": 7130,
+          "prompt_tokens": 15578,
+          "session_median_seconds": 18.778,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 4,
+              "total_seconds": 18.778
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 3,
+              "total_seconds": 24.81
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 3,
+              "total_seconds": 13.813
+            }
+          ],
+          "simple": {
+            "calls": 2,
+            "completion_tokens": 561,
+            "median_seconds": 1.421,
+            "peak_nano_usd": 689400,
+            "prompt_cache_hit_tokens": 0,
+            "prompt_cache_miss_tokens": 54,
+            "prompt_tokens": 54
+          },
+          "strict": [
+            10,
+            10
+          ]
+        },
+        "M": {
+          "all_four": 0,
+          "both": 5,
+          "calls": 12,
+          "completion_tokens": 14593,
+          "final": 3,
+          "median_seconds": 5.915,
+          "outcomes": {
+            "answered": 7,
+            "rejected": 1,
+            "socratic_prompt": 4
+          },
+          "peak_nano_usd": 32091936,
+          "prompt_cache_hit_tokens": 3456,
+          "prompt_cache_miss_tokens": 48532,
+          "prompt_tokens": 51988,
+          "session_median_seconds": 21.144,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 21.144
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 22.892
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 1,
+              "total_seconds": 19.847
+            }
+          ],
+          "simple": {
+            "calls": 2,
+            "completion_tokens": 206,
+            "median_seconds": 0.839,
+            "peak_nano_usd": 1715436,
+            "prompt_cache_hit_tokens": 256,
+            "prompt_cache_miss_tokens": 4889,
+            "prompt_tokens": 5145
+          },
+          "strict": [
+            8,
+            6,
+            12,
+            8
+          ]
+        },
+        "N": {
+          "all_four": 1,
+          "both": 7,
+          "calls": 12,
+          "completion_tokens": 14783,
+          "final": 2,
+          "median_seconds": 4.293,
+          "outcomes": {
+            "answered": 7,
+            "rejected": 1,
+            "socratic_prompt": 4
+          },
+          "peak_nano_usd": 32222676,
+          "prompt_cache_hit_tokens": 4096,
+          "prompt_cache_miss_tokens": 48195,
+          "prompt_tokens": 52291,
+          "session_median_seconds": 24.932,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 4,
+              "total_seconds": 24.932
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 28.625
+            },
+            {
+              "final_pass": false,
+              "passed_turns": 1,
+              "total_seconds": 15.692
+            }
+          ],
+          "simple": {
+            "calls": 2,
+            "completion_tokens": 206,
+            "median_seconds": 0.839,
+            "peak_nano_usd": 1715436,
+            "prompt_cache_hit_tokens": 256,
+            "prompt_cache_miss_tokens": 4889,
+            "prompt_tokens": 5145
+          },
+          "strict": [
+            9,
+            7,
+            12,
+            10
+          ]
+        },
+        "R": {
+          "all_four": 0,
+          "both": 7,
+          "calls": 12,
+          "completion_tokens": 12341,
+          "final": 3,
+          "median_seconds": 4.268,
+          "outcomes": {
+            "direct": 12
+          },
+          "peak_nano_usd": 19582824,
+          "prompt_cache_hit_tokens": 21504,
+          "prompt_cache_miss_tokens": 15482,
+          "prompt_tokens": 36986,
+          "session_median_seconds": 15.897,
+          "sessions": [
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 15.897
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 2,
+              "total_seconds": 20.358
+            },
+            {
+              "final_pass": true,
+              "passed_turns": 3,
+              "total_seconds": 12.803
+            }
+          ],
+          "simple": {
+            "calls": 2,
+            "completion_tokens": 708,
+            "median_seconds": 1.441,
+            "peak_nano_usd": 1782600,
+            "prompt_cache_hit_tokens": 0,
+            "prompt_cache_miss_tokens": 3110,
+            "prompt_tokens": 3110
+          },
+          "strict": [
+            11,
+            7
+          ]
+        }
+      },
+      "items": {
+        "s1.1": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1221",
+            "seconds": 6.965
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 4.481
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1221",
+            "seconds": 6.965,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 11.192
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 5.13
+          },
+          "images": 2,
+          "kind": "visual"
+        },
+        "s1.2": {
+          "B": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2122",
+            "seconds": 3.18
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 3.275
+          },
+          "M": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2122",
+            "seconds": 3.18,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 1.963
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "21",
+            "seconds": 3.201
+          },
+          "images": 1,
+          "kind": "guide"
+        },
+        "s1.3": {
+          "B": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 3.625
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 4.132
+          },
+          "M": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 3.625,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2222",
+            "seconds": 3.898
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "21",
+            "seconds": 2.215
+          },
+          "images": 1,
+          "kind": "guide"
+        },
+        "s1.4": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 7.374,
+            "shared_with": "M"
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 6.89
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 7.374
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 7.879
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 5.351
+          },
+          "images": 2,
+          "kind": "trace"
+        },
+        "s2.1": {
+          "B": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "1121",
+            "seconds": 0.978
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "11",
+            "seconds": 1.949
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "1121",
+            "seconds": 0.978,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "1121",
+            "seconds": 0.978,
+            "shared_with": "B"
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "11",
+            "seconds": 2.374
+          },
+          "images": 0,
+          "kind": "simple"
+        },
+        "s2.2": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 10.916
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 14.487
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 10.916,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 17.399
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 8.388
+          },
+          "images": 2,
+          "kind": "visual"
+        },
+        "s2.3": {
+          "B": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2122",
+            "seconds": 1.78,
+            "shared_with": "M"
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 3.282
+          },
+          "M": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2122",
+            "seconds": 1.78
+          },
+          "N": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2122",
+            "seconds": 2.347
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "21",
+            "seconds": 4.429
+          },
+          "images": 1,
+          "kind": "guide"
+        },
+        "s2.4": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 9.218
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 5.092
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 9.218,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 7.901
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 5.167
+          },
+          "images": 1,
+          "kind": "trace"
+        },
+        "s3.1": {
+          "B": {
+            "failure": "TUTOR_CITATION_MISMATCH",
+            "outcome": "rejected",
+            "reason": false,
+            "score": "0020",
+            "seconds": 0.701
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "01",
+            "seconds": 0.892
+          },
+          "M": {
+            "failure": "TUTOR_CITATION_MISMATCH",
+            "outcome": "rejected",
+            "reason": false,
+            "score": "0020",
+            "seconds": 0.701,
+            "shared_with": "B"
+          },
+          "N": {
+            "failure": "TUTOR_CITATION_MISMATCH",
+            "outcome": "rejected",
+            "reason": false,
+            "score": "0020",
+            "seconds": 0.701,
+            "shared_with": "B"
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": false,
+            "score": "22",
+            "seconds": 0.508
+          },
+          "images": 0,
+          "kind": "simple"
+        },
+        "s3.2": {
+          "B": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1121",
+            "seconds": 7.315,
+            "shared_with": "M"
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 4.416
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1121",
+            "seconds": 7.315
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 6.406
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 4.107
+          },
+          "images": 2,
+          "kind": "visual"
+        },
+        "s3.3": {
+          "B": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2122",
+            "seconds": 6.063
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 5.812
+          },
+          "M": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2122",
+            "seconds": 6.063,
+            "shared_with": "B"
+          },
+          "N": {
+            "outcome": "socratic_prompt",
+            "reason": true,
+            "score": "2122",
+            "seconds": 4.622
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "21",
+            "seconds": 4.756
+          },
+          "images": 2,
+          "kind": "guide"
+        },
+        "s3.4": {
+          "B": {
+            "outcome": "answered",
+            "reason": false,
+            "score": "1122",
+            "seconds": 1.746
+          },
+          "D": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 2.693
+          },
+          "M": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "2222",
+            "seconds": 5.768
+          },
+          "N": {
+            "outcome": "answered",
+            "reason": true,
+            "score": "1122",
+            "seconds": 3.963
+          },
+          "R": {
+            "outcome": "direct",
+            "reason": true,
+            "score": "22",
+            "seconds": 3.432
+          },
+          "images": 1,
+          "kind": "visual"
+        }
+      }
+    },
+    "development": {},
+    "freeze": "6e9c468513f1a55bbda4b3b966120e26ef97c44d368705b49a53ed77f0baaaf5",
+    "hashes": {
+      "anonymized.json": "574ea53ceb92018bd59660d1b35caecf1f8d39ab359f34dc3f96735779475a00",
+      "cases.json": "dd2b87c18cffba202f8b119f4fbcf8a4906aaf14cf97443d3b595304487a7a8f",
+      "delivery": "2b4244cc7c4651032324169e62ce0b47e338f2cf8a25e2c513ea97e55fbf95a9",
+      "key.json": "3d5d6f41ad068fcc2f2ad88b4036a267724b8d161f866c2b611929fa232448b3",
+      "notes.json": "bac83e25f8c3ec3db18ac81c335e97a9d0c84c8da5143e27951d638479dd4a99",
+      "quality.json": "51b22e60ef1a619e9435bf4e98fb1be8ef2ece6e93747dcf84856f9578fa7ff6",
+      "rubric.json": "bdb28264d56b92bced3a608fcd17db10faa0928833589c395d339c0319587a8c",
+      "sources.json": "90e37d5321d89590ff0854b479faf04c761fe592aea62202d9fcdff11059577e",
+      "support.json": "73601d395937e6ebe1bb61fadab0586fedfbcd5ee20b5687b5dcd37f62e0c21b"
+    },
+    "peak_nano_usd_per_token": {
+      "deepseek-flash": {
+        "completion_tokens": 1200,
+        "prompt_cache_hit_tokens": 6,
+        "prompt_cache_miss_tokens": 300
+      }
+    },
+    "provider_fingerprint_excluding_browser": "73542ed2c8053d571c85d712aa4ac397",
+    "request_set": "3954f38492f04be05226db84b5605719fc1ce43b64c0be7ac3958212d8a93c39",
+    "total": {
+      "calls": 52,
+      "completion_tokens": 61496,
+      "median_seconds": 4.455,
+      "peak_nano_usd": 114909804,
+      "prompt_cache_hit_tokens": 38784,
+      "prompt_cache_miss_tokens": 136273,
+      "prompt_tokens": 175057
+    },
+    "tutor_digest": "ea63630eadce1f651c136a405b05f9fccce769d4d49ad3e1b59b0cf0d42420e6",
+    "web": {
+      "calculation": [
+        false,
+        false,
+        false,
+        true,
+        false
+      ],
+      "calls": 5,
+      "completion_tokens": 5226,
+      "last": 1797964725.566693,
+      "median_seconds": 6.13,
+      "peak_nano_usd": 11908680,
+      "pins": [
+        [
+          108000,
+          119000
+        ],
+        [
+          108000,
+          119000
+        ],
+        [
+          108000,
+          119000
+        ],
+        [],
+        []
+      ],
+      "playback": {
+        "count": 5,
+        "overflow": 0,
+        "seconds": 108
+      },
+      "prompt_cache_hit_tokens": 1280,
+      "prompt_cache_miss_tokens": 18766,
+      "prompt_tokens": 20046,
+      "reason": [
+        true,
+        true,
+        true,
+        true,
+        false
+      ],
+      "server_seconds": [
+        7.1,
+        3.617,
+        9.081,
+        7.693,
+        1.622
+      ],
+      "visible_ms": [
+        8239,
+        4600,
+        9631,
+        8127,
+        3089
+      ]
+    }
+  },
+  "off_peak_estimated_nano_usd": 208226370,
+  "total": {
+    "calls": 169,
+    "completion_tokens": 226171,
+    "median_seconds": 4.481,
+    "peak_nano_usd": 416452740,
+    "prompt_cache_hit_tokens": 179840,
+    "prompt_cache_miss_tokens": 479895,
+    "prompt_tokens": 659735
+  }
+}
