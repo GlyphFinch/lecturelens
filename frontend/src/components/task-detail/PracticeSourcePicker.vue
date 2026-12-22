@@ -75,6 +75,38 @@ function allowed(id: string) {
   return props.scope?.revision === props.revision
     && (props.scope.kind === "course" || props.scope.evidence_ids.includes(id));
 }
+// Only group citations already offered for this question. Silence is fine,
+// but a missing cue, duplicate timestamp or different text breaks the run.
+const runs = computed(() => {
+  if (!chooseSubset || !props.transcript?.length || props.stale) return [];
+  const byTime = new Map<string, Line | null>();
+  for (const line of visible.value) {
+    if (!proposed.has(line.evidence_id) || (line.source_type && line.source_type !== "SUBTITLE")) continue;
+    const key = JSON.stringify([line.start_ms, line.end_ms]);
+    byTime.set(key, byTime.has(key) ? null : line);
+  }
+  const times = props.transcript.map(row => JSON.stringify([row.startMillis, row.endMillis]));
+  const unique = new Map<string, boolean>();
+  for (const key of times) unique.set(key, !unique.has(key));
+  const groups: Line[][] = [];
+  let group: Line[] = [];
+  for (const [index, row] of props.transcript.entries()) {
+    const key = times[index]!;
+    const line = unique.get(key) && byTime.get(key);
+    if (!line || !allowed(line.evidence_id) || line.text !== row.sourceText.replace(/\s+/g, " ").trim()) {
+      group = [];
+      continue;
+    }
+    if (!group.length) groups.push(group);
+    group.push(line);
+  }
+  return groups.filter(lines => lines.length > 1 && lines.length <= MAX_SCOPE_SEGMENTS).map(lines => {
+    const keys = lines.map(line => line.evidence_id);
+    const selected = keys.every(id => ids.value.includes(id));
+    const selection = selected ? ids.value.filter(id => !keys.includes(id)) : [...new Set([...ids.value, ...keys])];
+    return { start: lines[0]!, end: lines.at(-1)!, count: lines.length, selected, selection };
+  });
+});
 function locked(line: Line) {
   return props.disabled || props.stale || line.evidence_id === anchor.value
     || (!ids.value.includes(line.evidence_id) && (!allowed(line.evidence_id) || ids.value.length >= MAX_SCOPE_SEGMENTS));
@@ -269,6 +301,14 @@ defineExpose({ expand });
       <legend v-if="chooseSubset">只勾选想练的内容，最多 {{ MAX_SCOPE_SEGMENTS }} 段。</legend>
       <legend v-else-if="isSubtitle || !request">仅用勾选的 {{ ids.length }} 段原文出题</legend>
       <legend v-else>不相关的原文可以取消勾选。</legend>
+      <div v-if="runs.length" class="source-runs" role="group" aria-label="按相邻字幕选择">
+        <button v-for="run in runs" type="button" :key="run.start.evidence_id"
+          :aria-pressed="run.selected" :disabled="disabled || stale || Boolean(pending) || run.selection.length > MAX_SCOPE_SEGMENTS"
+          @click="ids = run.selection">
+          {{ run.selected ? '移除' : '加入' }} {{ clock(run.start.start_ms) }}–{{ clock(run.end.end_ms) }} · {{ run.count }} 段
+        </button>
+        <button v-if="ids.length" type="button" @click="finishSelection">选好了，返回目标</button>
+      </div>
       <PracticePassageSearch v-if="scope?.kind === 'course' && scope.revision === revision && !stale && transcript?.length && !missing.length"
         :goal="goal ?? ''" :selected-text="selectedText" :transcript="transcript" :disabled="disabled || Boolean(pending)" @inspect="inspectMatch" />
       <p v-if="pending === 'search'" role="status">正在核对原文和课程版本…</p>
@@ -322,6 +362,9 @@ defineExpose({ expand });
 </template>
 
 <style scoped>
+.source-runs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.source-runs button { background: var(--color-surface, white); padding: 4px 9px; border-radius: 8px; }
+.source-runs button[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
 .practice-sources { margin-block: 3px; }
 .practice-sources summary { cursor: pointer; line-height: 1.8; padding-block: 5px; font-weight: 600; }
 .edit-label { color: var(--color-brand); font-size: 13px; margin-left: 8px; white-space: nowrap; }

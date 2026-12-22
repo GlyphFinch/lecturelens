@@ -1235,3 +1235,30 @@ it("separates a reviewed reference from the course citations and narrows an expl
   await w.get("form").trigger("submit"); await flushPromises();
   expect(submitTutorTurn).toHaveBeenCalledWith("ref", "s1", expect.objectContaining({ frames_only: true }));
 });
+
+it("checks the active variant and drafts a challenge without sending or leaking the attempt", async () => {
+  const personal = { configured: true, remaining: 5, unsettled: false, max_frames: 3 };
+  const guided = { topic_id: "item", expected_version: 3, focus: "adaptive" } as const;
+  const first: TutorTurn = { ...turn, guided, next_action: { kind: "practice", text: "Compare 4 with 9" } };
+  const second: TutorTurn = { ...first, ordinal: 2, turn_id: "t2", next_action: { kind: "question", text: "Take 11?" } };
+  vi.mocked(getTutorSession).mockResolvedValueOnce({ session, turns: [first, second], personal, provider_mode: "personal-flash" });
+  vi.mocked(listTutorSessions).mockResolvedValue({ sessions: [session], revision: 7, supports_focus: true,
+    supports_passage: true, provider_mode: "personal-flash", personal });
+  const read = vi.spyOn(learningPlan, "readTopic").mockResolvedValue({
+    topic: { topic_id: "item", version: 3, revision: 7, question: "Original task", answer_version: 2,
+      supports_adaptive: true, supports_comparison: true, origin: { sources: [], answer_text: "Private answer" } },
+    history: [{ reflection: "Second", version: 3 }, { reflection: "First", version: 2 }],
+  } as unknown as learningPlan.TopicHistory);
+  try {
+    const w = mount(CourseTutorPanel, { props: { taskId: "course", lesson: true } });
+    wrappers.push(w);
+    await flushPromises();
+    expect(w.findAll(".verify-step")).toHaveLength(1);
+    expect(w.get(".verify-step").text()).toContain("Compare 4 with 9");
+    await click(w, "指出矛盾，起草追问");
+    expect(w.get("textarea").element.value).toContain("题设有矛盾");
+    expect(w.get(".guide").text()).toContain("最近一道变式");
+    expect(w.text()).not.toMatch(/Private answer|Original task/);
+    expect(submitTutorTurn).not.toHaveBeenCalled();
+  } finally { read.mockRestore(); }
+});

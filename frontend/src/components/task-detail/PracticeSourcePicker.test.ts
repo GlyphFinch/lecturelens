@@ -228,3 +228,27 @@ it("jumps directly to a later occurrence without contacting the gateway or chang
   expect(studyPassage).not.toHaveBeenCalled();
   expect(picker.emitted("update:modelValue")).toBeUndefined();
 });
+
+it("groups only adjacent original citations and preserves explicit choices and scope", async () => {
+  const extra = Array.from({ length: MAX_SCOPE_SEGMENTS }, (_, i) => ({
+    ...end, evidence_id: "extra-" + i, start_ms: 9000 + i, end_ms: 9001 + i,
+  }));
+  const picker = open({ transcript, request: { ...request, sources: [after, source, ...extra] }, modelValue: ["extra-0"] });
+  const run = () => picker.get(".source-runs button");
+  expect(run().text()).toContain("2 段");
+  await run().trigger("click");
+  expect(picker.emitted("update:modelValue")).toEqual([[["extra-0", "a", "b"]]]);
+  await picker.setProps({ modelValue: ["a", "b", "extra-0"] });
+  await run().trigger("click");
+  expect(picker.emitted("update:modelValue")?.at(-1)).toEqual([["extra-0"]]);
+  await picker.setProps({ modelValue: extra.slice(1).map(line => line.evidence_id) });
+  expect(run().attributes("disabled")).toBeDefined();
+  await picker.setProps({ transcript: [transcript[0]!, transcript[2]!, transcript[1]!] });
+  expect(picker.find(".source-runs").exists()).toBe(false);
+  await picker.setProps({ transcript: [transcript[0]!, ...transcript] });
+  expect(picker.find(".source-runs").exists()).toBe(false);
+  await picker.setProps({ transcript, scope: { ...scope, kind: "segments", evidence_ids: ["a"] } });
+  expect(picker.find(".source-runs").exists()).toBe(false);
+  await picker.setProps({ scope, stale: true });
+  expect(picker.find(".source-runs").exists()).toBe(false);
+});

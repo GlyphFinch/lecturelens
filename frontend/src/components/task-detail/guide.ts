@@ -34,7 +34,7 @@ export function prompts(pack: ResultLearningPackage | null | undefined, chapters
   const questions = previous?.insufficient
     ? ["这节课能确定哪些相关事实？还缺什么信息？", "请定位最接近这个问题的讲解，区分原话和推测。"]
     : previous && topic
-      ? [`刚才的推理在哪一步用到了「${topic}」？`, `请换个输入演示「${topic}」，停在关键一步让我判断。`]
+      ? [`关于「${topic}」，最容易混淆的两个概念是什么？请结合原课区分。`, `请换个输入演示「${topic}」，停在关键一步让我判断。`]
       : previous
         ? ["能用课程里的另一个例子解释刚才的问题吗？", "刚才讲到的方法在什么情况下不适用？"]
         : [chapter && `「${chapter.title}」这一节解决了什么问题？请结合例子讲解。`,

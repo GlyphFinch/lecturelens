@@ -100,6 +100,12 @@ function lastGuidance(selection?: TutorTurn["guided"]) {
   return view.value?.turns.filter(t => t.status === "completed" && t.guided?.topic_id === selection.topic_id &&
     t.guided.expected_version === selection.expected_version && t.guided.focus === selection.focus && t.guided.previous_turn_id === selection.previous_turn_id).at(-1);
 }
+function latestVariant(step: TutorTurn["guided"]) {
+  if (step?.focus !== "adaptive") return;
+  return view.value?.turns.filter(t => t.status === "completed" && t.guided?.topic_id === step.topic_id &&
+    t.guided.expected_version === step.expected_version && t.guided.focus === "adaptive" &&
+    t.guided.previous_turn_id === step.previous_turn_id && t.next_action?.kind === "practice").at(-1)?.next_action?.text;
+}
 const priorGuidance = computed(() => lastGuidance(guide.value));
 const guidePrompt = computed(() => {
   if (!confirmed.value) return;
@@ -117,10 +123,7 @@ const guideNotice = computed(() => {
     : "发送问题、最新笔记、自评、原出处和从本课查到的相关原文。不发送当时的作答、原题、旧笔记或画面。";
   const history = guide.value.focus === "adaptive" && confirmed.value?.prior_path?.length
     ? "另参考本项过往的推理环节及提示后的表现。" : "";
-  if (priorGuidance.value && guide.value.focus === "adaptive" &&
-      view.value?.turns.some(t => t.guided?.topic_id === guide.value?.topic_id &&
-        t.guided?.expected_version === guide.value?.expected_version && t.guided?.focus === "adaptive" &&
-        t.next_action?.kind === "practice")) return "发送本次回复、最近一道变式及后续对话、所选出处" + images + "。不带入原题或笔记。" + history;
+  if (priorGuidance.value && latestVariant(guide.value)) return "发送本次回复、最近一道变式及后续对话、所选出处" + images + "。不带入原题或笔记。" + history;
   if (priorGuidance.value) return "发送本次回复、原题、本项辅导对话、所选出处" + images + history;
   if (guide.value.focus === "adaptive") return "发送问题、原题、最近两次笔记、自评和所选出处" + images +
     (guide.value.previous_turn_id ? "，以及下方列出的上轮辅导记录" : "") + "。不发送当时的作答。" + history;
@@ -445,7 +448,12 @@ function nextStep(turn: TutorTurn) {
   }
 }
 const responseBlocked = computed(() => busy.value || !!pending.value || exhausted.value || !!guide.value || !!activeTurn.value);
-async function respond(turn: TutorTurn, switchApproach = false) {
+function currentProblem(turn: TutorTurn) {
+  const step = turn.guided;
+  return latestVariant(step) ?? (step && plan?.list.value?.topics.find(t => t.topic_id === step.topic_id &&
+    t.revision === view.value?.session.revision && t.version === step.expected_version)?.question);
+}
+async function respond(turn: TutorTurn, intent?: "switch" | "verify") {
   if (!turn.guided || !view.value || lastGuidance(turn.guided) !== turn || responseBlocked.value) return;
   const version = epoch;
   try {
@@ -456,8 +464,10 @@ async function respond(turn: TutorTurn, switchApproach = false) {
       return;
     }
     attachGuidance({ ...guidance(topic), ...turn.guided }, true);
-    if (switchApproach && guide.value && !draft.value.trim()) {
-      draft.value = "我还不知道从哪里开始。请换一种讲法，先示范一个小步骤，再让我自己试。";
+    if (intent && guide.value && !draft.value.trim()) {
+      draft.value = intent === "verify"
+        ? "刚才这一步似乎和题设有矛盾。请先核对当前练习和你的假设，再给我一个符合题设的提示，先不要给出答案。"
+        : "我还不知道从哪里开始。请换一种讲法，先示范一个小步骤，再让我自己试。";
     }
   } catch (reason) { if (version === epoch) error.value = planNotice(reason); }
 }
@@ -1070,8 +1080,16 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
                 type="button" :disabled="responseBlocked" @click="respond(turn)">直接回答变式</button>
               <button v-if="turn.next_action.kind === 'replay' && lastGuidance(turn.guided) === turn" type="button"
                 :disabled="responseBlocked" @click="respond(turn)">说说回看后的想法</button>
-              <button v-if="turn.guided?.focus === 'adaptive' && lastGuidance(turn.guided) === turn"
-                type="button" :disabled="responseBlocked || Boolean(draft.trim())" @click="respond(turn, true)">还没懂，换种讲法</button>
+              <template v-if="turn.guided?.focus === 'adaptive' && lastGuidance(turn.guided) === turn">
+                <button type="button" :disabled="responseBlocked || Boolean(draft.trim())" @click="respond(turn, 'switch')">还没懂，换种讲法</button>
+                <details class="verify-step">
+                  <summary>核对题设与提示</summary>
+                  <LessonAnswer v-if="currentProblem(turn)" :text="currentProblem(turn)!" />
+                  <p v-else>请从计划查看当前题目。</p>
+                  <small>AI 提示可能出错。检查每一步是否符合题设。</small>
+                  <button type="button" :disabled="responseBlocked || Boolean(draft.trim())" @click="respond(turn, 'verify')">指出矛盾，起草追问</button>
+                </details>
+              </template>
             </aside>
             <button v-if="turn === latestTurn && relatedReview" class="related-review" type="button"
               @click="plan?.recall(relatedReview)">
@@ -1348,6 +1366,9 @@ summary { width: fit-content; cursor: pointer; color: var(--color-brand-strong);
 .guide-task { margin-block: 12px; min-width: 0; color: var(--color-ink); }
 .next-action, .guide { background: var(--color-brand-soft); padding: 12px; border-radius: 12px; color: var(--color-ink); font-size: 14px; }
 .next-action { margin: 10px 0; }
+.verify-step { border-top: 1px solid var(--color-border); padding-top: 6px; margin-top: 6px; }
+.verify-step summary { cursor: pointer; font-weight: 600; padding-block: 6px; }
+.verify-step small { display: block; }
 .next-action button, .guide button { font-weight: 650; color: var(--color-brand-strong); min-height: 32px; }
 .next-action button + button { margin-inline-start: 12px; }
 .guide { padding: 6px 10px; display: flex; align-items: center; gap: 10px; justify-content: space-between; }
