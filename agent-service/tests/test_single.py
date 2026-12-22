@@ -125,7 +125,7 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
         assert view["artifact"]["kind"] == "insufficient_evidence"
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
 def test_strict_selection_and_recovery_replay(setup, monkeypatch, version):
     from lecturelens_agent.study import single
 
@@ -855,3 +855,41 @@ def test_decision_is_separate_from_givens_and_rejections_never_publish_a_draft(o
         code = "SINGLE_EXERCISE_OFF_GOAL" if outcome in {"goal", "revealed"} else "SINGLE_EXERCISE_REJECTED"
         with pytest.raises(StudyError, match=code):
             compose(*inputs)
+
+
+@pytest.mark.parametrize(
+    "fault", [None, "prose", "open", "duplicate", "operator", "part", "spaces", "learner", "legacy"]
+)
+def test_diagnostic_uses_an_exact_code_line_not_a_model_rendering(fault):
+    from lecturelens_agent.study.single import GUIDANCE_VERSION, guide
+
+    line = "count -= delta;"
+    block = "```c\n    " + line + "\n```"
+    question = {"prose": line, "open": block[:-3], "duplicate": block + "\n" + block}.get(fault, block)
+    supplied = {"operator": "count += delta;", "part": "delta;", "spaces": "count  -= delta;"}.get(
+        fault, line
+    )
+    source = dict(
+        question=dict(question=question, guidance_version=8 if fault == "legacy" else GUIDANCE_VERSION),
+        answer_text="increases",
+    )
+
+    def call(messages, purpose, tools):
+        args = dict(
+            sources=["s1"],
+            method_quote="State",
+            task_quote="`" + supplied + "`",
+            learner_quote="`increases`" if fault == "learner" else "increases",
+            action="revise",
+            guiding_question="Which operation affects count?",
+        )
+        return dict(calls=[dict(name="guide_answer", arguments=args)])
+
+    inputs = (source, [dict(evidence_id="rule", text="State changes")], call, "real")
+    if fault:
+        with pytest.raises(StudyError, match="MODEL_FEEDBACK_CONTRACT"):
+            guide(*inputs)
+    else:
+        (obs,) = guide(*inputs)["observations"]
+        assert obs["observation"] == "From the question: " + line
+        assert obs["learner_quote"] == source["answer_text"]

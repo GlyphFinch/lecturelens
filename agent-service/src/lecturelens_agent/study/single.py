@@ -19,8 +19,8 @@ from .telemetry import traced_node
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Sources = Annotated[list[Text], Field(min_length=1, max_length=READ_PAGE)]
 SelectedSources = Annotated[list[Text], Field(min_length=1)]
-SOLUTION_VERSION = 11
-GUIDANCE_VERSION = 8
+SOLUTION_VERSION = 12
+GUIDANCE_VERSION = 9
 
 
 class Problem(Contract):
@@ -395,7 +395,7 @@ solve_problem example shape:
 )
 
 
-_PROTOCOLS[SOLUTION_VERSION] = (
+_PROTOCOLS[11] = (
     DecisionCase,
     _DESIGN
     + """Read the exact skill and boundary in the goal. A prior task or note is background.
@@ -590,7 +590,7 @@ If the teaching phrase spans a subtitle cut, select both cues.
 )
 
 
-_GUIDANCE[GUIDANCE_VERSION] = (
+_GUIDANCE[8] = (
     LinkedProbe,
     _GUIDANCE[7][1]
     + """For retain, ask about the same decision under a meaningful change: use a new state,
@@ -598,6 +598,27 @@ not a calculation of the final number, a repetition from class or a new skill. W
 is requested, ask which state would change first and leave the result open.
 """,
 )
+
+
+# v12 changes only the provenance check for a condition quoted from a code
+# block. Preserve both the request fingerprint and the old publication rule.
+_PROTOCOLS[SOLUTION_VERSION] = _PROTOCOLS[11]
+_GUIDANCE[GUIDANCE_VERSION] = _GUIDANCE[8]
+
+
+def _task_excerpt(question: str, quote: str, version: int) -> str:
+    if quote in question:
+        return quote
+    if version >= 9 and (match := re.fullmatch(r"`([^`\r\n]+)`", quote)):
+        # A model may render an entire statement as inline code. Only accept
+        # an exact, unique line in a closed fence. Never normalize operators,
+        # punctuation, internal whitespace, prose or the learner's submission.
+        candidate = match[1]
+        blocks = re.finditer(r"^```[^`\n]*\n(.*?)^```[ \t]*$", question, re.M | re.S)
+        lines = (line.strip() for block in blocks for line in block[1].split("\n"))
+        if sum(line == candidate for line in lines) == 1:
+            return candidate
+    raise StudyError("MODEL_FEEDBACK_CONTRACT")
 
 
 def language_hint(body, name):
@@ -740,7 +761,7 @@ def solution_fields(solution, indexed, version):
             [{"evidence_id": indexed[p.source]["evidence_id"], "quote": p.quote} for p in step.evidence]
             for step in solution.steps
         ]
-        fields["guidance_version"] = {4: 3, 5: 4, 6: 5, 7: 6, 8: 6, 9: 6, 10: 7, 11: GUIDANCE_VERSION}[
+        fields["guidance_version"] = {4: 3, 5: 4, 6: 5, 7: 6, 8: 6, 9: 6, 10: 7, 11: 8, 12: GUIDANCE_VERSION}[
             version
         ]
     if isinstance(solution, (WorkedSolution, SupportedSolution)):
@@ -849,8 +870,7 @@ def guide(source, rows, call, mode):
     if isinstance(reply, DiagnosticProbe):
         # Show the actual premise beside the attempt. Free-form credit can
         # accidentally endorse a mistaken premise before the student retries.
-        if reply.task_quote not in body["question"]:
-            raise StudyError("MODEL_FEEDBACK_CONTRACT")
+        task_quote = _task_excerpt(body["question"], reply.task_quote, version)
         if version >= 6:
             # Do not reproduce a withheld passage in the visible question.
             # The student's own terms and literal code remain available.
@@ -864,7 +884,7 @@ def guide(source, rows, call, mode):
                 if any(quote in body["course"][key] for key in reply.sources):
                     raise StudyError("MODEL_FEEDBACK_CONTRACT")
         chinese = re.search(r"[\u3400-\u9fff]", body["question"])
-        observation = ("对照题干：" if chinese else "From the question: ") + reply.task_quote
+        observation = ("对照题干：" if chinese else "From the question: ") + task_quote
     else:
         observation = reply.credit_or_starting_point
     cited = [row for label, row in indexed.items() if label in reply.sources]
