@@ -66,7 +66,7 @@ class Lecture:
         adaptive = "response_schema" in data
         assert obj["response_format"]["type"] == ("json_object" if adaptive else "text")
         self.requests.append(data)
-        ref, _, _, text = data["speech"][0]
+        ref, *_, text = data["speech"][0]
         result = dict(
             outcome="answered",
             steps=[dict(text="Check the first move.", support=[dict(ref=ref, quote=text)])],
@@ -514,8 +514,8 @@ def test_socratic_does_not_receive_instructions_to_give_the_conclusion(lab):
     system = state["messages"][0]["content"]
     assert "Do not show the correction" in system and "include it in full" not in system
     assert "EACH teaching point" not in system
-    style = auth.requests[-1]["reply_instructions"]
-    assert "下一步推断" in style and "正解" in style and "直接解答" not in style
+    assert "reply_instructions" not in auth.requests[-1]
+    assert "下一步推断" in system and "正解" in system and "直接解答" not in system
     assert command(lab, "GET")["turns"][0]["outcome"] == "socratic_prompt"
     auth.lesson_text = "[[e201]]\nCheck the units before comparing."
     command(lab, "TURN", client_turn_id="back", text="我查了高度。请讲解。", socratic=False)
@@ -543,3 +543,13 @@ def test_question_cannot_supply_its_own_standard_or_introduce_one_into_a_hint(la
     auth.rows[0] = line(0, "free a null pointer.")
     run(lab, "hint", "free(NULL)?", True)
     assert all("reference_check" not in request for request in auth.requests)
+
+
+def test_committed_turn_wakes_local_worker_but_replay_does_not(lab):
+    store, auth, runtime, _ = lab
+    submit(lab)
+    assert runtime.wake.is_set()
+    runtime.wake.clear()
+    assert submit(lab)["replayed"]
+    assert not runtime.wake.is_set()
+    assert len(store.candidates()) == 1 and not auth.requests

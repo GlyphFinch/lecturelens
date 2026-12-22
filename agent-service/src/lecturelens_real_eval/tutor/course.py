@@ -7,7 +7,7 @@ from psycopg.types.json import Jsonb
 from lecturelens_agent.study.errors import StudyError
 
 from .coaching import COACH, COACHING_VERSION, checked_guidance, coaching_request
-from .course_answer import LESSON, SCAFFOLD, TEACHER, VISUAL_CHECK, checked_answer
+from .course_answer import LESSON, SCAFFOLD, VISUAL_CHECK, checked_answer
 from .course_context import (
     TIME,
     choose,
@@ -30,6 +30,7 @@ from .course_reply import (
     TEXT_PROTOCOLS,
     LessonReply,
     checked_text,
+    conversation,
     lesson_map,
     request_style,
 )
@@ -220,22 +221,20 @@ class CourseTutor(LightTutorRuntime):
         guide = COACH
         protocol = None
         if not guided:
-            if turn["socratic"]:
-                protocol = CHECK_PROTOCOL
-                guide = SCAFFOLD + (VISUAL_CHECK if times else "")
+            protocol = CHECK_PROTOCOL if turn["socratic"] else PROTOCOL
+            if times:
+                guide = SCAFFOLD + VISUAL_CHECK if turn["socratic"] else LESSON + VISUAL_GUIDE + SOURCES
+                same_images = bool(
+                    times
+                    and history
+                    and history[-1].get("images") == times
+                    and history[-1].get("frame_times")
+                )
+                data["reply_instructions"] = request_style(
+                    turn, same_images=same_images, history=bool(history)
+                )
             else:
-                protocol = PROTOCOL
-                guide = (LESSON + VISUAL_GUIDE if times else TEACHER) + SOURCES
-            same_images = bool(
-                times and history and history[-1].get("images") == times and history[-1].get("frame_times")
-            )
-            data["reply_instructions"] = request_style(
-                turn,
-                same_images=same_images,
-                coverage=coverage,
-                history=bool(history),
-                examples=bool(data.get("dialogue_examples")),
-            )
+                guide, data = conversation(data, turn)
         messages = [{"role": "system", "content": guide}, {"role": "user", "content": encode(data)}]
         layout = False
         if times and not guided:

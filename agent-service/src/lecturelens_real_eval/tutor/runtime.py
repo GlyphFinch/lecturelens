@@ -112,6 +112,7 @@ class TutorRuntime:
         self.store, self.authority = store, authority
         self.provider = provider or MockTutor()
         self.stop = threading.Event()
+        self.wake = threading.Event()
         self.thread = None
 
     def initialize(self):
@@ -123,6 +124,7 @@ class TutorRuntime:
 
     def close(self):
         self.stop.set()
+        self.wake.set()
         if self.thread:
             self.thread.join(timeout=22)
 
@@ -135,7 +137,9 @@ class TutorRuntime:
                         self.execute(row)
             except Exception:  # noqa: BLE001 -- worker retries DB discovery, never unknown model I/O
                 pass
-            self.stop.wait(0.5)
+            # Other processes and abandoned leases still need periodic discovery.
+            self.wake.wait(0.5)
+            self.wake.clear()
 
     supports_focus = False
     supports_frames = False
@@ -154,6 +158,8 @@ class TutorRuntime:
         scope = command.model_dump()
         self.authority.read(scope)
         result = self.store.command(command)
+        if command.operation == "TURN" and not result.get("replayed"):
+            self.wake.set()
         # Authorization after reads prevents returning a cached history across a source race.
         self.authority.read(scope)
         if command.operation == "LIST" and self.supports_focus:

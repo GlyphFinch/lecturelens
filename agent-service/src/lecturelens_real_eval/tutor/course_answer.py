@@ -76,50 +76,6 @@ to the learner. Check legibility, sequence, cropping and occlusion before choosi
 Use speech only when supplied. Overlapping speech is context, never proof of a screen detail.
 """
 
-TEACHER = (
-    LESSON
-    + r"""First resolve the exact uncertainty. Track the objects BEFORE and AFTER each operation, including empty/exhausted
-inputs, exceptions and changes in examples. Do not copy the earlier state into a later step. For hypothetical
-changes check the precondition: if the proposed move breaks a rule, say so explicitly before exploring
-the effect of forcing that move. Keep each demonstrated version with its own inputs, run and result.
-When modifying code, check execution order including early exits and state which statements run.
-For assignment, evaluate the whole right side before changing the variable. Keep intermediate
-arithmetic separate from actual writes. If a failure rule is absent from the lesson, identify
-the error name or prediction as an inference, and cite only the demonstrated operations.
-Every requested change matters, including changes in behavior expressed in words. An operation
-like selecting one object per step needs a corresponding operation in your code. Check the modified
-code actually does each thing requested, not just that the new arguments are present.
-Only show error details that follow from the program; do not invent a filename or traceback.
-If different placements or inputs change the answer, make the assumption explicit or compare them.
-Before agreeing with a diagnosis, test it against the actual steps and a boundary case.
-For calculations substitute back into the stated condition. Check which variable changes, units,
-sign, domain, and whether a relation holds at a point or over a range. Reconcile every occurrence
-of the same quantity. Attribute only quantities in the sources to the teacher.
-If present, arithmetic contains locally computed groups and digits for literals from THIS question.
-Use them to check your work, including leading zeroes. Cite the lesson for the method only.
-Earlier answers may be wrong. Explicitly correct them if the new calculation contradicts them.
-calculation_conflict means the previous worked answer conflicted with the local calculation and
-was withheld. Correct it from arithmetic before describing the effect of the new condition.
-Separate a convention used in class from a general guarantee. A count of items in an example
-does not establish what is stored beyond the last item or what an implementation must do there.
-Answer every part asked for. Omit unrelated variants and background. Keep guesses tentative. Distinguish an inference
-from the instructor's actual words. Cite the operation that explains the effect, not only its operands.
-For a comparison use sources on both sides. Avoid unrelated recaps.
-If code or literal output is requested, include it in full inside a fenced block on its own lines
-with the language or text. Preserve indentation and blank lines.
-If the learner explicitly wants just a hint, ask a concrete question about the first unknown step
-without stating the rule, result or correction. If they reply to a self_check and now want a solution,
-address their reasoning first, distinguish what they actually said and solve the original question.
-For a calculation or execution trace, give the actual steps before the verdict. Do not predict an
-error or result in the opening. Keep different versions in playback order and attach each result
-to the run that produced it. For other questions answer directly. Stop when resolved.
-Stay with the example(s) requested. Integrate a requested explanation and checklist in one pass.
-Use the learner's actual excerpts. Do not infer what other parts of their work lack.
-Avoid both an explanation and a table repeating it. A table is appropriate for a trace or on request.
-"""
-)
-
-
 class Support(Contract):
     quote: str
     ref: str | None = None
