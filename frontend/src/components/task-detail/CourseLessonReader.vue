@@ -7,7 +7,8 @@ import { useTranscriptWindow } from "./useTranscriptWindow";
 import { usePlan } from "./learningPlan";
 import type { ReviewMark } from "../../api/learningPlan";
 import PassageSummary from "./PassageSummary.vue";
-import { studyPassage, type PassageLine, type PracticeRequest } from "../../api/study";
+import { resolvePassage } from "./resolvePassage";
+import type { PassageLine, PracticeRequest } from "../../api/study";
 import { mayHaveLostCourseAccess } from "../../api/courseAccess";
 import CourseChaptersPanel from "../CourseChaptersPanel.vue";
 import type { ResultSubtitleSegment, TaskResultResponse } from "../../types/result";
@@ -79,6 +80,19 @@ function recallLine(row: ResultSubtitleSegment) {
 const translated = computed(() => !props.demoTranslations && rows.value.some(row => row.translation));
 const language = computed(() => translated.value ? preference.value : "original");
 const query = ref("");
+const searchBox = ref<HTMLInputElement>();
+async function findTerm(term: string) {
+  readerView.value = "transcript";
+  query.value = term;
+  await nextTick();
+  searchBox.value?.focus();
+  await reveal(0);
+}
+function showTranscript() {
+  readerView.value = "transcript";
+  resume();
+}
+defineExpose({ findTerm, showTranscript });
 watch(language, value => emit("language", value), { immediate: true });
 const keyword = computed(() => query.value.trim().toLowerCase());
 const matches = computed(() => keyword.value ? rows.value.filter(row =>
@@ -105,20 +119,18 @@ async function prepare(row: ResultSubtitleSegment, summarize = false) {
   resolving.value = row.segmentIndex;
   passageError.value = "";
   try {
-    const passage = await studyPassage(taskId, row.startMillis, row.endMillis);
+    const passage = await resolvePassage(taskId, row);
     if (generation !== currentRequest) return;
-    const anchors = passage.sources.filter(line => line.start_ms === row.startMillis && line.end_ms === row.endMillis);
-    const anchor = anchors[0];
-    if (anchors.length !== 1 || !anchor || anchor.text !== row.sourceText.replace(/\s+/g, " ").trim()) {
+    if (!passage) {
       passageError.value = "这句原文已变化，请重新加载字幕后再选。";
       return;
     }
     if (summarize) {
-      summary.value = { ...passage, anchorId: anchor.evidence_id };
+      summary.value = passage;
       return;
     }
     emit("practice", { ...passage, taskId, origin: "subtitle", anchorMs: row.startMillis,
-      anchorId: anchor.evidence_id, question: "用这段课里的方法出一道新例题，让我解释关键一步。" });
+      question: "用这段课里的方法出一道新例题，让我解释关键一步。" });
   } catch (failure) {
     if (generation !== currentRequest) return;
     passageError.value = (failure as { response?: { status?: number } })?.response?.status === 503
@@ -157,6 +169,12 @@ watch([readerKey, rows, () => props.visible], async () => {
   await nextTick();
   if (props.visible && !keyword.value && reading.value) restoreLine(saved?.line);
 }, { immediate: true });
+const panelKey = computed(() => lessonKey(props.userId, props.taskId, "reader-view"));
+watch(panelKey, key => {
+  const panel = readLesson(key);
+  readerView.value = panel === "chapters" || (panel === "materials" && learning.value) ? panel : "transcript";
+}, { immediate: true });
+watch(readerView, value => writeLesson(panelKey.value, value));
 watch([following, preference], () => nextTick(rememberLine), { flush: "post" });
 const clock = (time: number) => formatMillisToClock(time).replace(/^00:/, "");
 function showCurrent() {
@@ -244,7 +262,7 @@ function seek(milliseconds: number) {
       <template v-if="rows.length">
         <div class="search">
           <Search aria-hidden="true" />
-          <input type="search" v-model="query" aria-label="搜索字幕" :placeholder="translated ? '搜索原文或译文' : '搜索字幕原文'" />
+          <input ref="searchBox" type="search" v-model="query" aria-label="搜索字幕" :placeholder="translated ? '搜索原文或译文' : '搜索字幕原文'" />
           <small v-if="!keyword && estimated" title="部分字幕按音频区间或语速定位，回看时可能存在偏差。">含估算时间</small>
           <small v-if="keyword" role="status">{{ matches.length ? matches.length + ' 处匹配' : '未找到匹配字幕' }}</small>
           <button v-if="query" type="button" @click="query = ''">清除</button>

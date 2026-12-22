@@ -198,6 +198,8 @@ try {
       await search.blur();
       await capture('library');
       await button('进入学习').click();
+      await expect(button('导学')).toHaveAttribute('aria-pressed', 'true');
+      if (mobile) await button('课程').click();
       await page.locator('video').waitFor();
       await page.locator('.lesson-scrubber').press('End');
       await button('双语').click();
@@ -230,7 +232,7 @@ try {
       await subtitlesInput.fill('logarithmic');
       await button('查看全部章节').click();
       await capture('chapters');
-      await page.getByRole('button', { name: /走一遍/ }).click();
+      await page.locator('.chapter-rail').getByRole('button', { name: /走一遍/ }).click();
       await expect.poll(() => video.evaluate(v => v.currentTime)).toBe(64);
       const overlay = page.locator('.video-card__subtitle-overlay');
       await expect(overlay).toContainText(translations[4].translatedText.slice(0, 4));

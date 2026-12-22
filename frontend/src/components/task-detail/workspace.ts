@@ -1,13 +1,14 @@
 import type { TaskEventPayload } from "../../types/task";
 import { formatApiTimestamp } from "../../utils/time";
 
-export type CourseWorkspace = "plan" | "tutor" | "notes" | "flashcards" | "overview" | "content" | "study" | "qa" | "agent" | "files" | "technical";
+export type CourseWorkspace = "guide" | "plan" | "tutor" | "notes" | "flashcards" | "overview" | "content" | "study" | "qa" | "agent" | "files" | "technical";
 
-export const LEARNING_MODES = ["tutor", "notes", "agent", "flashcards", "plan"] as const;
+export const LEARNING_MODES = ["guide", "tutor", "notes", "agent", "flashcards", "plan"] as const;
 export type LearningWorkspace = (typeof LEARNING_MODES)[number] | "qa";
 export const DEFAULT_LEARNING_WORKSPACE = "agent";
 
 export const WORKSPACE_ITEMS: Array<{ value: CourseWorkspace; label: string }> = [
+  { value: "guide", label: "课程导学" },
   { value: "tutor", label: "Tutor 对话" },
   { value: "notes", label: "个人笔记" },
   { value: "agent", label: "学习助手" },

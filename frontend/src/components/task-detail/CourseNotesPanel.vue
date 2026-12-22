@@ -231,7 +231,14 @@ async function focusEditor() {
   await nextTick();
   editor.value?.focus();
 }
-defineExpose({ prepareCitation, focusEditor });
+function fromGuide(prompt: string, ms?: number) {
+  if (!props.citation && prepareCitation(prompt)) {
+    // A whole-course concept should not inherit an unrelated playhead.
+    frozen.value = ms === undefined ? null : { kind: "playback", milliseconds: ms };
+  } else status.value = "已保留原草稿和出处，请保存或取消后再从导学添加。";
+  void focusEditor();
+}
+defineExpose({ prepareCitation, focusEditor, fromGuide });
 </script>
 
 <template>

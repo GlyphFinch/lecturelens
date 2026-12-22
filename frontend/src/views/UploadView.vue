@@ -275,7 +275,7 @@ async function createTask() {
   <main class="upload-page page-container">
     <PageHeading
       title="上传课程视频"
-      description="上传后确认原视频，再开始准备课程材料。"
+      description="先上传并预览，确认授课语言后再开始处理。"
     >
       <template #actions><RouterLink class="text-link" to="/tasks">返回我的课程</RouterLink></template>
     </PageHeading>
@@ -357,7 +357,7 @@ async function createTask() {
       v-if="canCreateTask"
       class="upload-confirmation"
       title="确认原视频"
-      description="开始处理后，可在课程页查看材料进度。"
+      description="确认授课语言后进入学习工作台。课程处理可能调用付费模型。"
     >
       <VideoPlaybackCard
         :key="completedUploadId"
@@ -412,12 +412,13 @@ async function createTask() {
       </div>
     </SectionPanel>
     <aside v-else class="upload-next" aria-labelledby="upload-next-title">
-      <h2 id="upload-next-title">从视频到课程</h2>
+      <h2 id="upload-next-title">导入后，怎么学？</h2>
       <ol>
-        <li><strong>上传视频</strong>选择本地文件，确认后开始上传。</li>
-        <li><strong>确认语言</strong>预览视频，选择老师授课时使用的语言。</li>
-        <li><strong>准备课程</strong>点击「开始处理」，在课程页查看字幕生成进度。</li>
+        <li><strong>跟着原课读</strong>字幕就绪就能回听，遇到生词可对照双语字幕。</li>
+        <li><strong>从疑问开始</strong>看课程主线，选一段问助手，记下自己的理解。</li>
+        <li><strong>检验你的思路</strong>先回想，再核对。把还没想清楚的题留到下次。</li>
       </ol>
+      <p>建议使用带文字字幕的视频。助手与练习需要可用的模型连接。</p>
     </aside>
     </div>
   </main>
@@ -436,6 +437,7 @@ async function createTask() {
 .upload-workspace, .upload-confirmation { min-width: 0; box-shadow: none; }
 .upload-workspace { display: grid; gap: 16px; }
 .upload-next { padding: 28px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.upload-next p { margin: 18px 0 0; padding: 14px; background: var(--color-brand-soft); border-radius: 12px; color: var(--color-ink-soft); font-size: 14px; line-height: 1.6; }
 .upload-next h2 { margin: 0; font-size: 18px; }
 .upload-next ol { list-style: none; counter-reset: step; margin: 24px 0 0; padding: 0; }
 .upload-next li { position: relative; counter-increment: step; padding: 0 0 24px 48px; color: var(--color-ink-muted); line-height: 1.7; font-size: 14px; }

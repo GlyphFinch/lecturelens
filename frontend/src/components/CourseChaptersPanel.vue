@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { fetchCourseChapters, generateCourseChapters, toReadableCourseChapterError } from "../api/chapters";
+import { computed, toRef } from "vue";
+import { useChapters } from "./task-detail/lessonChapters";
 import type { CourseChapterResponse, CourseChapterUsage } from "../types/chapter";
 import { formatMillisRange, formatMillisToClock } from "../utils/time";
 
@@ -14,64 +14,11 @@ const emit = defineEmits<{
   seek: [startTimeMillis: number];
 }>();
 
-const chapters = ref<CourseChapterResponse[]>([]);
-const loading = ref(false);
-const generating = ref(false);
-const errorMessage = ref("");
-const requestVersion = ref(0);
-
+const { chapters, loading, generating, errorMessage, loadChapters, generateChapters } = useChapters(toRef(props, "taskId"), !!props.compact);
 const hasChapters = computed(() => chapters.value.length > 0);
 const chapterUsage = computed<CourseChapterUsage | null>(
   () => chapters.value.find((chapter) => chapter.usage !== null)?.usage ?? null,
 );
-
-watch(() => props.taskId, () => {
-  requestVersion.value += 1;
-  chapters.value = [];
-  loading.value = false;
-  generating.value = false;
-  errorMessage.value = "";
-  void loadChapters();
-}, { immediate: true });
-
-async function loadChapters() {
-  const currentTaskId = props.taskId;
-  if (!currentTaskId || loading.value || generating.value) return;
-  const version = requestVersion.value + 1;
-  requestVersion.value = version;
-  loading.value = true;
-  errorMessage.value = "";
-  try {
-    const nextChapters = await fetchCourseChapters(currentTaskId);
-    if (version !== requestVersion.value || props.taskId !== currentTaskId) return;
-    chapters.value = nextChapters;
-  } catch (error) {
-    if (version === requestVersion.value && props.taskId === currentTaskId) errorMessage.value = toReadableCourseChapterError(error);
-  } finally {
-    if (version === requestVersion.value && props.taskId === currentTaskId) loading.value = false;
-  }
-}
-
-async function generateChapters() {
-  const currentTaskId = props.taskId;
-  if (!currentTaskId || generating.value || loading.value) return;
-  const version = requestVersion.value + 1;
-  requestVersion.value = version;
-  generating.value = true;
-  errorMessage.value = "";
-  try {
-    const nextChapters = await generateCourseChapters(currentTaskId);
-    if (version !== requestVersion.value || props.taskId !== currentTaskId) return;
-    chapters.value = nextChapters;
-    if (nextChapters.length === 0) {
-      errorMessage.value = "课程证据不足，暂时无法生成章节。";
-    }
-  } catch (error) {
-    if (version === requestVersion.value && props.taskId === currentTaskId) errorMessage.value = toReadableCourseChapterError(error);
-  } finally {
-    if (version === requestVersion.value && props.taskId === currentTaskId) generating.value = false;
-  }
-}
 
 function chapterTimeText(chapter: CourseChapterResponse): string {
   return chapter.timeText || formatMillisRange(chapter.startTimeMillis, chapter.endTimeMillis);

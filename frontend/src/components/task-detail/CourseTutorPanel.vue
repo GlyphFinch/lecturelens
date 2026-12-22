@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConversationTabs from "./ConversationTabs.vue";
 import LearningPath from "./LearningPath.vue";
 import { computed, onActivated, onBeforeUnmount, onDeactivated, nextTick, ref, watch } from "vue";
 import { cancelTutorTurn, continueTutorSession, createTutorSession, getTutorSession, listTutorSessions, submitTutorTurn } from "../../api/tutor";
@@ -10,6 +11,9 @@ import { randomUuid } from "../../utils/randomUuid";
 import { formatMillisRange, formatMillisToClock, frameClock } from "../../utils/time";
 import { replayCue, speechStep } from "./coachingReplay";
 import CoachingObservation from "./CoachingObservation.vue";
+import { prompts } from "./guide";
+import type { ResultLearningPackage } from "../../types/result";
+import type { CourseChapterResponse } from "../../types/chapter";
 import { MAX_TUTOR_QUESTION, tutorDrafts, type TutorRequest } from "./tutorDrafts";
 import { replayContext, type EvidenceSeekContext } from "./evidenceSeekGuard";
 
@@ -34,7 +38,7 @@ import CourseSourceCard from "./CourseSourceCard.vue";
 import { revealLessonItem } from "./lessonScroll";
 
 const props = defineProps<{ taskId: string; userId?: number; waitingMessage?: string; canNote?: boolean; lesson?: boolean; suggestionsVisible?: boolean; visualOnly?: boolean;
-  playbackMs?: number; pauseForQuestion?: () => number | undefined; courseTitle?: string; demoCourse?: { followups: string[]; questions: string[]; topics: Array<{ question: string; title: string }> } }>();
+  materials?: ResultLearningPackage | null; chapters?: CourseChapterResponse[]; playbackMs?: number; pauseForQuestion?: () => number | undefined; courseTitle?: string; demoCourse?: { followups: string[]; questions: string[]; topics: Array<{ question: string; title: string }> } }>();
 const emit = defineEmits<{ seek: [milliseconds: number, context: EvidenceSeekContext]; note: [milliseconds: number, context: EvidenceSeekContext, question?: string];
   replay: [milliseconds: number, context: EvidenceSeekContext]; practice: [request: TutorPractice]; lessonNote: []; courseQa: []; accessFailure: [] }>();
 const view = ref<TutorView | null>(null);
@@ -332,13 +336,17 @@ function practice(turn: TutorTurn, question = turn.learner_text, sources = textS
       ({ evidence_id, start_ms, end_ms, text, source_type })),
   });
 }
-const followups = computed(() => props.demoCourse?.followups ?? (view.value?.continuation || view.value?.turns.some(turn => turn.status === "completed") ? [
-  "能用课程里的另一个例子解释刚才的问题吗？",
-  "刚才讲到的方法在什么情况下不适用？",
-] : [
-  `《${props.courseTitle || "这门课"}》里的核心概念是什么？`,
-  "能带我走一遍这节课的例题吗？",
-]));
+const followups = computed(() => {
+  if (props.demoCourse) return props.demoCourse.followups;
+  const turn = lastCompleted.value;
+  const questions = prompts(props.materials, props.chapters ?? [],
+    turn ? turn.citations[0]?.start_ms ?? -1 : props.playbackMs ?? 0,
+    turn ? { question: turn.learner_text, answer: turn.answer ?? "", insufficient: turn.outcome === "insufficient_evidence" } : undefined);
+  if (questions.length) return questions;
+  return view.value?.continuation ? ["请用另一个例子解释这一步。"] : [
+    `《${props.courseTitle || "这门课"}》里的核心概念是什么？`, "能带我走一遍这节课的例题吗？",
+  ];
+});
 const outline = "按授课顺序梳理整节课。每个重要例子解决了什么问题，和前面有什么关系？请标出关键转折，方便我回看。";
 const canOutline = computed(() => personal.value && !props.visualOnly && !guide.value && !visual.value &&
   anchor.value === undefined && !view.value?.turns.length && !pending.value && !blocked.value);
@@ -453,7 +461,12 @@ async function respond(turn: TutorTurn, switchApproach = false) {
     }
   } catch (reason) { if (version === epoch) error.value = planNotice(reason); }
 }
-defineExpose({ compose, showLatest, prepareGuidance });
+const proposed = ref<{ question: string; ms?: number }>();
+const proposalNotice = ref("");
+function propose(question: string, ms?: number) {
+  proposed.value = { question, ms };
+}
+defineExpose({ compose, showLatest, prepareGuidance, propose });
 function title(question: string) {
   return props.demoCourse?.topics.find(topic => topic.question === question)?.title ?? question;
 }
@@ -530,6 +543,24 @@ watch([loading, requested, busy, activeTurn], ([loading, selection, busy, runnin
   }
   attachGuidance(selection);
 }, { flush: "post" });
+
+// Wait for reauthorization and draft restoration before applying a guide prompt.
+watch([proposed, loading], ([suggestion, loading]) => {
+  if (!suggestion || loading || !visible) return;
+  proposed.value = undefined;
+  if (busy.value || activeTurn.value || pending.value || guide.value || visual.value || draft.value.trim() ||
+      anchor.value !== undefined || blocked.value || error.value || exhausted.value || openCheck.value) {
+    proposalNotice.value = "已保留当前对话。请先处理已有内容，或新建对话后再从导学提问。";
+    return;
+  }
+  if (suggestion.question.length > MAX_TUTOR_QUESTION) {
+    proposalNotice.value = "要点超过提问长度，请用自己的话提问。";
+    return;
+  }
+  compose(suggestion.question, suggestion.ms);
+  draft.value = suggestion.question;
+}, { flush: "post" });
+watch([draft, view], () => { proposalNotice.value = ""; });
 
 function saveEditor() {
   if (editorId === undefined || !drafts || blocked.value) return;
@@ -815,7 +846,7 @@ function seek(c: Citation, action: "seek" | "note" = "seek", question?: string) 
   else emit("seek", c.start_ms, context);
 }
 watch([() => props.taskId, () => props.userId, () => !!props.waitingMessage], () => {
-  clearEditor(); requested.value = undefined; drafts = undefined; draftIds.value.clear();
+  proposed.value = undefined; proposalNotice.value = ""; clearEditor(); requested.value = undefined; drafts = undefined; draftIds.value.clear();
   continuing = undefined; supportsContinuation.value = false;
   supportsFrameSearch.value = supportsFramesOnly.value = supportsFrameCrop.value = false;
   ++epoch; clearTimeout(timer); trialClosed.value = false; waitingForStartup = false;
@@ -831,7 +862,7 @@ onActivated(() => {
   if (conversation.value) conversation.value.scrollTop = readingPosition;
   if (activeTurn.value || ((personal.value || providerMode.value === "deepseek-flash") && !busy.value && !loading.value)) void refresh();
 });
-onDeactivated(() => { visible = false; requested.value = undefined; clearTimeout(timer); if (selectedSource.value?.replay || selectedSource.value?.citation.source_type === "FRAME") selectedSource.value = undefined; });
+onDeactivated(() => { visible = false; proposed.value = undefined; requested.value = undefined; clearTimeout(timer); if (selectedSource.value?.replay || selectedSource.value?.citation.source_type === "FRAME") selectedSource.value = undefined; });
 onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
 </script>
 
@@ -863,6 +894,10 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         aria-label="跳到最新一条" title="跳到最新一条" @click="showLatest(true)"><Bottom width="16" aria-hidden="true" /></button>
       <button type="button" :disabled="loading || busy || !!activeTurn || !!pending || blocked || trialEnded" @click="startNew">新对话</button>
     </header>
+    <div class="tutor-context">
+    <ConversationTabs v-if="!loading && !blocked && historyRevision !== undefined" :user-id="userId" :task-id="taskId"
+      :revision="historyRevision" :active="view?.session.session_id ?? ''" :titles="topicBySession" :drafts="draftIds"
+      :disabled="busy || !!activeTurn || !!pending" @choose="openSession" />
     <p v-if="personal" class="boundary">
       <template v-if="!personal.configured"><TutorModelSetup :key="taskId + '-' + userId" @pause="pauseForQuestion?.()" @configured="reloadModel" /> 后可以提问，或前往 <RouterLink to="/settings/models">模型管理</RouterLink>。</template>
       <template v-else-if="personal.unsettled && !activeTurn">有一笔请求仍待核对，已暂停新提问。</template>
@@ -873,6 +908,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
     </p>
     <p v-else-if="providerMode === 'deepseek-flash'" class="boundary"><template v-if="!trialEnded">{{ passageOnly ? "本次仅将问题和相邻原文发送给 DeepSeek。" : "提问、对话和相关课程片段会发送给 DeepSeek。" }}</template>{{ trialNotice }}</p>
     <p v-else-if="demoCourse || providerMode === 'mock-http'" class="boundary">演示助手使用预设回答，不调用外部模型。</p>
+    </div>
     <div ref="conversation" class="conversation-log" tabindex="0" role="region" aria-label="对话内容" @scroll.passive="rememberPosition">
       <div v-if="loading" class="conversation-skeleton" role="status"><span>正在打开对话…</span><div /><div /><div /></div>
       <p v-if="error" role="alert">{{ error }}
@@ -913,7 +949,11 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       </aside>
       <p v-else-if="!loading && !error && !view?.turns.length" class="tutor-empty">
         <SparkIcon />
-        <template v-if="visualOnly">
+        <template v-if="anchor !== undefined && !visual">
+          <strong>{{ anchorClock(anchor) }} · {{ passageOnly ? '只看本段' : '从这里开始' }}</strong>
+          {{ anchorPreview || (passageOnly ? '只参考相邻原文，不带入历史对话。' : '助手会结合这里的讲解和课程上下文回答。') }}
+        </template>
+        <template v-else-if="visualOnly">
           <strong>想弄懂哪一步？</strong>
           选中画面或自动查找后，可以问屏幕上的细节，也可以对比操作前后。
         </template>
@@ -1068,7 +1108,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         </li>
       </ol>
       <div v-if="(suggestionsVisible || demoCourse?.questions.length) && !loading && !blocked && !exhausted && !trialEnded && !activeTurn" class="followups">
-        <template v-if="suggestionsVisible && !openCheck && !latestTurn?.guided && !guide && !visualOnly && !visual && anchor === undefined">
+        <template v-if="suggestionsVisible && !openCheck && !latestTurn?.passage_only && !latestTurn?.frames_only && !latestTurn?.guided && !guide && !visualOnly && !visual && anchor === undefined">
           <h3>{{ view?.continuation || view?.turns.length ? "接着问" : "试试这样问" }}</h3>
           <button v-for="question in followups" :key="question" type="button" :disabled="busy || !!pending || hasQuestion"
             @click="compose(question)">{{ question }}</button>
@@ -1084,6 +1124,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       <p v-if="exhausted && !trialEnded" role="status">这段对话已达到上限。<template v-if="supportsContinuation && lastCompleted && !lastCompleted.guided && lastCompleted.outcome !== 'insufficient_evidence'">可以选一条回答继续追问，或</template><button type="button" @click="startNew">开启新对话</button></p>
     </div>
     <form v-if="!trialClosed || pending" class="lesson-compose" @submit.prevent="send">
+      <small v-if="proposalNotice" role="status">{{ proposalNotice }}</small>
       <small v-if="latestTurn?.guided && !guide && !pending" class="ordinary-prompt">另问课程 · 不带入计划辅导记录</small>
       <div v-if="guide" class="guide" role="status">
         <div>
@@ -1234,6 +1275,7 @@ h2, p { margin: 0; }
 .topic-actions :deep(.remember.editing) { flex: 1 0 100%; }
 .answer-block :deep(> code), .answer-block :deep(.reading-body > code) { padding: .12em .25em; color: #25457c; border-radius: 4px; background: #edf2fc; font-size: .93em; }
 .answer-byline small { font-size: 12px; font-weight: 500; color: var(--color-ink-soft); }
+.tutor-context { display: grid; gap: 6px; min-width: 0; }
 .boundary a, .boundary button { color: var(--color-brand-strong); }
 .boundary button { padding: 3px 6px; }
 .boundary { color: var(--color-ink-soft); font-size: 13px; line-height: 1.6; }
@@ -1271,7 +1313,7 @@ summary { width: fit-content; cursor: pointer; color: var(--color-brand-strong);
 .continuation button { color: var(--color-brand-strong); font-weight: 600; }
 .conversation-log { position: relative; display: grid; align-content: start; min-width: 0; gap: 14px; }
 .tutor--lesson .tutor-empty {
-  display: grid; gap: 8px; justify-items: center; text-align: center; padding: 28px 12px;
+  display: grid; gap: 8px; justify-items: center; text-align: center; padding: 18px 12px;
   background: linear-gradient(var(--color-brand-soft), transparent); font-size: 14px; line-height: 1.7;
 }
 .tutor-empty svg { font-size: 30px; color: var(--color-brand); }
@@ -1329,6 +1371,7 @@ summary { width: fit-content; cursor: pointer; color: var(--color-brand-strong);
 .lesson-actions .practice-shortcut { background: var(--color-brand-soft); border-color: transparent; font-weight: 650; }
 .followups { display: grid; gap: 8px; }
 .followups h3 { font-size: 13px; color: var(--color-ink-soft); margin: 0; }
+.followups button:hover { background: var(--color-brand-soft); }
 .followups button { text-align: start; color: var(--color-brand-strong); font-size: 14px; padding: 10px 12px; border-radius: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .followups summary { padding: 4px 0; font-size: 13px; }
 .followups__questions { display: grid; gap: 5px; padding-top: 4px; }
@@ -1368,12 +1411,12 @@ summary { width: fit-content; cursor: pointer; color: var(--color-brand-strong);
 .conversation-skeleton div:last-child { width: 85%; }
 @media (min-width: 1025px) {
   .tutor--lesson { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
-  .tutor--lesson:has(.boundary) { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .tutor--lesson:has(.tutor-context) { grid-template-rows: auto minmax(0, 1fr) auto; }
   .conversation-log { overflow: auto; scrollbar-width: thin; padding: 3px 8px 5px 3px; margin-inline: -3px -8px; }
   .conversation-log:has(.tutor-empty) { align-content: safe center; }
   .lesson-conversation .lesson-conversation__choose select { max-width: 100%; }
   .tutor--lesson .lesson-conversation { position: absolute; inset: 17px 22px auto 72px; align-items: start; pointer-events: none; }
-  .lesson-conversation__choose { margin-top: 24px; }
+  .lesson-conversation__choose { margin-top: 26px; }
   .lesson-conversation :is(select, button) { pointer-events: auto; }
   .lesson-conversation select { border: 0; padding: 0; background: transparent; }
 }
