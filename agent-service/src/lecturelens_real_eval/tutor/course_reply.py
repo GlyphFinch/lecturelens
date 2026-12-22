@@ -15,10 +15,11 @@ from .light import LIGHT_ABSTENTION, Reply
 from .numerals import answer_blocks, conflicting_result, conversions
 
 PROTOCOL = "passages-v11"
+SCREEN_PROTOCOL = "screen-speech-v1"
 PREVIOUS = "passages-v1"
 CHECK_PROTOCOL = "self-check-v3"
 _CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL)
-_ANNOTATED = ("passages-v9", "passages-v10", PROTOCOL)
+_ANNOTATED = ("passages-v9", "passages-v10", PROTOCOL, SCREEN_PROTOCOL)
 _CROSS_REFERENCES = ("passages-v8", *_ANNOTATED)
 _CURRENT_CUES = ("passages-v7", *_CROSS_REFERENCES)
 DIALOGUE_PROTOCOLS = ("passages-v5", "passages-v6", *_CURRENT_CUES, *_CHECKS)
@@ -40,7 +41,15 @@ class LessonReply(Reply):
         return text
 
 
-def _points(content, *, trailing_sources=True, inline_points=False, grouped=False):
+# A screen observation may have a spoken explanation attached to a clause.
+# Only consume a complete speech group before punctuation on that same line.
+# Never infer a frame address, or interpret markup in code as a citation.
+_SPOKEN = re.compile(
+    r"(?<=[^\s（])[ \t]*(?P<paren>（)?\[\[(?P<refs>e[0-9]+(?:[ \t]+e[0-9]+)*)\]\](?(paren)）)(?=[。！？；，,.!?;])"
+)
+
+
+def _points(content, *, trailing_sources=True, inline_points=False, grouped=False, screen=False):
     delimiter = re.compile(r"\s*[,，]\s*|\s+")
     header = re.compile(r"^\[\[([^\[\]\n]+)\]\]")
     extra = re.compile(r"\[\[((?:[ef][0-9]+\s+)*[ef][0-9]+)\]\]\s*$")
@@ -73,6 +82,10 @@ def _points(content, *, trailing_sources=True, inline_points=False, grouped=Fals
             # A visual point can add the instructor's spoken reason at the
             # end. It still needs a header. Do not interpret code as addresses.
             if trailing_sources and refs and refs != ["missing"] and not code and "```" not in line:
+                if screen and any(ref.startswith("f") for ref in refs) and "`" not in line:
+                    for group in _SPOKEN.finditer(line):
+                        refs.extend(group["refs"].split())
+                    line = _SPOKEN.sub("", line)
                 if suffix := extra.search(line):
                     refs.extend(suffix[1].split())
                     line = line[: suffix.start()].rstrip()
@@ -233,7 +246,8 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
         content,
         trailing_sources=protocol in ("passages-v3", *POINT_PROTOCOLS),
         inline_points=protocol in POINT_PROTOCOLS,
-        grouped=protocol in (PROTOCOL, CHECK_PROTOCOL),
+        grouped=protocol in (PROTOCOL, CHECK_PROTOCOL, SCREEN_PROTOCOL),
+        screen=protocol == SCREEN_PROTOCOL and bool(frames),
     ):
         if not text:
             raise StudyError("TUTOR_PROTOCOL_FAILURE")
@@ -256,6 +270,8 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
                 raise StudyError("TUTOR_PROTOCOL_FAILURE")
             missing.append(text)
             continue
+        if protocol == SCREEN_PROTOCOL and "[[missing]]" in text:
+            raise StudyError("TUTOR_PROTOCOL_FAILURE")
         if protocol in _ANNOTATED and "[[f" in text:
             text = _image_annotation(text, refs, turn.get("checkpoint", {}))
         if assembled_citation_ids(text) or re.search(r"\[\[?(?:e\d+[-\d]*|f\d+)\b", text):

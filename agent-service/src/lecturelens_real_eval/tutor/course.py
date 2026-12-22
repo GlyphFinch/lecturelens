@@ -27,6 +27,7 @@ from .course_reply import (
     POINT_PROTOCOLS,
     PREVIOUS,
     PROTOCOL,
+    SCREEN_PROTOCOL,
     TEXT_PROTOCOLS,
     LessonReply,
     checked_text,
@@ -238,7 +239,7 @@ class CourseTutor(LightTutorRuntime):
         guide = COACH
         protocol = None
         if not guided:
-            protocol = CHECK_PROTOCOL if turn["socratic"] else PROTOCOL
+            protocol = CHECK_PROTOCOL if turn["socratic"] else (SCREEN_PROTOCOL if times else PROTOCOL)
             guide, data = conversation(data, turn)
         messages = [{"role": "system", "content": guide}, {"role": "user", "content": encode(data)}]
         layout = False

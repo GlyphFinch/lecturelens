@@ -544,3 +544,21 @@ def test_visual_and_text_check_share_a_question_contract_without_answer_instruct
     assert wire["overlapping_speech"] == {"1500": ["e202"]}
     assert wire["speech"] == data["speech"] and "socratic" in data
     assert "画面地址" in wire["reply_instructions"]
+
+
+@pytest.mark.parametrize("annotation", [" [[e202 e203]]。", "（[[e202 e203]]）；"])
+def test_screen_speech_annotation_resolves_within_its_point_only(annotation):
+    from lecturelens_real_eval.tutor.course_reply import SCREEN_PROTOCOL
+
+    rows = [*TRANSCRIPT, line(4) | dict(source_type="FRAME")]
+    content = "[[f4000]]\n图1中标出了高度。老师讲解了条件" + annotation + "接下来是预测。"
+    for protocol in ("passages-v11", "self-check-v3"):
+        with pytest.raises(StudyError):
+            checked_text(content, rows, TURN, protocol=protocol)
+    result = checked_text(content, rows, TURN, protocol=SCREEN_PROTOCOL)
+    assert result == checked_text(
+        content.replace("[[f4000]]", "[[f4000 e202 e203]]").replace(annotation, annotation[-1]), rows, TURN
+    )
+    for bad in ("[[e102]]", "[[e20999]]", "[[f4000]]", "`[[e202]]`", "[[missing]]"):
+        with pytest.raises(StudyError):
+            checked_text(content.replace("[[e202 e203]]", bad), rows, TURN, protocol=SCREEN_PROTOCOL)
