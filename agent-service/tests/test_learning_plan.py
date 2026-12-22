@@ -1600,3 +1600,23 @@ def test_previous_addressed_adaptive_checkpoint_still_publishes():
     result = checked_guidance(json.dumps(msg), rows, turn, {})[0]
     assert result["observation"]["assessment"] == "clarify"
     assert "finding" not in result["observation"]
+
+
+def test_method_preference_tracks_reversals_and_never_transfers_across_skills():
+    from lecturelens_real_eval.tutor.teaching import summarize
+
+    def reaction(n, method, result, skill="order"):
+        return dict(version=n, observation=dict(responded_to=method, finding=result, skill=skill))
+
+    events = [
+        reaction(1, "trace", "reasoned"),
+        reaction(2, "example", "stuck"),
+        reaction(3, "example", "reasoned", "condition"),
+    ]
+    path = {s["skill"]: s for s in summarize(events, links=False)}
+    assert path["order"]["try_first"] == "trace" and path["order"]["change_from"] == ["example"]
+    assert path["condition"]["try_first"] == "example" and "change_from" not in path["condition"]
+    events.extend([reaction(4, "trace", "error"), reaction(5, "example", "reasoned")])
+    latest = summarize(events, links=False)[0]
+    assert latest["try_first"] == "example" and latest["change_from"] == ["trace"]
+    assert latest["responses"]["trace"] == {"reasoned": 1, "error": 1}

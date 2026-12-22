@@ -17,6 +17,8 @@ defineEmits<{ inspect: [item: LearningSignal] }>();
         {{ moveNames[move] }}后
         <span v-for="(count, finding) in counts" :key="finding">{{ findingNames[finding] }} × {{ count }}</span>
       </div>
+      <small v-if="item.try_first">上次用「{{ moveNames[item.try_first] }}」后说清了理由，再卡住时可优先试试。</small>
+      <small v-if="item.change_from?.length">用「{{ item.change_from.map(m => moveNames[m]).join('、') }}」后仍有困难，可以换种方式。</small>
       <button v-if="!preview && 'turn_id' in item" type="button" @click="$emit('inspect', item as LearningSignal)">核对最近一次回应</button>
     </div>
     <small>根据本项连续辅导中的笔记与回应整理。判断可能有误，不计成绩。更正自评会更新记录，留空笔记可断开更早的辅导记录。</small>

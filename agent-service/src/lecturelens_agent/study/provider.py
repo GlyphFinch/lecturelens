@@ -712,7 +712,11 @@ class MockProvider:
                     {
                         "name": "guide_answer",
                         "arguments": {
-                            "learner_quote": body["answer"],
+                            "learner_quote": (
+                                properties["learner_quote"]["enum"][0]
+                                if "enum" in properties["learner_quote"]
+                                else body["answer"]
+                            ),
                             "action": "clarify",
                             **(
                                 {"task_quote": body["question"]}

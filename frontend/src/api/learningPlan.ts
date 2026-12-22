@@ -145,6 +145,7 @@ export type TeachingSignal = {
 export interface LearningSignal extends CoachingLink, LearningSummary {}
 export interface LearningSummary {
   skill: TeachingSignal["skill"]; latest: TeachingSignal["finding"]; observations: number; review: number;
+  try_first?: TeachingSignal["move"]; change_from?: TeachingSignal["move"][];
   last_difficulty?: number; last_reasoned?: number;
   responses: Partial<Record<TeachingSignal["move"], Partial<Record<TeachingSignal["finding"], number>>>>;
 }

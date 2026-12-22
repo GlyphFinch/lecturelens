@@ -19,8 +19,8 @@ from .telemetry import traced_node
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Sources = Annotated[list[Text], Field(min_length=1, max_length=READ_PAGE)]
 SelectedSources = Annotated[list[Text], Field(min_length=1)]
-SOLUTION_VERSION = 14
-GUIDANCE_VERSION = 11
+SOLUTION_VERSION = 15
+GUIDANCE_VERSION = 12
 
 
 class Problem(Contract):
@@ -662,13 +662,13 @@ literal double quotes as \" and line breaks as \n inside JSON strings.
 Use only declared properties. A step has exactly text and sources, even when
 explaining a deduction. Keep all explanation inside text.
 """
-_PROTOCOLS[SOLUTION_VERSION] = (
+_PROTOCOLS[14] = (
     DecisionCase,
     _PROTOCOLS[13][1] + _WIRE,
     DecisionSolution,
     _PROTOCOLS[13][3] + _WIRE,
 )
-_GUIDANCE[GUIDANCE_VERSION] = (
+_GUIDANCE[11] = (
     LinkedProbe,
     _GUIDANCE[10][1]
     + """Check the meaning of the learner's stated rule before tracing its consequences.
@@ -677,6 +677,32 @@ shifting to an adjacent feature that leaves the mistaken rule untested. Copy quo
 literally, escaping embedded quotation marks for JSON.
 """,
 )
+
+
+# Preserve the guidance policy attached to saved questions and queued runs.
+_PROTOCOLS[SOLUTION_VERSION] = _PROTOCOLS[14]
+
+
+class AddressedProbe(LinkedProbe):
+    """Select the student's words by address. Resolve before publishing a quote."""
+
+
+_GUIDANCE[GUIDANCE_VERSION] = (
+    AddressedProbe,
+    _GUIDANCE[11][1]
+    + """
+The answer is an ordered map of consecutive passages from ONE submission.
+For learner_quote select only the passage ID such as a2 of the earliest affected step.
+The app displays that exact passage. For task_quote and method_quote still copy literal text.
+""",
+)
+
+
+def answer_passages(text):
+    # A line boundary also keeps operators in code intact. Preserve every character,
+    # including indentation, when assembling the model's one selected submission.
+    parts = re.split(r"(?<=[。！？；\n])|(?<=[.!?])(?=\s)", text)
+    return {f"a{i}": value for i, value in enumerate(filter(None, parts), 1)}
 
 
 def _task_excerpt(question: str, quote: str, version: int) -> str:
@@ -768,10 +794,20 @@ def ask(call, body, name, schema, instruction, *, selection=None, ordered=False)
             models.append(params["$defs"]["CueStep"])
         for model in models:
             model["properties"]["sources"]["items"]["enum"] = list(body["course"])
+    sent = body
+    if schema is AddressedProbe:
+        passages = answer_passages(body["answer"])
+        sent = {**body, "answer": passages}
+        params["properties"]["learner_quote"]["enum"] = [
+            key for key, value in passages.items() if value.strip()
+        ]
     # Lexical sorting interleaves s10 with s1 and s2. Keep old journals byte-stable.
+    language = language_hint(body, name)
+    if schema is AddressedProbe:
+        language = language.replace("原样摘录学生的话。", "learner_quote 只填学生原话所在的编号。")
     messages = [
-        {"role": "system", "content": "\n".join((COMMON, instruction, language_hint(body, name)))},
-        {"role": "user", "content": json.dumps(body, ensure_ascii=False, sort_keys=not ordered)},
+        {"role": "system", "content": "\n".join((COMMON, instruction, language))},
+        {"role": "user", "content": json.dumps(sent, ensure_ascii=False, sort_keys=not ordered)},
     ]
     calls = call(messages, "decision" if name == "set_problem" else "review", tools).get("calls")
     if not isinstance(calls, list) or len(calls) != 1 or not isinstance(calls[0], dict):
@@ -789,6 +825,11 @@ def ask(call, body, name, schema, instruction, *, selection=None, ordered=False)
     if item.get("name") != name:
         raise StudyError("MODEL_TOOL_CONTRACT")
     output = schema.model_validate(item.get("arguments"))
+    if isinstance(output, AddressedProbe):
+        excerpt = sent["answer"].get(output.learner_quote)
+        if not excerpt or not excerpt.strip():
+            raise StudyError("MODEL_FEEDBACK_CONTRACT")
+        output = output.model_copy(update={"learner_quote": excerpt})
     if isinstance(output, DecisionCase) and output.givens == output.decision:
         raise StudyError("SINGLE_EXERCISE_OFF_GOAL")
     if isinstance(output, AppliedSolution):
@@ -850,7 +891,8 @@ def solution_fields(solution, indexed, version):
             11: 8,
             12: 9,
             13: 10,
-            14: GUIDANCE_VERSION,
+            14: 11,
+            15: GUIDANCE_VERSION,
         }[version]
     if isinstance(solution, (WorkedSolution, SupportedSolution)):
         texts = [step.text for step in solution.steps]

@@ -555,12 +555,10 @@ def test_initial_reads_are_derived_from_the_problem_and_mismatches_stop_publicat
 
 
 def test_diagnostic_pairs_a_task_condition_with_an_actual_attempt_and_opens_the_decisive_source():
-    from lecturelens_agent.study.single import GUIDANCE_VERSION, guide
+    from lecturelens_agent.study.single import guide
 
     rows = [dict(evidence_id="a", text="Earlier"), dict(evidence_id="b", text="Later rule")]
-    source = dict(
-        question=dict(question="换了一组数据", guidance_version=GUIDANCE_VERSION), answer_text="继续加"
-    )
+    source = dict(question=dict(question="换了一组数据", guidance_version=11), answer_text="继续加")
     args = dict(
         learner_quote="继续加",
         task_quote="换了一组",
@@ -583,7 +581,7 @@ def test_diagnostic_pairs_a_task_condition_with_an_actual_attempt_and_opens_the_
         guide(source, rows, respond, "real")
     source["question"]["guidance_version"] = 5
     assert guide(source, rows, respond, "real")["observations"][0]["next_step"] == args["guiding_question"]
-    source["question"]["guidance_version"] = GUIDANCE_VERSION
+    source["question"]["guidance_version"] = 11
     args["guiding_question"] = "你写的“继续加”从哪一步开始？"
     args["task_quote"] = source["answer_text"]
     with pytest.raises(StudyError, match="MODEL_FEEDBACK_CONTRACT"):
@@ -612,7 +610,7 @@ def test_language_cues_follow_the_learner_not_the_retrieved_text_or_prior_soluti
                 sources=["s1"],
             ),
             "guide_answer": dict(
-                learner_quote="我猜",
+                learner_quote="a1" if isinstance(json.loads(data["content"]).get("answer"), dict) else "我猜",
                 action="clarify",
                 **(
                     {"task_quote": "What is x?"}
@@ -745,15 +743,13 @@ def test_application_is_independently_solved_and_only_corroborated_evidence_is_p
 
 
 def test_feedback_quote_can_cross_a_verified_cut_but_not_a_gap():
-    from lecturelens_agent.study.single import GUIDANCE_VERSION, guide
+    from lecturelens_agent.study.single import guide
 
     rows = [
         dict(source_type="SUBTITLE", text=text, evidence_id=str(i), start_ms=i * 100, end_ms=i * 100 + 100)
         for i, text in enumerate(["Setup", "Look at", "the boundary"])
     ]
-    source = dict(
-        question=dict(question="What happens?", guidance_version=GUIDANCE_VERSION), answer_text="skip it"
-    )
+    source = dict(question=dict(question="What happens?", guidance_version=11), answer_text="skip it")
     args = dict(
         sources=["s1", "s3"],
         method_quote="Look at the boundary",
@@ -861,7 +857,7 @@ def test_decision_is_separate_from_givens_and_rejections_never_publish_a_draft(o
     "fault", [None, "prose", "open", "duplicate", "operator", "part", "spaces", "learner", "legacy"]
 )
 def test_diagnostic_uses_an_exact_code_line_not_a_model_rendering(fault):
-    from lecturelens_agent.study.single import GUIDANCE_VERSION, guide
+    from lecturelens_agent.study.single import guide
 
     line = "count -= delta;"
     block = "```c\n    " + line + "\n```"
@@ -870,7 +866,7 @@ def test_diagnostic_uses_an_exact_code_line_not_a_model_rendering(fault):
         fault, line
     )
     source = dict(
-        question=dict(question=question, guidance_version=8 if fault == "legacy" else GUIDANCE_VERSION),
+        question=dict(question=question, guidance_version=8 if fault == "legacy" else 11),
         answer_text="increases",
     )
 
@@ -895,7 +891,7 @@ def test_diagnostic_uses_an_exact_code_line_not_a_model_rendering(fault):
         assert obs["learner_quote"] == source["answer_text"]
 
 
-@pytest.mark.parametrize("version", [12, 13, 14])
+@pytest.mark.parametrize("version", [12, 13, 14, 15])
 def test_subtitle_order_through_independent_review_and_coaching(version):
     from lecturelens_agent.study.single import compose, guide
 
@@ -925,7 +921,7 @@ def test_subtitle_order_through_independent_review_and_coaching(version):
 
     run = dict(goal="choose", revision=1, model_mode="real")
     (q,) = compose(run, rows, model, solution_version=version)["questions"]
-    assert q["guidance_version"] == {12: 9, 13: 10, 14: 11}[version]
+    assert q["guidance_version"] == {12: 9, 13: 10, 14: 11, 15: 12}[version]
     guide(dict(question=q, answer_text="guess"), rows, model, "real")
     assert seen == ["set_problem", "solve_problem", "guide_answer"]
 
@@ -946,3 +942,34 @@ def test_specific_scope_recovery_without_second_call(reason, word):
     )
     assert result["kind"] == "insufficient_evidence" and word in result["explanation"]
     assert not result["questions"] and not result["citations"]
+
+
+def test_coaching_selects_only_an_exact_passage_of_the_submitted_version():
+    from lecturelens_agent.study.single import GUIDANCE_VERSION, guide
+
+    source = dict(
+        question=dict(question="判断条件", guidance_version=GUIDANCE_VERSION, answer="hidden key"),
+        answer_text="先加一。\n  if (a != b) break;\n我猜应该保留。",
+    )
+    args = dict(
+        sources=["s1"],
+        method_quote="Rule",
+        task_quote="条件",
+        learner_quote="a3",
+        action="revise",
+        guiding_question="从哪个条件开始？",
+    )
+
+    def call(messages, purpose, tools):
+        inputs = json.loads(messages[-1]["content"])
+        assert "".join(inputs["answer"].values()) == source["answer_text"]
+        assert "hidden key" not in str(messages)
+        assert tools[0]["function"]["parameters"]["properties"]["learner_quote"]["enum"] == ["a1", "a3", "a4"]
+        return dict(calls=[dict(name="guide_answer", arguments=args)])
+
+    inputs = (source, [dict(evidence_id="rule", text="Rule")], call, "real")
+    assert guide(*inputs)["observations"][0]["learner_quote"] == "  if (a != b) break;\n"
+    for invalid in ("a2", "a9", "if (a == b) break;", "猜"):
+        args["learner_quote"] = invalid
+        with pytest.raises(StudyError, match="MODEL_FEEDBACK_CONTRACT"):
+            guide(*inputs)

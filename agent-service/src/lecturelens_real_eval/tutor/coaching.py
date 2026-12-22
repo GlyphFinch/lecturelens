@@ -21,7 +21,7 @@ from .teaching import Finding, Skill, Technique
 
 # Study accepts this same goal when the learner explicitly starts the exercise.
 GOAL = TypeAdapter(StudyCommand.model_fields["goal"].rebuild_annotation())
-COACHING_VERSION = 25
+COACHING_VERSION = 26
 # These are neutral playback cues. Specific expressions and answers remain
 # behind the learner's explicit request for the full hint.
 REPLAY_AREAS = {
@@ -179,7 +179,11 @@ student_reflection on the original task, following today's request. A prior chal
 was offered, not necessarily tried. Only reply answers prompt.
 Use learning_path to choose what to test, not as proof. It summarizes earlier reviews by skill.
 responses counts what followed a teaching move. If stuck or error followed it, try a different
-representation. Prefer previously productive moves. Recheck a recurring difficulty on today's
+representation. For a matching skill with a fresh difficulty, use try_first to scaffold
+the new input unless the learner requests otherwise. Avoid change_from. A contrast must show
+two concrete alternatives differing in one condition. A trace must walk through one state.
+An example must model a parallel case without solving this one. A probe tests a prerequisite.
+Do not just label the technique. Recheck a recurring difficulty on today's
 data. Retire resolved errors. Ratings, confidence and earlier diagnoses cannot establish mastery.
 
 Privately derive the correct reasoning from the course and current inputs. Locate the earliest
@@ -196,7 +200,8 @@ including split prerequisites, most relevant first. Include the selected image w
 Choose ONE next action:
 * For stuck, make the reason itself a useful hint: explain the prerequisite in plain language
   and work just the first link. Then ask one SMALLER concrete question using active inputs.
-  After repeated difficulty change technique: show a tiny parallel worked example or contrast
+  Put the demonstration entirely in reason. In instruction request ONE observation as a
+  single imperative sentence, without follow-up questions. After repeated difficulty change technique: show a tiny parallel worked example or contrast
   two states, then return to the SAME problem. Never just rephrase or ask them to explain why.
 * For error, isolate the earliest false assumption. For partial progress build on the part
   demonstrated. For uncertain, test a distinguishing condition. Never endorse a wrong premise.
@@ -278,14 +283,20 @@ def adaptive_request(system, data, record, discussion, state):
     if prefers_chinese(data["learner_question"]):
         system = {
             **system,
-            "content": ADAPTIVE
-            + "\n用简体中文写 reason 和 instruction。卡住时直接示范一个更小的步骤，再让学生试一步。",
+            "content": ADAPTIVE + "\n用简体中文。首次必须选 previous 对应上次笔记编号，有对话才填 null。"
+            "学生又卡住时，先查同一环节的 try_first，用这种方式在 reason 里示范起步，"
+            "避开 change_from。对比要列出只差一个条件的两种情况。"
+            "instruction 用一句祈使句让学生动手填一个空，不连问，不把答案填上。",
         }
     else:
         system = {**system, "content": ADAPTIVE}
     fields = schema["properties"]
     fields["current"]["enum"] = list(data["current_passages"])
-    fields["previous"]["enum"] = list(data["earlier_passages"]) if not discussion else [None]
+    # No nullable default for the first-turn quote. Follow-ups have no old text to select.
+    fields["previous"] = (
+        {"type": "null"} if discussion else {"type": "string", "enum": list(data["earlier_passages"])}
+    )
+    schema["required"].append("previous")
     fields["action"]["enum"] = data["available_actions"]
     fields["sources"]["items"] = {"enum": data["method_links"]}
     data["response_schema"] = schema
@@ -657,6 +668,7 @@ def checked_guidance(content, rows, turn, record):
         22,
         23,
         24,
+        25,
         COACHING_VERSION,
     ):
         raise StudyError("TUTOR_PROTOCOL_FAILURE")

@@ -43,6 +43,9 @@ def path_for(conn, scope, topic, *, include_current=False):
 def summarize(rows, *, links):
     """One evolving state per reasoning skill. Count each intervention only on response."""
     skills = {}
+    # Prefer a method only while its most recent observed response supports it.
+    # A change of evidence can reverse either recommendation on the next review.
+    recent = {}
     for row in rows:
         obs = row["observation"]
         skill, finding = obs.get("skill"), obs.get("finding")
@@ -61,6 +64,18 @@ def summarize(rows, *, links):
         if (move := obs.get("responded_to")) in MOVES and finding != "uncertain":
             outcomes = item["responses"].setdefault(move, {})
             outcomes[finding] = outcomes.get(finding, 0) + 1
+            if move in get_args(Technique):
+                attempts = recent.setdefault(skill, {})
+                attempts.pop(move, None)
+                attempts[move] = finding
         if links:
             item.update(turn_id=row["turn_id"], session_id=row["session_id"], focus="adaptive")
+    for skill, history in recent.items():
+        item = skills[skill]
+        if avoid := [m for m, result in history.items() if result in ("stuck", "error")]:
+            item["change_from"] = avoid
+        for move in reversed(history):
+            if history[move] == "reasoned":
+                item["try_first"] = move
+                break
     return sorted(skills.values(), key=lambda s: s["review"], reverse=True)
