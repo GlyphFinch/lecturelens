@@ -88,6 +88,25 @@ class UploadChunkServiceTest {
     }
 
     @Test
+    void shortInputStreamNeverPublishesOrDestroysThePreviousVersion() throws Exception {
+        when(currentUserService.currentUser("Bearer access-token"))
+            .thenReturn(new CurrentUserResponse(42L, "demo@example.com", "ACTIVE"));
+        when(uploadSessionMapper.selectByIdAndUserId("up_abc123", 42L)).thenReturn(session("UPLOADING"));
+        var folder = Files.createDirectories(tempDir.resolve("42/up_abc123"));
+        Files.write(folder.resolve("0.part"), bytes(8));
+        var broken = new MockMultipartFile("file", new byte[8]) {
+            @Override public java.io.InputStream getInputStream() {
+                return new java.io.ByteArrayInputStream(new byte[4]);
+            }
+        };
+        assertThatThrownBy(() -> uploadChunkService.upload("Bearer access-token", "up_abc123", 0, broken))
+            .isInstanceOf(BusinessException.class).extracting("errorCode").isEqualTo(ErrorCode.UPLOAD_CHUNK_SAVE_FAILED);
+        assertThat(Files.readAllBytes(folder.resolve("0.part"))).isEqualTo(bytes(8));
+        assertThat(folder).isDirectoryContaining("glob:**/0.part").isDirectoryNotContaining("glob:**/*.tmp");
+        verify(chunkStateService, never()).markUploaded(any(), anyInt());
+    }
+
+    @Test
     void uploadMarksChunkStateAfterChunkIsSaved() throws Exception {
         UploadSession session = session("UPLOADING");
         when(currentUserService.currentUser("Bearer access-token"))

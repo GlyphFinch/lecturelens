@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,9 +48,17 @@ public class MissingChunksServiceImpl implements MissingChunksService {
     public MissingChunksResponse findMissingChunks(String authorizationHeader, String uploadId) {
         validateUploadId(uploadId);
         CurrentUserResponse currentUser = currentUserService.currentUser(authorizationHeader);
-        UploadSession uploadSession = ownerGuard.requireOwner(uploadId, currentUser.userId());
+        return ownerGuard.withChunks(uploadId, currentUser.userId(), this::describe);
+    }
 
-        List<Integer> uploadedChunks = findUploadedChunks(currentUser.userId(), uploadId, uploadSession.getTotalChunks());
+    private MissingChunksResponse describe(UploadSession uploadSession) {
+        String uploadId = uploadSession.getId();
+        if ("STORED".equals(uploadSession.getStatus())) {
+            int count = uploadSession.getTotalChunks();
+            return new MissingChunksResponse(uploadId, count, IntStream.range(0, count).boxed().toList(),
+                List.of(), true, uploadSession.getStatus());
+        }
+        List<Integer> uploadedChunks = findUploadedChunks(uploadSession.getUserId(), uploadId, uploadSession.getTotalChunks());
         List<Integer> missingChunks = missingChunks(uploadedChunks, uploadSession.getTotalChunks());
         return new MissingChunksResponse(
             uploadId,

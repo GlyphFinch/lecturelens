@@ -9,10 +9,14 @@ import org.springframework.stereotype.Component;
 public class ChunkStagingPathResolver {
 
     private final Path stagingRoot;
+    private final boolean retainStoredChunks;
 
     public ChunkStagingPathResolver(ChunkStagingProperties properties) {
         this.stagingRoot = properties.chunkStagingDir().toAbsolutePath().normalize();
+        this.retainStoredChunks = properties.retainStoredChunks();
     }
+
+    boolean retainStoredChunks() { return retainStoredChunks; }
 
     public Path resolve(Long userId, String uploadId, Integer chunkIndex) {
         Path path = resolveSessionDirectory(userId, uploadId)

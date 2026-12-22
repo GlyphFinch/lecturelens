@@ -59,6 +59,16 @@ class MissingChunksServiceTest {
     }
 
     @Test
+    void storedSessionNeedsNeitherExpiredCacheNorLocalParts() {
+        stubCurrentUserAndSession(session("STORED", 3));
+        var response = missingChunksService.findMissingChunks("Bearer access-token", "up_abc123");
+        assertThat(response.uploadedChunks()).containsExactly(0, 1, 2);
+        assertThat(response.missingChunks()).isEmpty();
+        assertThat(response.allUploaded()).isTrue();
+        org.mockito.Mockito.verifyNoInteractions(chunkStateService);
+    }
+
+    @Test
     void missingChunksReturnsAllIndexesWhenSessionDirectoryDoesNotExist() {
         stubCurrentUserAndSession(session("CREATED", 5));
         when(chunkStateService.findUploadedChunks("up_abc123", 5)).thenReturn(Optional.empty());

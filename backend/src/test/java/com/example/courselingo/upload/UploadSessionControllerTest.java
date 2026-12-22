@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,6 +19,7 @@ import com.example.courselingo.common.exception.BusinessException;
 import com.example.courselingo.common.web.GlobalExceptionHandler;
 import com.example.courselingo.upload.controller.UploadSessionController;
 import com.example.courselingo.upload.dto.CreateUploadSessionResponse;
+import com.example.courselingo.upload.dto.PendingUploads;
 import com.example.courselingo.upload.service.CompleteUploadService;
 import com.example.courselingo.upload.service.MissingChunksService;
 import com.example.courselingo.upload.service.UploadChunkService;
@@ -83,6 +86,20 @@ class UploadSessionControllerTest {
         CompleteUploadService completeUploadService() {
             return Mockito.mock(CompleteUploadService.class);
         }
+    }
+
+    @Test
+    void recoveryUsesBearerAndDoesNotExposeStorageOrContentHash() throws Exception {
+        var item = new PendingUploads.Item("up_1", "课.webm", 420, java.time.LocalDateTime.now());
+        when(uploadSessionService.pending("Bearer access-token", 1))
+            .thenReturn(new PendingUploads(java.util.List.of(item), false));
+        mockMvc.perform(get("/api/uploads/sessions/pending").header("Authorization", "Bearer access-token"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.items[0].uploadId").value("up_1"))
+            .andExpect(jsonPath("$.data.items[0].objectKey").doesNotExist())
+            .andExpect(jsonPath("$.data.items[0].fileMd5").doesNotExist())
+            .andExpect(jsonPath("$.data.items[0].userId").doesNotExist());
     }
 
     @Test

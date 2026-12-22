@@ -193,6 +193,16 @@ class UploadSessionServiceTest {
     }
 
     @Test
+    void rejectsImpossibleOrUnboundedResumeListsBeforeCreatingARecord() {
+        for (int count : new int[]{1, 3, Integer.MAX_VALUE}) {
+            var request = new CreateUploadSessionRequest("lesson.mp4",
+                count == Integer.MAX_VALUE ? (long) count : 2L, 1L, count, validRequest().fileMd5());
+            assertThatThrownBy(() -> uploadSessionService.create("Bearer access-token", request))
+                .isInstanceOf(BusinessException.class).extracting("errorCode").isEqualTo(ErrorCode.UPLOAD_INVALID_CHUNK);
+        }
+    }
+
+    @Test
     void createRejectsNonPositiveChunkArguments() {
         CreateUploadSessionRequest request = new CreateUploadSessionRequest(
             "lesson-01.mp4",

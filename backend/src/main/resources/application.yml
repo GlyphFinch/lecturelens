@@ -121,6 +121,7 @@ courselingo:
       refresh-expire-seconds: ${JWT_REFRESH_EXPIRE_SECONDS:2592000}
   upload:
     chunk-staging-dir: ${UPLOAD_CHUNK_STAGING_DIR:${java.io.tmpdir}/courselingo/chunks}
+    retain-stored-chunks: ${UPLOAD_RETAIN_STORED_CHUNKS:false}
     chunk-state:
       redis-key-ttl-seconds: ${UPLOAD_CHUNK_STATE_REDIS_TTL_SECONDS:86400}
   media:

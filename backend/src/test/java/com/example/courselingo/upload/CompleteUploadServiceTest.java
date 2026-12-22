@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import com.example.courselingo.upload.service.ChunkStagingProperties;
 import com.example.courselingo.upload.service.CompleteUploadService;
 import com.example.courselingo.upload.service.CompleteUploadServiceImpl;
 import com.example.courselingo.upload.service.UploadChunkStateService;
+import com.example.courselingo.upload.service.UploadChunkServiceImpl;
 import com.example.courselingo.upload.service.UploadSessionOwnerGuard;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.RecordComponent;
@@ -30,6 +32,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.springframework.mock.web.MockMultipartFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,13 +70,19 @@ class CompleteUploadServiceTest {
     private StorageService storageService;
 
     private CompleteUploadService completeUploadService;
+    private UploadSessionOwnerGuard guard;
 
     @BeforeEach
     void setUp() {
-        completeUploadService = new CompleteUploadServiceImpl(
+        guard = new UploadSessionOwnerGuard(uploadSessionMapper);
+        completeUploadService = completion(false);
+    }
+
+    private CompleteUploadService completion(boolean retain) {
+        return new CompleteUploadServiceImpl(
             currentUserService,
-            new UploadSessionOwnerGuard(uploadSessionMapper),
-            new ChunkStagingPathResolver(new ChunkStagingProperties(tempDir)),
+            guard,
+            new ChunkStagingPathResolver(new ChunkStagingProperties(tempDir, retain)),
             new BasicVideoHeaderValidator(),
             chunkStateService,
             storageService
@@ -292,7 +305,8 @@ class CompleteUploadServiceTest {
     }
 
     @Test
-    void completeKeepsSourceChunksAfterSuccessfulMerge() throws Exception {
+    void optInRetentionKeepsSourceChunksAfterSuccessfulMerge() throws Exception {
+        completeUploadService = completion(true);
         UploadSession session = session("UPLOADING", "mp4", 3, (long) VALID_MP4.length, VALID_MD5);
         stubCurrentUserAndSession(session);
         when(uploadSessionMapper.updateStatusByIdAndUserId("up_abc123", 42L, "STORED")).thenReturn(1);
@@ -303,6 +317,74 @@ class CompleteUploadServiceTest {
         assertThat(sessionDirectory().resolve("0.part")).exists();
         assertThat(sessionDirectory().resolve("1.part")).exists();
         assertThat(sessionDirectory().resolve("2.part")).exists();
+    }
+
+    @Test
+    void storedReceiptSurvivesLostResponseAndReleasesOnlyItsOwnVerifiedChunks() throws Exception {
+        var session = session("UPLOADING", "mp4", 3, (long) VALID_MP4.length, VALID_MD5);
+        stubCurrentUserAndSession(session);
+        when(uploadSessionMapper.updateStatusByIdAndUserId("up_abc123", 42L, "STORED")).thenReturn(1);
+        writeValidChunks();
+        writeChunk(42, "unrelated");
+        doThrow(new IllegalStateException()).when(chunkStateService).clear("up_abc123");
+        var original = completeUploadService.complete("Bearer access-token", "up_abc123");
+        for (int i = 0; i < 3; i++) assertThat(sessionDirectory().resolve(i + ".part")).doesNotExist();
+        assertThat(sessionDirectory().resolve("42.part")).hasContent("unrelated");
+        var replay = completeUploadService.complete("Bearer access-token", "up_abc123");
+        assertThat(replay).isEqualTo(original);
+        verify(storageService).putObject(any(), eq(assembledPath()), eq((long) VALID_MP4.length), any());
+        verify(uploadSessionMapper).updateStatusByIdAndUserId("up_abc123", 42L, "STORED");
+        verify(chunkStateService).clear("up_abc123");
+        assertThat(Files.readAllBytes(assembledPath())).isEqualTo(VALID_MP4);
+    }
+
+    @Test
+    void failedStatusWriteDoesNotDiscardTheOnlyResumableSet() throws Exception {
+        stubCurrentUserAndSession(session("UPLOADING", "mp4", 3, (long) VALID_MP4.length, VALID_MD5));
+        writeValidChunks();
+        when(uploadSessionMapper.updateStatusByIdAndUserId("up_abc123", 42L, "STORED")).thenReturn(0);
+        assertThatThrownBy(() -> completeUploadService.complete("Bearer access-token", "up_abc123"))
+            .isInstanceOf(BusinessException.class).extracting("errorCode").isEqualTo(ErrorCode.UPLOAD_SESSION_STATUS_INVALID);
+        for (int i = 0; i < 3; i++) assertThat(sessionDirectory().resolve(i + ".part")).exists();
+        verify(chunkStateService, never()).clear(any());
+        assertThat(Files.readAllBytes(assembledPath())).isEqualTo(VALID_MP4);
+    }
+
+    @Test
+    void competingCompleteAndLateChunkWaitForTheStorageReceipt() throws Exception {
+        stubCurrentUserAndSession(session("UPLOADING", "mp4", 3, (long) VALID_MP4.length, VALID_MD5));
+        when(uploadSessionMapper.updateStatusByIdAndUserId("up_abc123", 42L, "STORED")).thenReturn(1);
+        var chunks = new UploadChunkServiceImpl(currentUserService, guard,
+            new ChunkStagingPathResolver(new ChunkStagingProperties(tempDir)), chunkStateService);
+        writeValidChunks();
+        var putting = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            putting.countDown();
+            assertThat(release.await(4, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(storageService).putObject(any(), any(), eq((long) VALID_MP4.length), any());
+        try (var pool = Executors.newFixedThreadPool(3)) {
+            try {
+                var first = pool.submit(() -> completeUploadService.complete("Bearer access-token", "up_abc123"));
+                assertThat(putting.await(3, TimeUnit.SECONDS)).isTrue();
+                var second = pool.submit(() -> completeUploadService.complete("Bearer access-token", "up_abc123"));
+                var late = pool.submit(() -> chunks.upload("Bearer access-token", "up_abc123", 0,
+                    new MockMultipartFile("file", new byte[8])));
+                assertThatThrownBy(() -> second.get(50, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                assertThatThrownBy(() -> late.get(50, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                assertThat(sessionDirectory().resolve("0.part")).exists();
+                release.countDown();
+                assertThat(second.get()).isEqualTo(first.get());
+                assertThatThrownBy(late::get).cause().isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.UPLOAD_SESSION_STATUS_INVALID);
+            } finally {
+                release.countDown();
+            }
+        }
+        assertThat(sessionDirectory().resolve("0.part")).doesNotExist();
+        assertThat(Files.readAllBytes(assembledPath())).isEqualTo(VALID_MP4);
+        verify(storageService).putObject(any(), any(), eq((long) VALID_MP4.length), any());
     }
 
     @Test

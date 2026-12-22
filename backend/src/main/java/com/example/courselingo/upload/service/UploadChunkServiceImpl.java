@@ -68,16 +68,17 @@ public class UploadChunkServiceImpl implements UploadChunkService {
     ) {
         validateUploadId(uploadId);
         CurrentUserResponse currentUser = currentUserService.currentUser(authorizationHeader);
-        UploadSession uploadSession = ownerGuard.requireOwner(uploadId, currentUser.userId());
-        validateStatus(uploadSession);
-        validateChunkIndex(uploadSession, chunkIndex);
-        validateFile(uploadSession, chunkIndex, file);
+        return ownerGuard.withChunks(uploadId, currentUser.userId(), uploadSession -> {
+            validateStatus(uploadSession);
+            validateChunkIndex(uploadSession, chunkIndex);
+            validateFile(uploadSession, chunkIndex, file);
 
-        saveChunk(currentUser.userId(), uploadId, chunkIndex, file);
-        markChunkUploaded(uploadId, chunkIndex);
-        String status = ensureUploadingStatus(uploadSession, currentUser.userId());
-        businessMetrics.incrementUploadChunkReceived("success");
-        return new UploadChunkResponse(uploadId, chunkIndex, true, status);
+            saveChunk(currentUser.userId(), uploadId, chunkIndex, file);
+            String status = ensureUploadingStatus(uploadSession, currentUser.userId());
+            markChunkUploaded(uploadId, chunkIndex);
+            businessMetrics.incrementUploadChunkReceived("success");
+            return new UploadChunkResponse(uploadId, chunkIndex, true, status);
+        });
     }
 
     private void validateUploadId(String uploadId) {
@@ -118,13 +119,28 @@ public class UploadChunkServiceImpl implements UploadChunkService {
 
     private void saveChunk(Long userId, String uploadId, Integer chunkIndex, MultipartFile file) {
         Path target = pathResolver.resolve(userId, uploadId, chunkIndex);
+        Path temporary = null;
         try {
             Files.createDirectories(target.getParent());
+            // A disconnected replacement must neither erase the last good
+            // chunk nor become visible to the resumable-upload directory scan.
+            temporary = Files.createTempFile(target.getParent(), "incoming-", ".tmp");
             try (InputStream inputStream = file.getInputStream()) {
-                Files.copy(inputStream, target, StandardCopyOption.REPLACE_EXISTING);
+                if (Files.copy(inputStream, temporary, StandardCopyOption.REPLACE_EXISTING) != file.getSize())
+                    throw new IOException("Incomplete chunk");
             }
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            temporary = null;
         } catch (IOException | RuntimeException exception) {
             throw new BusinessException(ErrorCode.UPLOAD_CHUNK_SAVE_FAILED, exception);
+        } finally {
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException | SecurityException e) {
+                    log.warn("Could not remove incomplete upload chunk index={}", chunkIndex);
+                }
+            }
         }
     }
 

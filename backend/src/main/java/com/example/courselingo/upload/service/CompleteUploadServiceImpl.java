@@ -86,7 +86,14 @@ public class CompleteUploadServiceImpl implements CompleteUploadService {
     public CompleteUploadResponse complete(String authorizationHeader, String uploadId) {
         validateUploadId(uploadId);
         CurrentUserResponse currentUser = currentUserService.currentUser(authorizationHeader);
-        UploadSession uploadSession = ownerGuard.requireOwner(uploadId, currentUser.userId());
+        return ownerGuard.withCompletion(uploadId, currentUser.userId(), session -> complete(currentUser, session));
+    }
+
+    private CompleteUploadResponse complete(CurrentUserResponse currentUser, UploadSession uploadSession) {
+        // A response can be lost after commit. Acknowledgement does not
+        // rewrite a file in use by a running lesson or issue a second PUT.
+        if (STORED_STATUS.equals(uploadSession.getStatus())) return receipt(uploadSession);
+        String uploadId = uploadSession.getId();
         validateStatus(uploadSession);
 
         List<Path> chunks = resolveExistingChunks(currentUser.userId(), uploadId, uploadSession.getTotalChunks());
@@ -103,14 +110,32 @@ public class CompleteUploadServiceImpl implements CompleteUploadService {
         );
         markStored(uploadSession, currentUser.userId());
         clearChunkState(uploadId);
+        if (!pathResolver.retainStoredChunks()) releaseChunks(chunks);
         businessMetrics.incrementUploadCompleted("success");
+        return receipt(uploadSession);
+    }
 
+    private CompleteUploadResponse receipt(UploadSession uploadSession) {
         return new CompleteUploadResponse(
-            uploadId,
+            uploadSession.getId(),
             uploadSession.getStatus(),
             uploadSession.getSizeBytes(),
             uploadSession.getFileMd5()
         );
+    }
+
+    private void releaseChunks(List<Path> chunks) {
+        // Only files in the verified merge are disposable. In particular
+        // assembled/source.* is still needed for playback and visual evidence.
+        int remaining = 0;
+        for (Path chunk : chunks) {
+            try {
+                Files.deleteIfExists(chunk);
+            } catch (IOException | SecurityException e) {
+                remaining++;
+            }
+        }
+        if (remaining != 0) log.warn("Stored upload retained {} temporary chunks", remaining);
     }
 
     private void validateUploadId(String uploadId) {

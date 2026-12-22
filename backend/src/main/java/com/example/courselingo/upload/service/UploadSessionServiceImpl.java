@@ -7,6 +7,7 @@ import com.example.courselingo.common.exception.BusinessException;
 import com.example.courselingo.common.metrics.BusinessMetrics;
 import com.example.courselingo.upload.dto.CreateUploadSessionRequest;
 import com.example.courselingo.upload.dto.CreateUploadSessionResponse;
+import com.example.courselingo.upload.dto.PendingUploads;
 import com.example.courselingo.upload.entity.UploadSession;
 import com.example.courselingo.upload.mapper.UploadSessionMapper;
 import java.util.Locale;
@@ -24,6 +25,8 @@ public class UploadSessionServiceImpl implements UploadSessionService {
     private static final Pattern WINDOWS_DRIVE_PATTERN = Pattern.compile("^[A-Za-z]:.*");
     private static final String CREATED_STATUS = "CREATED";
     private static final String STORAGE_TYPE_MINIO = "MINIO";
+    // Keep the file picker within reach even on accounts with many unfinished uploads.
+    static final int PENDING_PAGE_SIZE = 5;
 
     private final CurrentUserService currentUserService;
     private final UploadSessionMapper uploadSessionMapper;
@@ -42,6 +45,17 @@ public class UploadSessionServiceImpl implements UploadSessionService {
 
     public UploadSessionServiceImpl(CurrentUserService currentUserService, UploadSessionMapper uploadSessionMapper) {
         this(currentUserService, uploadSessionMapper, BusinessMetrics.noop());
+    }
+
+    @Override
+    public PendingUploads pending(String authorizationHeader, int page) {
+        var owner = currentUserService.currentUser(authorizationHeader);
+        if (page < 1) throw new BusinessException(ErrorCode.COMMON_VALIDATION_FAILED);
+        var rows = uploadSessionMapper.pending(owner.userId(), (page - 1L) * PENDING_PAGE_SIZE, PENDING_PAGE_SIZE + 1);
+        var items = rows.stream().limit(PENDING_PAGE_SIZE)
+            .map(u -> new PendingUploads.Item(u.getId(), u.getFilename(), u.getSizeBytes(), u.getUpdatedAt()))
+            .toList();
+        return new PendingUploads(items, rows.size() > items.size());
     }
 
     @Override
@@ -76,12 +90,12 @@ public class UploadSessionServiceImpl implements UploadSessionService {
     }
 
     private void validateChunkArguments(CreateUploadSessionRequest request) {
+        UploadSessionOwnerGuard.checkCount(request.totalChunks());
         if (request.sizeBytes() == null
             || request.chunkSizeBytes() == null
-            || request.totalChunks() == null
             || request.sizeBytes() <= 0
             || request.chunkSizeBytes() <= 0
-            || request.totalChunks() <= 0) {
+            || Math.ceilDiv(request.sizeBytes(), request.chunkSizeBytes()) != request.totalChunks()) {
             throw new BusinessException(ErrorCode.UPLOAD_INVALID_CHUNK);
         }
     }
