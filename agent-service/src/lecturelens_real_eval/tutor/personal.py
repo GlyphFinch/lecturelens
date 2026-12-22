@@ -325,6 +325,10 @@ class PersonalStore(TutorStore):
             turn.update(coverage=state["coverage"], missing=state.get("missing", []))
             if row["outcome"] == "answered" and (check := state.get("reference_check")):
                 turn["reference_check"] = check["id"]
+            # Only the local result is shown in the arithmetic card. The
+            # model's explanation is neither its input nor its authority.
+            if row["outcome"] == "answered" and state.get("calculation"):
+                turn["calculation"] = state["calculation"]
             if state.get("needs_dialogue"):
                 turn["needs_dialogue"] = True
             if visual and turn["observed_ms"]:

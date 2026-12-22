@@ -174,7 +174,11 @@ const limitToPassage = ref<boolean>();
 const anchor = ref<number>();
 // Only the timestamp goes to Tutor. The preview is local, never evidence.
 const anchorPreview = ref<string>();
+// Only explicit pins can survive a successful send. Keep that choice in
+// this editor instance, never in a restored draft or across conversations.
 const frames = ref<number[]>([]);
+const keepPins = ref(false);
+const carriedFrom = ref<string>();
 const findFrames = ref(false);
 const framesOnly = ref(false);
 const supportsFrameSearch = ref(false);
@@ -202,6 +206,16 @@ const invalidVisual = computed(() => visual.value && ((framesOnly.value && !supp
   || (crop.value && (!framesOnly.value || !supportsFrameCrop.value || findFrames.value || !validCrop(crop.value, frames.value)))
   || passageRevision.value === undefined || anchor.value !== undefined));
 const frameHint = ref("");
+const canKeepPins = computed(() => frames.value.length && !findFrames.value && !framesOnly.value &&
+  !crop.value && !invalidVisual.value && !guide.value && !props.visualOnly);
+watch([frames, findFrames, framesOnly, crop], () => {
+  keepPins.value = false;
+  carriedFrom.value = undefined;
+}, { flush: "sync" });
+function togglePins() {
+  if (keepPins.value && carriedFrom.value) clearFrames();
+  else keepPins.value = !keepPins.value;
+}
 function clearFrames() {
   frames.value = [];
   findFrames.value = false;
@@ -296,7 +310,7 @@ const transferFrom = computed(() => {
   return turn;
 });
 const checkBusy = computed(() => loading.value || busy.value || !!pending.value || !!activeTurn.value ||
-  anchor.value !== undefined || visual.value || !!draft.value.trim());
+  anchor.value !== undefined || (visual.value && !carriedFrom.value) || !!draft.value.trim());
 function prepareTransfer(turn: TutorTurn) {
   if (turn !== transferFrom.value || checkBusy.value) return;
   socratic.value = true;
@@ -537,6 +551,14 @@ const pending = ref<TutorRequest>();
 const activeTurn = computed(() => view.value?.turns.find(t => t.status === "queued" || t.status === "running"));
 const turnsLeft = computed(() => view.value ? (view.value.session.max_turns ?? 40) - view.value.turns.length : 0);
 const exhausted = computed(() => !!view.value && (view.value.session.model_calls >= view.value.session.max_calls || turnsLeft.value <= 0));
+const waitingSeconds = ref(0);
+watch(() => activeTurn.value?.turn_id, (id, _, onCleanup) => {
+  waitingSeconds.value = 0;
+  if (!id) return;
+  const start = performance.now();
+  const ticker = setInterval(() => { waitingSeconds.value = Math.floor((performance.now() - start) / 1000); }, 1000);
+  onCleanup(() => clearInterval(ticker));
+});
 const canBrowse = computed(() => !!framePicker.value && !pending.value && !busy.value && !blocked.value &&
   !activeTurn.value && !exhausted.value && view.value?.session.revision === passageRevision.value);
 const canAskTopic = computed(() => !loading.value && !busy.value && !pending.value && !activeTurn.value && !exhausted.value &&
@@ -591,13 +613,13 @@ function saveEditor() {
   if (editorId === undefined || !drafts || blocked.value) return;
   drafts.write(editorId, {
     text: draft.value, socratic: socratic.value, anchor: anchor.value, preview: anchorPreview.value, passageOnly: passageOnly.value,
-    frames: frames.value, findFrames: findFrames.value, framesOnly: framesOnly.value, crop: crop.value, guidance: guide.value,
+    frames: carriedFrom.value && !pending.value ? [] : frames.value, findFrames: findFrames.value, framesOnly: framesOnly.value, crop: crop.value, guidance: guide.value,
     sending: pending.value && { key: createKey, turn: pending.value },
   });
   if (drafts.read(editorId)) draftIds.value.add(editorId);
   else draftIds.value.delete(editorId);
 }
-watch([draft, socratic, anchor, anchorPreview, passageOnly, frames, findFrames, framesOnly, crop, pending, guide], saveEditor, { flush: "sync" });
+watch([draft, socratic, anchor, anchorPreview, passageOnly, frames, findFrames, framesOnly, crop, pending, guide, carriedFrom], saveEditor, { flush: "sync" });
 
 function clearEditor() {
   editorId = undefined;
@@ -648,6 +670,7 @@ function fail(reason: unknown) {
   const response = (reason as { response?: { status?: number; data?: { message?: string } } })?.response;
   const definiteConflict = response?.status === 409;
   const sessionConflict = ["SESSION_BUSY", "REQUEST_KEY_CONFLICT", "TUTOR_SESSION_BUDGET"].includes(response?.data?.message ?? "");
+  if (pending.value) { keepPins.value = false; carriedFrom.value = undefined; }
   if (response?.data?.message?.startsWith("LEARNING_")) {
     pending.value = undefined;
     confirmed.value = undefined;
@@ -668,6 +691,12 @@ function fail(reason: unknown) {
 }
 function apply(result: TutorView) {
   const current = result.turns.at(-1);
+  // Never carry a selection across a different turn or a failed generation.
+  if (carriedFrom.value && !pending.value && (current?.client_turn_id !== carriedFrom.value ||
+      result.session.revision !== passageRevision.value || current.status === "failed" ||
+      current.status === "cancelled" || current.guided || current.frames_only ||
+      (current.status === "completed" && (current.observed_ms?.length !== frames.value.length ||
+        current.observed_ms.some((ms, i) => ms !== frames.value[i]))))) clearFrames();
   if (current?.guided?.focus === "adaptive" && current.status === "completed" &&
       (latestTurn.value?.turn_id !== current.turn_id || latestTurn.value.status !== "completed")) void plan?.refresh();
   ++readSequence;
@@ -839,7 +868,9 @@ async function send() {
     }
     const result = await submitTutorTurn(id, view.value.session.session_id, turn);
     if (version !== epoch) return;
-    pending.value = undefined; draft.value = ""; guide.value = undefined; removeAnchor(); clearFrames(); apply(result);
+    if (keepPins.value && canKeepPins.value) carriedFrom.value = turn.client_turn_id;
+    else clearFrames();
+    pending.value = undefined; draft.value = ""; guide.value = undefined; removeAnchor(); apply(result);
     await nextTick();
   } catch (reason) { if (version === epoch) fail(reason); }
   finally { if (version === epoch) busy.value = false; }
@@ -1028,6 +1059,11 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
                 <a href="https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf#page=366"
                   target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">查看 C11 委员会草案 N1570 §7.22.3.3 第 2 段（PDF）</a>
               </aside>
+              <details v-if="turn.calculation" class="standard-note calculation">
+                <summary>核对我的算式</summary>
+                <code>{{ turn.calculation.expression }} = {{ turn.calculation.value }}</code>
+                <p>本地整数运算，% 表示取余。请另行检查列式和题意是否相符。</p>
+              </details>
               <CoachingObservation v-if="turn.observation" :turn="turn" />
               <div v-if="turn.method_links" class="method-links">
                 <small>回看原课方法{{ turn.observation?.answer_version ? " · 练习条件可能有所不同" : "" }}</small>
@@ -1114,7 +1150,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
             <div v-if="openCheck === turn" class="check-actions">
               <button type="button" :disabled="checkBusy" @click="respondToCheck(turn, true)">我来试答</button>
               <button type="button" :disabled="checkBusy" @click="respondToCheck(turn, false)">请讲完整思路</button>
-              <small v-if="turn.observed_ms?.length">将选中相同画面，确认后再发送</small>
+              <small v-if="turn.observed_ms?.length && !carriedFrom">将选中相同画面，确认后再发送</small>
             </div>
             <div class="lesson-actions">
               <button v-if="transferFrom === turn" type="button" :disabled="checkBusy"
@@ -1139,7 +1175,9 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
             {{ turn.status === 'cancelled' ? '已停止生成。' : failureMessage(turn.error_code) }}
             <button v-if="turn.guided && plan?.enabled.value" type="button" @click="plan.show(turn.guided.topic_id)">回到计划</button>
           </p>
-          <p v-else role="status">{{ turn.frames_only ? "正在核对画面…" : turn.frame_ms?.length || turn.find_frames ? "正在核对画面和讲解…" : "正在查阅课程内容…" }} <button type="button" @click="cancel">停止生成</button></p>
+          <p v-else role="status">{{ turn.frames_only ? "正在核对画面…" : turn.frame_ms?.length || turn.find_frames ? "正在核对画面和讲解…" : "正在查阅课程内容…" }} <span aria-live="off">{{ waitingSeconds }} 秒</span>
+            <button type="button" @click="cancel">停止生成</button>
+            <small v-if="personal">可以继续看课或先写下一问。</small></p>
         </li>
       </ol>
       <div v-if="(suggestionsVisible || demoCourse?.questions.length) && !loading && !blocked && !exhausted && !trialEnded && !activeTurn" class="followups">
@@ -1217,6 +1255,10 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         <label v-else-if="visual && (supportsFramesOnly || framesOnly)" title="只发送问题和画面，不带课程字幕或对话记录">
           <input type="checkbox" v-model="framesOnly" :disabled="busy || !!pending" />只看画面
         </label>
+        <label v-if="canKeepPins" class="keep-pins">
+          <input type="checkbox" :checked="keepPins" :disabled="busy || !!pending" @change="togglePins" />
+          {{ keepPins ? '每次发送都带上这些图' : '连续带图追问' }}
+        </label>
         <FrameMatches v-if="findFrames && supportsFrameSearch && passageRevision !== undefined"
           :task-id="taskId" :revision="passageRevision" :selected="frames" :limit="frameLimit" :question="outgoing"
           :disabled="loading || busy || !!pending || !!activeTurn || blocked || invalidVisual" @pause="pauseForQuestion?.()"
@@ -1225,7 +1267,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         <span v-else-if="crop">只看选区 · {{ crop.region.right - crop.region.left }} × {{ crop.region.bottom - crop.region.top }}</span>
         <span v-else-if="frameHint" role="status">{{ frameHint }}</span>
         <span v-else-if="findFrames">{{ supportsFrameSearch && !hasQuestion ? '先输入问题，可预览。' : '按时间、画面文字或字幕匹配，' }}最多发送 {{ frameLimit }} 帧</span>
-        <span v-else-if="frames.length < frameLimit">拖动进度条，可对比 {{ frameLimit }} 帧</span>
+        <span v-else-if="!keepPins && frames.length < frameLimit">拖动进度条，可对比 {{ frameLimit }} 帧</span>
         <button v-if="invalidVisual || frameHint" type="button" @click="clearFrames" :disabled="!!pending">清除</button>
       </div>
       <span v-if="needsFrame && !pending" class="frame-selection" role="status">本课没有可用字幕。请选择画面，或勾选自动找画面。</span>
@@ -1425,6 +1467,9 @@ summary { width: fit-content; cursor: pointer; color: var(--color-brand-strong);
 .learner small { display: block; font-weight: 500; color: var(--color-brand); }
 .frame-selection, .pin-frame { display: flex; gap: 6px; align-items: center; }
 .frame-selection { flex-wrap: wrap; font-size: 12px; color: var(--color-ink-soft); }
+.calculation code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.keep-pins { display: inline-flex; align-items: center; color: var(--color-brand-strong); cursor: pointer; }
+.keep-pins input { accent-color: var(--color-brand); }
 .frame-selection button { padding: 4px 7px; border: 0; background: #e1f6ef; color: #096252; border-radius: 7px; font-weight: 650; }
 .focus-row:has(.pin-frame), .focus-row:has(> label) { flex-wrap: wrap; }
 .focus-row:empty { display: none; }

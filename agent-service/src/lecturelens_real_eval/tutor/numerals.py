@@ -30,6 +30,13 @@ def _groups(bits, width):
     return [padded[i : i + width] for i in range(0, len(padded), width)]
 
 
+def wants_hint(question):
+    return bool(
+        _HINT.search(question)
+        or re.search(r"引导|引導|别说|不要说|别揭|先别|考我|[?？]只问|withhold|do not reveal", question, re.I)
+    )
+
+
 def conversions(question, dialogue):
     """Arithmetic working for full explanations only. Supply no new evidence addresses."""
     if _HINT.search(question):

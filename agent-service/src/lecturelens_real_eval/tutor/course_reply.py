@@ -16,7 +16,8 @@ from .flash_provider import unique_object
 from .light import LIGHT_ABSTENTION, Reply
 from .numerals import answer_blocks, conflicting_result, conversions
 
-PROTOCOL = "passages-v11"
+PROTOCOL = "passages-v12"
+_GROUPED_TEXT = ("passages-v11", PROTOCOL)
 SCREEN_ANSWER = "screen-json-v1"
 SCREEN_CHECK = "screen-check-json-v1"
 SCREEN_FORMATS = (SCREEN_ANSWER, SCREEN_CHECK)
@@ -24,7 +25,7 @@ SCREEN_PROTOCOL = "screen-speech-v1"
 PREVIOUS = "passages-v1"
 CHECK_PROTOCOL = "self-check-v3"
 _CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL, SCREEN_CHECK)
-_ANNOTATED = ("passages-v9", "passages-v10", PROTOCOL, SCREEN_PROTOCOL, SCREEN_ANSWER)
+_ANNOTATED = ("passages-v9", "passages-v10", *_GROUPED_TEXT, SCREEN_PROTOCOL, SCREEN_ANSWER)
 _CROSS_REFERENCES = ("passages-v8", *_ANNOTATED)
 _CURRENT_CUES = ("passages-v7", *_CROSS_REFERENCES)
 DIALOGUE_PROTOCOLS = ("passages-v5", "passages-v6", *_CURRENT_CUES, *_CHECKS)
@@ -54,7 +55,14 @@ _SPOKEN = re.compile(
 )
 
 
-def _points(content, *, trailing_sources=True, inline_points=False, grouped=False, screen=False):
+# In ordinary text a trailing address can precede the sentence stop. Only
+# accept a separate complete speech group at the end of a line with prose.
+_BEFORE_STOP = re.compile(r"(?<=\S)[ \t]+\[\[(e[0-9]+(?:[ \t]+e[0-9]+)*)\]\]([。！？.!?])\s*$")
+
+
+def _points(
+    content, *, trailing_sources=True, inline_points=False, grouped=False, screen=False, punctuated=False
+):
     delimiter = re.compile(r"\s*[,，]\s*|\s+")
     header = re.compile(r"^\[\[([^\[\]\n]+)\]\]")
     extra = re.compile(r"\[\[((?:[ef][0-9]+\s+)*[ef][0-9]+)\]\]\s*$")
@@ -91,6 +99,9 @@ def _points(content, *, trailing_sources=True, inline_points=False, grouped=Fals
                     for group in _SPOKEN.finditer(line):
                         refs.extend(group["refs"].split())
                     line = _SPOKEN.sub("", line)
+                if punctuated and line.count("`") % 2 == 0 and (ending := _BEFORE_STOP.search(line)):
+                    refs.extend(ending[1].split())
+                    line = line[: ending.start()] + ending[2]
                 if suffix := extra.search(line):
                     refs.extend(suffix[1].split())
                     line = line[: suffix.start()].rstrip()
@@ -292,7 +303,8 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
             content,
             trailing_sources=protocol in ("passages-v3", *POINT_PROTOCOLS),
             inline_points=protocol in POINT_PROTOCOLS,
-            grouped=protocol in (PROTOCOL, CHECK_PROTOCOL, SCREEN_PROTOCOL),
+            grouped=protocol in (*_GROUPED_TEXT, CHECK_PROTOCOL, SCREEN_PROTOCOL),
+            punctuated=protocol == PROTOCOL and not frames,
             screen=protocol == SCREEN_PROTOCOL and bool(frames),
         )
     for refs, text in points:
@@ -359,7 +371,7 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
         return {"outcome": "insufficient_evidence", "text": LIGHT_ABSTENTION}, {}, missing
     if (frames or protocol in SCREEN_FORMATS) and not used:
         raise StudyError("TUTOR_FRAME_NOT_CITED")
-    if protocol in ("passages-v10", PROTOCOL) and not frames and not missing:
+    if protocol in ("passages-v10", *_GROUPED_TEXT) and not frames and not missing:
         _check_conversion(turn, paragraphs)
     outcome = "socratic_prompt" if turn["socratic"] else "answered"
     reply = {"outcome": outcome, "text": "\n\n".join(paragraphs)}

@@ -77,7 +77,8 @@ class CourseTutor(LightTutorRuntime):
             return []
         # An abandoned or failed draft must never silently decide future assumptions.
         rows = conn.execute(
-            """SELECT learner_text, answer, outcome, anchor_ms, citations, checkpoint->'observed_ms' AS images
+            """SELECT learner_text, answer, outcome, anchor_ms, citations, checkpoint->'observed_ms' AS images,
+                      checkpoint->'visual'->'frames_only' AS frames_only
                FROM tutor_turn
                WHERE session_id=%s AND ordinal<%s AND status='completed'
                  AND checkpoint->>'guided' IS NULL ORDER BY ordinal""",
@@ -255,6 +256,7 @@ class CourseTutor(LightTutorRuntime):
             "lesson_protocol": protocol,
             "reason": reason,
             "compare_detail": bool(not guided and not region and len(times) == 2),
+            "calculation": data.get("calculation"),
             "reference_check": data.get("reference_check"),
             "lesson_map": not guided and lesson_map(turn),
             "screen_layout": layout,

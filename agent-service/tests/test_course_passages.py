@@ -631,3 +631,83 @@ def test_route_keeps_lookups_fast_and_checks_stateful_work():
     assert needs_reasoning(dict(turn, learner_text="What if I reverse it?"), [], [])
     assert needs_reasoning(dict(turn, socratic=True), [], [{"question": "prior"}])
     assert not needs_reasoning(dict(turn, learner_text="按授课顺序逐步梳理整节课"), [], [])
+
+
+def test_follow_up_retains_the_question_without_promoting_an_old_visual_claim():
+    frame = "d" * 64
+    previous = dict(
+        images=[100],
+        frame_times={frame: 100},
+        cited=[frame],
+        outcome="socratic_prompt",
+        learner_text="How can I check?",
+        answer=f"Which a[2] value do you see? [{frame}]",
+    )
+
+    def dialogue(row, times):
+        return lesson_data(TRANSCRIPT, TURN, [row], None, "windows", moments=times)["dialogue"][0]
+
+    text = dialogue(previous, [])
+    assert text["answer"] == [{"text": "", "sources": []}]
+    assert text["previous_prompt"] == "Which a[2] value do you see?"
+    assert text["previous_images_in_order"] == [None]
+    for change in (
+        {"frames_only": True},
+        {"selected_exchange": True},
+        {"outcome": "answered"},
+        {"frame_times": {}, "visual_ids": [frame]},
+    ):
+        assert "a[2]" not in str(dialogue(previous | change, []))
+    extended = dialogue(previous, [100, 300])
+    assert extended["answer"] == [{"text": text["previous_prompt"], "sources": ["f100"]}]
+    assert "a[2]" not in str(dialogue(previous, [300, 100]))
+
+
+def test_reasoning_on_attempts_and_quantity_changes_not_clock_or_entire_thread():
+    from lecturelens_real_eval.tutor.course_teaching import needs_reasoning
+
+    turn = dict(TURN, learner_text="我选后者")
+    assert needs_reasoning(turn, [], [{"outcome": "socratic_prompt"}])
+    assert not needs_reasoning(turn, [], [{"outcome": "socratic_prompt"}, {"outcome": "answered"}])
+    assert needs_reasoning(turn | {"learner_text": "长度 35，起点 9，写到哪里？"}, [], [])
+    assert not needs_reasoning(turn | {"learner_text": "What is that at 10:21?"}, [], [])
+
+
+def test_literal_calculation_is_private_work_not_evidence_or_a_coaching_key():
+    question = "Check `(237 * 456 + 41) % 97`."
+
+    def work(q, guide=False):
+        turn = dict(TURN, learner_text=q, socratic=guide)
+        return lesson_data(TRANSCRIPT, turn, [], None, "transcript")
+
+    data = work(question)
+    assert data["calculation"] == {"expression": "(237 * 456 + 41) % 97", "value": (237 * 456 + 41) % 97}
+    assert data["speech"] == work("why")["speech"]
+    assert "calculation" not in work(question, True)
+    assert "calculation" not in work(question + " Just a hint")
+    for text in (
+        "3*3",
+        "`3**9`",
+        "`5 / 2`",
+        "`3%0`",
+        "`3+4` and `5+6`",
+        "`3*(-2)%4`",
+        "`foo(2)+4`",
+        "```py\n3*4\n```",
+        "`3*999999999`",
+        "`(1+4)(2)`",
+    ):
+        assert "calculation" not in work(text)
+
+
+def test_sentence_final_group_preserves_prose_and_checks_each_address():
+    expected = checked_text("[[e201 e202 e203]]\nCheck `a[0]` first。", TRANSCRIPT, TURN)
+    raw = "[[e201]]\nCheck `a[0]` first [[e202 e203]]。"
+    assert checked_text(raw, TRANSCRIPT, TURN) == expected
+    with pytest.raises(StudyError):
+        checked_text(raw, TRANSCRIPT, TURN, protocol="passages-v11")
+    for group in ("[[e102]]。", "[[f700]]。", "[[e202 e999]]。", "`[[e202]]`。", "[[e202]]。Extra"):
+        with pytest.raises(StudyError):
+            checked_text(raw.replace("[[e202 e203]]。", group), TRANSCRIPT, TURN)
+    with pytest.raises(StudyError):
+        checked_text("[[e201]]\n```\ncode [[e202]]。\n```", TRANSCRIPT, TURN)

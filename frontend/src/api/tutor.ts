@@ -40,6 +40,7 @@ export interface TutorTurn {
   missing?: string[];
   needs_dialogue?: boolean;
   reference_check?: "c11-free-null";
+  calculation?: { expression: string; value: number };
   turn_id: string; client_turn_id: string; ordinal: number; learner_text: string; socratic: boolean;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   outcome: "answered" | "socratic_prompt" | "insufficient_evidence" | "failed" | null;

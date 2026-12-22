@@ -4,9 +4,10 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 
+from .calculation import calculation
 from .course_context import course_data, label, position
 from .light_retrieval import MAX_CONTEXT, WINDOW_SIZE
-from .numerals import check_history, conversions
+from .numerals import check_history, conversions, wants_hint
 
 # Only join cues across an exact media cut. Avoid decimals and dotted identifiers.
 _OLD_END = re.compile(r"""[.!?。！？…]+["'”’）)]*(?=\s|$)""")
@@ -119,6 +120,9 @@ def _exchange(previous, links, sources, moments):
     # addresses loses the association between a claim and its example. Split
     # at verified citation groups, never at line breaks inside a worked example.
     answer = previous.get("answer") or ""
+    # Appending a pin preserves all earlier ordinals. A reorder or removal
+    # invalidates the mapping even if the same pixels appear elsewhere.
+    stable = list(moments[: len(order)]) == order
     points = []
     start = 0
     for match in re.finditer(r"(?:\[[a-f0-9]{64}\])+", answer):
@@ -126,7 +130,7 @@ def _exchange(previous, links, sources, moments):
         refs = dict.fromkeys(ref for eid in ids for ref in mapped(eid))
         refs.update(dict.fromkeys(reselected[frames[eid]] for eid in ids if frames.get(eid) in reselected))
         prose = answer[start : match.start()].strip()
-        if any(eid in visual_ids and (list(moments) != order or eid not in frames) for eid in ids):
+        if any(eid in visual_ids and (not stable or eid not in frames) for eid in ids):
             # The old observation pairs an ordinal with what is now a different
             # image. Keep verified links, but require a fresh visual reading.
             prose = ""
@@ -143,6 +147,19 @@ def _exchange(previous, links, sources, moments):
             ]
     if previous.get("outcome") == "socratic_prompt":
         result["self_check"] = True
+        # Preserve what the tutor asked a learner to do, not the prior
+        # observation as evidence. Never revive a crop or restricted turn.
+        if (
+            order
+            and not moments
+            and not previous.get("frames_only")
+            and not previous.get("selected_exchange")
+            and visual_ids
+            and visual_ids.issubset(frames)
+            and len(points) == 1
+            and not points[0]["text"]
+        ):
+            result["previous_prompt"] = re.sub(r"(?:\[[a-f0-9]{64}\])+$", "", answer).strip()
     if previous.get("selected_exchange"):
         result["from_other_conversation"] = True
     return result
@@ -220,6 +237,9 @@ def lesson_data(rows, turn, history, at, coverage, *, moments=(), after_gap=()):
     if after_gap and data["speech"]:
         data["after_gap"] = [links[eid][0] for eid in after_gap]
     data["dialogue"] = [_exchange(previous, links, sources, moments) for previous in history]
+    if not turn["socratic"] and not wants_hint(turn["learner_text"]):
+        if work := calculation(turn["learner_text"]):
+            data["calculation"] = work
     if not moments and not turn["socratic"] and data["speech"]:
         if check := reference_check(turn["learner_text"], data["speech"], data["dialogue"]):
             data["reference_check"] = check

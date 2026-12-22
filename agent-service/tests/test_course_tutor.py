@@ -100,7 +100,10 @@ class Lecture:
         else:
             content = self.lesson_text or f"[[{ref}]]\nCheck the first move."
         message = dict(content=content)
-        assert obj["thinking"]["type"] == "disabled" and "reasoning_effort" not in obj
+        if data.get("calculation") or (data["dialogue"] and data["dialogue"][-1].get("self_check")):
+            assert obj["thinking"]["type"] == "enabled" and obj["reasoning_effort"] == "low"
+        else:
+            assert obj["thinking"]["type"] == "disabled" and "reasoning_effort" not in obj
         return httpx.Response(200, json=envelope(choices=[dict(finish_reason="stop", message=message)]))
 
 
@@ -554,3 +557,14 @@ def test_committed_turn_wakes_local_worker_but_replay_does_not(lab):
     assert submit(lab)["replayed"]
     assert not runtime.wake.is_set()
     assert len(store.candidates()) == 1 and not auth.requests
+
+
+def test_calculation_is_recoverable_and_independent_of_the_generated_answer(lab):
+    _, auth, _, _ = lab
+    auth.lesson_text = "[[e101]]\nI got 19."
+    question = "Check `7*3+2`."
+    first = run(lab, "calculation", question)
+    assert first["answer"].startswith("I got 19.")
+    assert first["calculation"] == {"expression": "7*3+2", "value": 23}
+    assert command(lab, "GET")["turns"][0]["calculation"] == first["calculation"]
+    assert len(auth.requests) == 1

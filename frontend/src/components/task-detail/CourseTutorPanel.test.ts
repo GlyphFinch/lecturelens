@@ -1280,3 +1280,64 @@ it("checks the active variant and drafts a challenge without sending or leaking 
     expect(submitTutorTurn).not.toHaveBeenCalled();
   } finally { read.mockRestore(); }
 });
+
+describe("continuous visual questions", () => {
+  async function pin() {
+    const personal = { configured: true, remaining: 5, unsettled: false, max_frames: 3 };
+    vi.mocked(listTutorSessions).mockResolvedValue({ sessions: [session], revision: 7, supports_focus: true, supports_passage: true, supports_frames_only: true,
+      supports_frame_search: true, provider_mode: "personal-flash", personal });
+    const w = mount(CourseTutorPanel, { props: { taskId: "sticky", lesson: true, playbackMs: 4000 } });
+    wrappers.push(w);
+    await flushPromises();
+    await click(w, "问画面");
+    await w.get(".keep-pins input").setValue(true);
+    vi.mocked(submitTutorTurn).mockImplementation(async (_, __, request) => ({
+      session, turns: [{ ...turn, client_turn_id: request.client_turn_id, observed_ms: request.frame_ms,
+        outcome: "socratic_prompt", socratic: true, answer: "Which one?" }],
+    }));
+    return w;
+  }
+
+  it("keeps the approved pin through a check, then stops immediately when unchecked", async () => {
+    const w = await pin();
+    for (const text of ["为什么", "我的推断对吗"]) {
+      await w.get("textarea").setValue(text);
+      await w.get("form").trigger("submit"); await flushPromises();
+      expect(vi.mocked(submitTutorTurn).mock.lastCall![2]).toMatchObject({ frame_ms: [4000], visual_revision: 7 });
+      expect(w.text()).toContain("每次发送都带上这些图");
+      expect(w.get(".check-actions button").attributes("disabled")).toBeUndefined();
+      await click(w, "我来试答");
+    }
+    await w.get(".keep-pins input").setValue(false);
+    await w.get("textarea").setValue("另一个问题");
+    await w.get("form").trigger("submit"); await flushPromises();
+    expect(vi.mocked(submitTutorTurn).mock.lastCall![2]).not.toHaveProperty("frame_ms");
+  });
+
+  it("drops consent on a scope change and on a different acknowledged turn", async () => {
+    const w = await pin();
+    const restricted = w.get(".frame-selection label:not(.keep-pins) input");
+    await restricted.setValue(true);
+    expect(w.find(".keep-pins").exists()).toBe(false);
+    await restricted.setValue(false);
+    expect((w.get(".keep-pins input").element as HTMLInputElement).checked).toBe(false);
+    await w.get(".keep-pins input").setValue(true);
+    vi.mocked(submitTutorTurn).mockResolvedValueOnce(initial);
+    await w.get("textarea").setValue("问题");
+    await w.get("form").trigger("submit"); await flushPromises();
+    expect(w.find(".keep-pins").exists()).toBe(false);
+  });
+});
+
+it("keeps local arithmetic distinct from the tutor text and collapsed on reload", async () => {
+  vi.mocked(getTutorSession).mockResolvedValue({ session, turns: [{ ...turn,
+    calculation: { expression: "9*5", value: 45 }, answer: "I got 46 [e1]" }] });
+  const w = mount(CourseTutorPanel, { props: { taskId: "math", lesson: true } });
+  wrappers.push(w);
+  await flushPromises();
+  const card = w.get("details.calculation");
+  expect(card.attributes("open")).toBeUndefined();
+  expect(card.get("code").text()).toBe("9*5 = 45");
+  expect(w.text()).toContain("I got 46");
+  expect(submitTutorTurn).not.toHaveBeenCalled();
+});
