@@ -1,0 +1,2231 @@
+[
+  {
+    "batch_sha256": "0807a7352bbca0e229ac44e6bbf4a115ef1d4491c58f1ab0878bfedf417a5def",
+    "candidate": "f07d6d00a77cb074e4481448816eb71e7be6138a",
+    "charges": {
+      "duplicate_preflight": [],
+      "peak_usd": 0.07801086,
+      "sends": 97,
+      "usage": {
+        "completion_tokens": 33417,
+        "prompt_cache_hit_tokens": 40960,
+        "prompt_cache_miss_tokens": 125549,
+        "prompt_tokens": 166509,
+        "total_tokens": 199926
+      },
+      "utc": [
+        "2026-12-22T15:07:14.716058+00:00",
+        "2026-12-22T15:12:07.118789+00:00"
+      ]
+    },
+    "matched": [
+      "ai0",
+      "ai1",
+      "ai2",
+      "ai3",
+      "ai4",
+      "ai5"
+    ],
+    "paired": {
+      "current": {
+        "passed": 0,
+        "reply": 6,
+        "transfer": 5
+      },
+      "memory": {
+        "passed": 5,
+        "reply": 6,
+        "transfer": 6
+      },
+      "paired": {
+        "passed": 4,
+        "reply": 5,
+        "transfer": 4
+      }
+    },
+    "source_sha256": "5d1c36ff0bfd8e0405f6118b58be12e8dce60edbd79b4fdb50b9185fc3164309",
+    "study": {
+      "ai0": {
+        "corrected": 1,
+        "exercise": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "first": [
+          1,
+          1,
+          1,
+          0
+        ],
+        "initial_error": 0,
+        "published": [
+          "exercise",
+          "first",
+          "second"
+        ],
+        "second": [
+          0,
+          1,
+          0,
+          0
+        ]
+      },
+      "ai1": {
+        "corrected": 1,
+        "exercise": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "first": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "initial_error": 1,
+        "published": [
+          "exercise",
+          "first",
+          "second"
+        ],
+        "second": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "ai2": {
+        "corrected": 0,
+        "exercise": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "first": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "first_error": "MODEL_FEEDBACK_CONTRACT",
+        "initial_error": 0,
+        "published": [
+          "exercise"
+        ],
+        "second": [
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "tasks_sha256": "272b02b248e0a8230733da5f7f3d02321de1c4c418011f9ea81142055e579b6a",
+    "totals": {
+      "adaptive": {
+        "dimensions": [
+          6,
+          5,
+          5,
+          6
+        ],
+        "passed": 4,
+        "published": 6
+      },
+      "again": {
+        "dimensions": [
+          3,
+          4,
+          4,
+          4
+        ],
+        "passed": 3,
+        "published": 4,
+        "reply": 4
+      },
+      "current": {
+        "dimensions": [
+          2,
+          6,
+          4,
+          5
+        ],
+        "passed": 0,
+        "published": 6,
+        "reply": 6,
+        "transfer": 5
+      },
+      "follow": {
+        "dimensions": [
+          4,
+          4,
+          3,
+          5
+        ],
+        "passed": 3,
+        "published": 5
+      },
+      "memory": {
+        "dimensions": [
+          6,
+          6,
+          5,
+          6
+        ],
+        "passed": 5,
+        "published": 6,
+        "reply": 6,
+        "transfer": 6
+      },
+      "paired": {
+        "dimensions": [
+          5,
+          5,
+          4,
+          5
+        ],
+        "passed": 4,
+        "published": 5,
+        "reply": 5,
+        "transfer": 4
+      },
+      "respond": {
+        "dimensions": [
+          4,
+          4,
+          4,
+          4
+        ],
+        "passed": 4,
+        "published": 4
+      }
+    },
+    "tutor": {
+      "ai0": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "operation"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 1,
+          "same_instruction": false,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "operation"
+        },
+        "current": {
+          "move": "replay",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            0,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "operation"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "operation"
+        }
+      },
+      "ai1": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 1,
+          "same_instruction": false,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        }
+      },
+      "ai2": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 1,
+          "same_instruction": false,
+          "scores": [
+            0,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "current": {
+          "move": "replay",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            0,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        }
+      },
+      "ai3": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            0,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "published": false,
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "transfer": 0
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "transfer": 0
+        },
+        "respond": {
+          "failure": "blocked",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "ai4": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 1,
+          "same_instruction": false,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            0,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "finding": "partial",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        }
+      },
+      "ai5": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "meaning"
+        },
+        "again": {
+          "failure": "blocked",
+          "published": false,
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "current": {
+          "move": "replay",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            0
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "failure": "TUTOR_CITATION_MISMATCH",
+          "published": false,
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "transfer": 0
+        },
+        "respond": {
+          "failure": "blocked",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  },
+  {
+    "batch_sha256": "e18f24c5c3c8e0e8218af05c2dcfee6ba5c72aac9dcb1b6307e0495f2cf5ff60",
+    "candidate": "1d8f6a2547e2995c440b0e3930632c153aa0f103",
+    "charges": {
+      "duplicate_preflight": [
+        "r2"
+      ],
+      "peak_usd": 0.063405636,
+      "sends": 96,
+      "usage": {
+        "completion_tokens": 25907,
+        "prompt_cache_hit_tokens": 38656,
+        "prompt_cache_miss_tokens": 106951,
+        "prompt_tokens": 145607,
+        "total_tokens": 171514
+      },
+      "utc": [
+        "2026-12-22T15:14:01.213969+00:00",
+        "2026-12-22T15:17:27.505816+00:00"
+      ]
+    },
+    "matched": [
+      "r1",
+      "r3",
+      "r4",
+      "r5",
+      "r6"
+    ],
+    "paired": {
+      "current": {
+        "passed": 4,
+        "reply": 4,
+        "transfer": 2
+      },
+      "memory": {
+        "passed": 5,
+        "reply": 5,
+        "transfer": 5
+      },
+      "paired": {
+        "passed": 5,
+        "reply": 5,
+        "transfer": 3
+      }
+    },
+    "source_sha256": "2ffd1c927695d4689aff0f91aa3afdc2dd2d44451e2e4c2e566b4fe1c9fc6e99",
+    "study": {
+      "r1": {
+        "exercise": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "failure": "EVIDENCE_SCOPE_MISMATCH",
+        "first": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "published": [],
+        "second": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "r2": {
+        "exercise": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "failure": "SINGLE_EXERCISE_REJECTED",
+        "first": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "published": [],
+        "second": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "r3": {
+        "corrected": 1,
+        "exercise": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "first": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "initial_error": 1,
+        "published": [
+          "exercise",
+          "first",
+          "second"
+        ],
+        "second": [
+          1,
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "tasks_sha256": "5f3c89066c5035c9192b63afaad1d033af8761483bef2698fcabf9aa87f84b40",
+    "totals": {
+      "adaptive": {
+        "dimensions": [
+          5,
+          5,
+          4,
+          5
+        ],
+        "passed": 4,
+        "published": 5
+      },
+      "again": {
+        "dimensions": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "passed": 2,
+        "published": 2,
+        "reply": 1
+      },
+      "current": {
+        "dimensions": [
+          4,
+          5,
+          4,
+          5
+        ],
+        "passed": 4,
+        "published": 5,
+        "reply": 4,
+        "transfer": 2
+      },
+      "follow": {
+        "dimensions": [
+          4,
+          5,
+          3,
+          4
+        ],
+        "passed": 3,
+        "published": 5
+      },
+      "memory": {
+        "dimensions": [
+          5,
+          5,
+          5,
+          5
+        ],
+        "passed": 5,
+        "published": 5,
+        "reply": 5,
+        "transfer": 5
+      },
+      "paired": {
+        "dimensions": [
+          6,
+          6,
+          6,
+          6
+        ],
+        "passed": 6,
+        "published": 6,
+        "reply": 6,
+        "transfer": 4
+      },
+      "respond": {
+        "dimensions": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "passed": 2,
+        "published": 2
+      }
+    },
+    "tutor": {
+      "r1": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "published": false,
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 0
+        },
+        "respond": {
+          "failure": "blocked",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "r2": {
+        "adaptive": {
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "again": {
+          "failure": "blocked",
+          "published": false,
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "current": {
+          "failure": "TUTOR_FLASH_UNRESOLVED_CHARGE",
+          "published": false,
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "transfer": 0
+        },
+        "follow": {
+          "failure": "blocked",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "memory": {
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "published": false,
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "transfer": 0
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "failure": "blocked",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "r3": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 0,
+          "same_instruction": false,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 0
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "recommended": [
+            "contrast"
+          ],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        }
+      },
+      "r4": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "judge_scores": [
+            1,
+            0,
+            0,
+            1
+          ],
+          "published": false,
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "current": {
+          "move": "replay",
+          "published": true,
+          "reply": 0,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 0
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            0,
+            1,
+            0,
+            0
+          ],
+          "skill": "meaning"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "probe",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "failure": "blocked",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "r5": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "published": false,
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "failure": "blocked",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "r6": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 1,
+          "same_instruction": false,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 0
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "recommended": [
+            "contrast"
+          ],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "probe",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 0
+        },
+        "respond": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        }
+      }
+    }
+  },
+  {
+    "batch_sha256": "0743b6b26c340a3d35f38042a5750df243444c1ee9659c3ede1f55461e907b37",
+    "candidate": "457d8566ac6d2e4dcdb17e7016e1b335e616a57b",
+    "charges": {
+      "duplicate_preflight": [],
+      "peak_usd": 0.075963204,
+      "sends": 108,
+      "usage": {
+        "completion_tokens": 32718,
+        "prompt_cache_hit_tokens": 45184,
+        "prompt_cache_miss_tokens": 121435,
+        "prompt_tokens": 166619,
+        "total_tokens": 199337
+      },
+      "utc": [
+        "2026-12-22T15:18:45.448412+00:00",
+        "2026-12-22T15:22:59.837582+00:00"
+      ]
+    },
+    "matched": [
+      "w0",
+      "w1",
+      "w2",
+      "w4",
+      "w5"
+    ],
+    "paired": {
+      "current": {
+        "passed": 3,
+        "reply": 3,
+        "transfer": 4
+      },
+      "memory": {
+        "passed": 4,
+        "reply": 5,
+        "transfer": 3
+      },
+      "paired": {
+        "passed": 3,
+        "reply": 5,
+        "transfer": 4
+      }
+    },
+    "source_sha256": "dc9c9ff6cb7d7acc7d5d9f8b1263b273733d656e1b99f42e4e87ff71d8da5b0c",
+    "study": {
+      "w0": {
+        "corrected": 1,
+        "exercise": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "first": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "initial_error": 1,
+        "published": [
+          "exercise",
+          "first",
+          "second"
+        ],
+        "second": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "w1": {
+        "corrected": 0,
+        "exercise": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "first": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "initial_error": 0,
+        "published": [
+          "exercise",
+          "first",
+          "second"
+        ],
+        "second": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "w2": {
+        "corrected": 1,
+        "exercise": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "first": [
+          1,
+          1,
+          1,
+          0
+        ],
+        "initial_error": 1,
+        "published": [
+          "exercise",
+          "first",
+          "second"
+        ],
+        "second": [
+          1,
+          1,
+          1,
+          0
+        ]
+      }
+    },
+    "tasks_sha256": "b9b04bf8f376df661d7e2ec650b3ccce8f17be316aca8fdf1cf636cde8ca3e92",
+    "totals": {
+      "adaptive": {
+        "dimensions": [
+          4,
+          4,
+          3,
+          5
+        ],
+        "passed": 3,
+        "published": 5
+      },
+      "again": {
+        "dimensions": [
+          3,
+          4,
+          3,
+          5
+        ],
+        "passed": 2,
+        "published": 5,
+        "reply": 5
+      },
+      "current": {
+        "dimensions": [
+          3,
+          4,
+          5,
+          5
+        ],
+        "passed": 3,
+        "published": 5,
+        "reply": 3,
+        "transfer": 4
+      },
+      "follow": {
+        "dimensions": [
+          3,
+          4,
+          4,
+          5
+        ],
+        "passed": 3,
+        "published": 5
+      },
+      "memory": {
+        "dimensions": [
+          4,
+          5,
+          5,
+          5
+        ],
+        "passed": 4,
+        "published": 5,
+        "reply": 5,
+        "transfer": 3
+      },
+      "paired": {
+        "dimensions": [
+          4,
+          5,
+          4,
+          5
+        ],
+        "passed": 3,
+        "published": 5,
+        "reply": 5,
+        "transfer": 4
+      },
+      "respond": {
+        "dimensions": [
+          4,
+          4,
+          3,
+          4
+        ],
+        "passed": 3,
+        "published": 4
+      }
+    },
+    "tutor": {
+      "w0": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "skill": "operation"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 1,
+          "same_instruction": false,
+          "scores": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "skill": "operation"
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "skill": "operation"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "recommended": [],
+          "reply": 1,
+          "scores": [
+            0,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            0,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "published": false,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "w1": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "order"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 1,
+          "same_instruction": false,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "order"
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "order"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "recommended": [
+            "contrast"
+          ],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 0
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "order"
+        }
+      },
+      "w2": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "reply": 1,
+          "same_instruction": false,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 0,
+          "scores": [
+            0,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "recommended": [
+            "trace"
+          ],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        }
+      },
+      "w3": {
+        "adaptive": {
+          "failure": "author_json",
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "again": {
+          "failure": "author_json",
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "current": {
+          "failure": "author_json",
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "transfer": 0
+        },
+        "follow": {
+          "failure": "author_json",
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "memory": {
+          "failure": "author_json",
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "transfer": 0
+        },
+        "paired": {
+          "failure": "author_json",
+          "reply": 0,
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "transfer": 0
+        },
+        "respond": {
+          "failure": "author_json",
+          "scores": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "w4": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            0,
+            0,
+            1
+          ],
+          "skill": "condition"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 1,
+          "same_instruction": false,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "skill": "condition"
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "condition"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "recommended": [
+            "contrast"
+          ],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 1
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "transfer": 1
+        },
+        "respond": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            0,
+            1
+          ],
+          "skill": "condition"
+        }
+      },
+      "w5": {
+        "adaptive": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "operation"
+        },
+        "again": {
+          "changed_hint": true,
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "reply": 1,
+          "same_instruction": true,
+          "scores": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "skill": "operation"
+        },
+        "current": {
+          "move": "question",
+          "published": true,
+          "reply": 0,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 0
+        },
+        "follow": {
+          "finding": "stuck",
+          "move": "example",
+          "published": true,
+          "scores": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "skill": "operation"
+        },
+        "memory": {
+          "finding": "stuck",
+          "move": "contrast",
+          "published": true,
+          "recommended": [
+            "contrast"
+          ],
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 0
+        },
+        "paired": {
+          "finding": "stuck",
+          "move": "trace",
+          "published": true,
+          "reply": 1,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "transfer": 0
+        },
+        "respond": {
+          "finding": "reasoned",
+          "move": "practice",
+          "published": true,
+          "scores": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "skill": "operation"
+        }
+      }
+    }
+  }
+]
