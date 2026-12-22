@@ -181,17 +181,32 @@ test the same boundary on fresh concrete input, preserving the course method and
 A bare claim of confidence is not a repair. A self-rating is not proof. Verify privately
 that your new case actually exercises the decision. Do not give the answer or endorse errors.
 
-Return UNSUPPORTED alone if the rule is missing. Otherwise exactly four plain lines:
-1. [[action link ...]] with one available action and relevant method_links. Speech addresses
-are the first column, images use frame times. For practice include the teaching speech.
-2. Copy an exact meaningful fragment from focus_field (current note or latest reply).
-3. One standalone step: question asks one thing, replay names what to look for, practice
-is a complete new problem with no personal details or hints. Leave the inference to them.
-4. Start with the required evidence prefix, then explain the specific change or unresolved
-reason in their own reasoning and why the chosen check helps. No second task or solution."""
+Return UNSUPPORTED alone if the rule is missing. Otherwise use these four fields:
+1. Header as in header_examples. Choose exactly one verb and replace the example address
+with the relevant method_links separated by spaces. Use only links from the current call.
+Speech addresses are the first column, images use frame times. For practice link the rule.
+2. A single ID from current_passages. Select the clause that best shows their reasoning.
+3. One standalone step. Ask ONE question with at most one question mark. Replay points
+to a concrete landmark. Practice gives a complete fresh input without personal details.
+4. A final line with the required prefix then the reason. Compare actual reasoning, name the
+remaining gap or change, explain the check. Never disclose the answer. No second task.
+Do not use field labels. Use the student's language after the protocol tokens."""
+
+
+def current_passages(text):
+    return {"c" + key[1:]: value for key, value in earlier_passages(text).items()}
 
 
 def adaptive_request(system, data, record, discussion, state):
+    # Bind the returned clause address to immutable learner text at publication.
+    # The old four-line protocol copied it literally, including fragile punctuation.
+    state["adaptive_version"] = 2
+    source = data["learner_question"] if discussion else record["student_reflection"]
+    data["current_passages"] = current_passages(source)
+    links = data["method_links"]
+    data["header_examples"] = (
+        [f"[[{verb} {links[0]}]]" for verb in data["available_actions"]] if links else []
+    )
     if discussion:
         prefix = "Line 4 starts with the status only, then a space and the rationale."
     else:
@@ -206,7 +221,8 @@ def adaptive_request(system, data, record, discussion, state):
         prefix + " Status is gap (specific error remains), clarify (insufficient reasoning), "
         "or transfer (reason demonstrated; test it in a new situation). "
         "Use practice only for transfer. Use replay only for gap or clarify. "
-        "正文用学生的语言。不能把历史任务当成学生的作答。"
+        "正文用学生的语言。不能把历史任务当成学生的作答。第二行只写一个 c 编号，不抄原话。"
+        "第三行最多一个问号。新题要给完整输入。末行说明为什么这样安排。仅说没想清楚属于 clarify。"
     )
     return {**system, "content": ADAPTIVE}, data
 
@@ -462,7 +478,7 @@ def authorized_action(kind, text, ids, rows, state):
     return result
 
 
-def parse_step(content, field, version, *, check=None, chinese=False):
+def parse_step(content, field, version, *, check=None, chinese=False, passages=None):
     # The selected field is authoritative. The model selects a verbatim span,
     # the method links and the next action. TeX and code need no JSON escaping.
     if not isinstance(content, str):
@@ -470,7 +486,15 @@ def parse_step(content, field, version, *, check=None, chinese=False):
     if content.strip() == "UNSUPPORTED":
         return NoGuidance(outcome="insufficient_evidence", sources=[])
     lines = [line.strip() for line in content.splitlines() if line.strip()]
-    if check and lines and lines[0].startswith("[[question "):
+    if passages is not None:
+        # The middle field can include a code block. Keep its indentation and
+        # blank lines intact. Header, clause id and final rationale are single lines.
+        header, key, *body, observation = content.strip().splitlines()
+        instruction = "\n".join(body).strip()
+        quote = passages.get(key.strip())
+        if not quote:
+            raise StudyError("TUTOR_CITATION_MISMATCH")
+    elif check and lines and lines[0].startswith("[[question "):
         # This observation is computed from the saved version again. Never
         # borrow a diagnosis from a later reflection or a different attempt.
         header, quote, instruction = lines
@@ -540,11 +564,20 @@ def checked_guidance(content, rows, turn, record):
                 and not state.get("observed_ms")
             ):
                 check = transcription(record.get("task", ""), record.get("selected_answer", ""))
+            passages = None
+            if state.get("adaptive_version") == 2:
+                current = (
+                    turn["learner_text"]
+                    if state["focus_field"] == "learner_question"
+                    else record["student_reflection"]
+                )
+                passages = current_passages(current)
             answer = parse_step(
                 content,
                 state.get("focus_field"),
                 state["coaching_version"],
                 check=check,
+                passages=passages,
                 chinese=prefers_chinese(turn["learner_text"]),
             )
         else:

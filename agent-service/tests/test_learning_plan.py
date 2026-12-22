@@ -1357,7 +1357,7 @@ def test_adaptive_return_pins_the_last_challenge_and_reply_across_sessions(lab):
         result,
         observation=dict(
             field="student_reflection",
-            quote="from the right",
+            quote="c1",
             text="clarify p1 Direction is now explicit. Check the reason.",
         ),
         next_action=dict(kind="question", text="Which edge constrains this move?"),
@@ -1370,6 +1370,7 @@ def test_adaptive_return_pins_the_last_challenge_and_reply_across_sessions(lab):
     assert plan(lab, "LIST")["unfinished"] == dict(
         topic_id=current["topic_id"], version=2, assessment="clarify"
     )
+    assert turn["observation"]["quote"] == "I can trace from the right"
     assert turn["observation"]["assessment"] == "clarify"
     assert turn["observation"]["prior_quote"] == "I confuse directions"
     assert turn["guided"]["previous_turn_id"] == old["turn_id"]
@@ -1417,10 +1418,37 @@ def test_adaptive_evidence_and_strategy_must_match(lab, reason, kind):
     )
     auth.change = lambda result: focused(
         result,
-        observation=dict(field="student_reflection", quote="Still lost", text=reason),
+        observation=dict(field="student_reflection", quote="c1", text=reason),
         next_action=dict(kind=kind, text="Which edge constrains this move?"),
     )
     guided(lab, now, focus="adaptive")
     runtime.execute(store.candidates()[0])
     assert command(lab, "GET")["turns"][0]["status"] == "failed"
     assert len(auth.requests) == 1
+
+
+def test_addressed_coaching_keeps_code_and_resolves_only_current_clauses():
+    state = dict(
+        coaching_version=COACHING_VERSION,
+        adaptive_version=2,
+        guided={"focus": "adaptive"},
+        focus_field="student_reflection",
+    )
+    turn = dict(checkpoint=state, ordinal=1, learner_text="Next step")
+    rows = [dict(evidence_id="rule", source_type="SUBTITLE")]
+    record = dict(
+        student_reflection="I was unsure. I now test the condition.", prior_note={"reflection": "I guessed."}
+    )
+    body = "What happens?\n```\nif active:\n    work()\n```"
+    response = "[[practice e101]]\nc2\n" + body + "\ntransfer p1 Your reasoning has changed."
+    result = checked_guidance(response, rows, turn, record)[0]
+    assert result["observation"]["quote"] == "I now test the condition."
+    assert result["next_action"]["text"] == body
+    for key in ["p1", "c0", "c3", "c2 c1"]:
+        with pytest.raises(StudyError, match="TUTOR_CITATION_MISMATCH"):
+            checked_guidance(response.replace("c2", key), rows, turn, record)
+    state["focus_field"] = "learner_question"
+    follow = "[[question e101]]\nc1\nWhich branch?\nclarify The reason is missing."
+    assert checked_guidance(follow, rows, turn, record)[0]["observation"]["quote"] == "Next step"
+    with pytest.raises(StudyError, match="TUTOR_CITATION_MISMATCH"):
+        checked_guidance(follow.replace("c1", "c2"), rows, turn, record)
