@@ -10,8 +10,8 @@ import CourseSourceLinks from "./CourseSourceLinks.vue";
 import { lessonKey, readLesson, writeLesson } from "./lessonSession";
 import { revealLessonItem } from "./lessonScroll";
 
-const props = withDefaults(defineProps<{ taskId: string; userId?: number; lesson?: boolean; visible?: boolean }>(), { visible: true });
-const emit = defineEmits<{ seek: [milliseconds: number, context: EvidenceSeekContext]; accessFailure: [] }>();
+const props = withDefaults(defineProps<{ taskId: string; userId?: number; lesson?: boolean; quickCards?: number; visible?: boolean }>(), { visible: true });
+const emit = defineEmits<{ quickRecall: []; seek: [milliseconds: number, context: EvidenceSeekContext]; accessFailure: [] }>();
 const data = ref<DueCards | null>(null);
 let active = true;
 onActivated(() => { active = true; resume(); });
@@ -273,9 +273,13 @@ onBeforeUnmount(() => {
     <div v-else-if="data && !generating && !error && !pendingReview" ref="completion" class="empty" tabindex="-1">
       <strong>{{ data.total_count ? '当前复习已完成。' : '还没有闪卡。' }}</strong>
       <p v-if="data.next_due_at">下次到期 {{ new Date(data.next_due_at).toLocaleString() }}</p>
-      <p v-else-if="!data.total_count">在练习中把答错的选择题加入闪卡，就能在这里复习。</p>
+      <p v-else-if="!data.total_count && !quickCards && demoGeneration">在练习中把答错的选择题加入闪卡，就能在这里复习。</p>
+      <template v-if="quickCards">
+        <p>也可以用本课的问答和术语自测。自测进度仅保留在当前标签页，不改变复习日期。</p>
+        <button type="button" class="flip" @click="emit('quickRecall')">去导学自测 · {{ quickCards }} 张</button>
+      </template>
     </div>
-    <p v-if="enabled" class="boundary">翻面后按回忆难度自评，系统会安排下次复习。每日张数按 UTC 统计。</p>
+    <p v-if="enabled && data?.total_count" class="boundary">翻面后按回忆难度自评，系统会安排下次复习。每日张数按 UTC 统计。</p>
   </section>
 </template>
 

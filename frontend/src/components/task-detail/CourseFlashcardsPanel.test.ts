@@ -188,3 +188,13 @@ describe("evidence flashcards", () => {
     expect(studyCommand).toHaveBeenCalledWith("course", { operation: "CANCEL", run_id: "run", session_id: "session" });
   });
 });
+
+it("offers course recall when the review queue is empty without scheduling a card", async () => {
+  vi.mocked(dueCards).mockResolvedValue({ ...initial, cards: [], due_count: 0, total_count: 0 });
+  const w = open();
+  await w.setProps({ quickCards: 8 });
+  await flushPromises();
+  await click(w, "去导学自测 · 8 张");
+  expect(w.emitted("quickRecall")).toEqual([[]]);
+  expect(operations()).toEqual(["LIST"]);
+});

@@ -9,6 +9,7 @@ import {
   toReadableEmbeddedSubtitleError,
 } from "../api/embeddedSubtitles";
 import { requestTaskPlaybackToken, toReadablePlaybackError } from "../api/media";
+import { courseCards } from "../components/task-detail/guide";
 import CourseGuide from "../components/task-detail/CourseGuide.vue";
 import { provideChapters } from "../components/task-detail/lessonChapters";
 import CourseScopePicker from "../components/task-detail/CourseScopePicker.vue";
@@ -567,6 +568,19 @@ async function askAt(milliseconds?: number, original?: string) {
   await nextTick();
   if (milliseconds === undefined) tutorRef.value?.compose();
   else tutorRef.value?.compose(`关于 ${formatMillisToClock(milliseconds).replace(/^00:/, "")} 这段：`, milliseconds, original);
+}
+const guideRef = ref<InstanceType<typeof CourseGuide>>();
+const quickCards = computed(() => followLayout.value && result.value?.taskId === taskId.value
+  ? courseCards(result.value.learningPackage).length : 0);
+async function openQuickRecall() {
+  const task = taskId.value;
+  await switchWorkspace("guide");
+  await nextTick();
+  if (task === taskId.value && activeWorkspace.value === "guide") {
+    guideRef.value?.showCards();
+    if (narrowScreen.value) window.scrollTo({ top: 0 });
+    else if (pagesRef.value) pagesRef.value.scrollTop = 0;
+  }
 }
 async function guideAsk(question: string, ms?: number) {
   const task = taskId.value, user = notesAccountId.value;
@@ -1253,7 +1267,7 @@ async function confirmRetryTask() {
                 @navigate="changeWorkspace"
                 @retry="confirmRetryTask"
               />
-              <CourseGuide v-else-if="learningWorkspace === 'guide'" :user-id="notesAccountId" :task-id="taskId"
+              <CourseGuide ref="guideRef" :visible="!narrowScreen || activeWorkspace === 'guide'" v-else-if="learningWorkspace === 'guide'" :user-id="notesAccountId" :task-id="taskId"
                 :title="lessonName" :result="result" :position="positionMs" :ready="learnable" :preparing="canCancelTask"
                 :demo="Boolean(demo)" @seek="seekChapter" @search="searchGuide" @ask="guideAsk" @note="guideNote"
                 @practice="openPractice" @access-failure="loadTaskDetail(taskId)" />
@@ -1267,7 +1281,7 @@ async function confirmRetryTask() {
               <LearningPlanPanel v-else-if="learningWorkspace === 'plan'" :task-id="taskId"
                 @seek="(ms, context) => followLayout ? reviewLessonSource(ms, context) : seekTo(ms, context)"
                 @navigate="switchWorkspace" @access-failure="loadTaskDetail(taskId)" @practice="openPractice" @coach="openCoach" />
-              <CourseFlashcardsPanel v-else-if="learningWorkspace === 'flashcards'" :task-id="taskId" :user-id="notesAccountId" :lesson="followLayout"
+              <CourseFlashcardsPanel :quick-cards="quickCards" @quick-recall="openQuickRecall" v-else-if="learningWorkspace === 'flashcards'" :task-id="taskId" :user-id="notesAccountId" :lesson="followLayout"
                 :visible="!narrowScreen || activeWorkspace === 'flashcards'" @seek="(ms, context) => followLayout ? reviewLessonSource(ms, context) : seekTo(ms, context)" @access-failure="loadTaskDetail(taskId)" />
               <CourseStudyPanel v-else-if="learningWorkspace === 'study'" :task-id="taskId" :status="status" :result="result" @seek="seekTo" />
               <CourseAgentPanel :transcript="result?.taskId === taskId ? result.subtitles : undefined" :review="typeof route.query.review === 'string' ? route.query.review : undefined" :user-id="notesAccountId" ref="practiceRef" @exercise-status="updateExerciseStatus" :lesson="followLayout" :demo-practice="Boolean(demo)" :example-position="demo?.positionMs" :compact="!classicLayout" @position="learningTask = $event" @access-failure="loadTaskDetail(taskId)" :learning-scope="learningScope" @frozen-scope="agentScope = $event" v-else-if="learningWorkspace === 'agent'" :task-id="taskId" :status="status" :learning-ready="learningReady" @seek="(ms, context) => followLayout ? reviewLessonSource(ms, context) : seekTo(ms, context)" @navigate="changeWorkspace" />
@@ -1459,7 +1473,8 @@ async function confirmRetryTask() {
 .course-layout--follow .materials-reading-target:has(.evidence-reading[style*="display: none"]) { display: none; }
 .course-layout--follow :deep(.scope-picker) { margin: 0; }
 .lesson-assistant-header { margin: 0 -22px; padding: 0 22px; }
-.lesson-assistant-title { display: flex; align-items: center; gap: 11px; min-height: 44px; margin-bottom: 9px; align-items: center; }
+.lesson-assistant-title { display: flex; align-items: center; gap: 11px; min-height: 44px; margin-bottom: 9px; }
+.course-layout__content:has(.lesson-conversation__choose) .lesson-assistant-title h2 { display: none; }
 .lesson-assistant-title h2 { margin: 0; font-size: 19px; font-weight: 750; }
 .lesson-assistant-icon { display: grid; place-items: center; border-radius: 11px; width: 38px; height: 38px; font-size: 22px; background: linear-gradient(145deg, #64acff, var(--color-brand)); color: white; }
 .lesson-more { color: var(--color-ink-soft); margin-top: 20px; font-size: 13px; }

@@ -13,7 +13,7 @@ import { resolvePassage } from "./resolvePassage";
 import GuideRecall from "./GuideRecall.vue";
 
 const props = defineProps<{ taskId: string; userId?: number; title: string; result: TaskResultResponse | null;
-  position: number; ready: boolean; preparing: boolean; demo?: boolean }>();
+  position: number; ready: boolean; preparing: boolean; demo?: boolean; visible?: boolean }>();
 const emit = defineEmits<{
   seek: [ms: number]; search: [term: string]; ask: [question: string, ms?: number];
   note: [question: string, ms?: number]; practice: [request: PracticeRequest]; accessFailure: [];
@@ -65,7 +65,7 @@ function cancel() {
   pending.value = false;
   problem.value = "";
 }
-watch([selected, result, storage, mode], cancel);
+watch([selected, result, storage, mode, () => props.visible], cancel);
 onDeactivated(cancel);
 async function practice(chapter: CourseChapterResponse) {
   const anchor = line.value;
@@ -85,6 +85,8 @@ async function practice(chapter: CourseChapterResponse) {
     problem.value = "无法核对本节原文，请从字幕重新选择。";
   } finally { if (ticket === turn) pending.value = false; }
 }
+
+defineExpose({ showCards: () => { if (cards.value.length) mode.value = "cards"; } });
 
 function download() {
   const text = guideText(props.title, pack.value, chapters.value);

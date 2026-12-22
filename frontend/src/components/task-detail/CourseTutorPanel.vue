@@ -1436,8 +1436,8 @@ summary { width: fit-content; cursor: pointer; color: var(--color-brand-strong);
   .conversation-log { overflow: auto; scrollbar-width: thin; padding: 3px 8px 5px 3px; margin-inline: -3px -8px; }
   .conversation-log:has(.tutor-empty) { align-content: safe center; }
   .lesson-conversation .lesson-conversation__choose select { max-width: 100%; }
-  .tutor--lesson .lesson-conversation { position: absolute; inset: 17px 22px auto 72px; align-items: start; pointer-events: none; }
-  .lesson-conversation__choose { margin-top: 26px; }
+  .tutor--lesson .lesson-conversation { position: absolute; inset: 17px 22px auto 72px; min-height: 44px; align-items: center; pointer-events: none; }
+  .lesson-conversation__choose select { width: 100%; min-height: 36px; font-weight: 600; cursor: pointer; }
   .lesson-conversation :is(select, button) { pointer-events: auto; }
   .lesson-conversation select { border: 0; padding: 0; background: transparent; }
 }
