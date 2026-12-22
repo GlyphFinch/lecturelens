@@ -439,6 +439,7 @@ class LearningPackageServiceTest {
                 .contains("Spring Boot builds web APIs.", "It simplifies configuration.", "AI helps summarize lessons.");
             assertThat(inserted.getKeyPointsJson())
                 .contains("Spring Boot builds web APIs", "It simplifies configuration", "AI helps summarize lessons");
+            assertThat(inserted.getProvider()).isEqualTo("course-excerpts");
             assertThat(inserted.getGlossaryJson()).isEqualTo("[]");
             assertThat(inserted.getQaJson()).isEqualTo("[]");
             assertThat(appender.list)
@@ -510,6 +511,7 @@ class LearningPackageServiceTest {
             assertThat(inserted.getSummary()).isEqualTo("Spring Boot builds web APIs. AI helps summarize lessons.");
             assertThat(inserted.getKeyPointsJson())
                 .contains("Spring Boot builds web APIs", "AI helps summarize lessons");
+            assertThat(inserted.getProvider()).isEqualTo("course-excerpts");
             assertThat(inserted.getGlossaryJson()).isEqualTo("[]");
             assertThat(inserted.getQaJson()).isEqualTo("[]");
             assertThat(appender.list)

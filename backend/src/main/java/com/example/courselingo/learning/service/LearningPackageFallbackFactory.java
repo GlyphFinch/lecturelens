@@ -1,146 +1,72 @@
 package com.example.courselingo.learning.service;
 
-import com.example.courselingo.learning.dto.GlossaryItem;
 import com.example.courselingo.learning.dto.KeyPointItem;
-import com.example.courselingo.learning.dto.QaItem;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 
+/** Preserve complete, ordered excerpts without presenting invented definitions or questions as course material. */
 final class LearningPackageFallbackFactory {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Pattern TERM = Pattern.compile("[A-Za-z][A-Za-z0-9_+.#/-]{2,}");
+    private static final Pattern NON_LESSON = Pattern.compile(
+        "(?iu)^(?:hello\\b|hi everyone\\b|welcome (?:to|back)\\b|thanks? for (?:watching|joining)\\b|my name is\\b"
+        + "|大家好|同学们好|欢迎(?:大家|来到|回来)|感谢(?:大家|收看|观看)|我是[\\p{L} .·]+[。！.!]?$|我叫|好了[，,]|嗯[，,])");
+    private static final Pattern EXPLANATION = Pattern.compile(
+        "(?iu)因为|因此|如果|条件|原理|意味着|称为|复杂度|代价|\\b(?:because|therefore|means|requires|unless|cost|defined as)\\b");
 
     private LearningPackageFallbackFactory() { }
 
     static LearningPackageResponseParser.ParsedLearningPackage build(
-        String evidenceText,
-        String targetLanguage,
-        LearningPackageQualityProfile profile
+        String evidenceText, String targetLanguage, LearningPackageQualityProfile profile
     ) {
         boolean chinese = targetLanguage != null && targetLanguage.toLowerCase(Locale.ROOT).startsWith("zh");
-        List<String> sentences = sentences(evidenceText);
-        String title = chinese ? "课程学习资料" : "Learning Package";
-        String summary = buildSummary(sentences, profile, chinese);
-        List<String> selected = distributed(
-            sentences,
-            profile.sparseEvidence() ? 3 : Math.max(profile.keyPointsMin(), profile.qaMin())
-        );
-        List<KeyPointItem> keyPoints = new ArrayList<>();
-        for (int index = 0; index < Math.min(profile.keyPointsMax(), selected.size()); index++) {
-            keyPoints.add(new KeyPointItem(index + 1, limit(selected.get(index), 180)));
+        var unique = new LinkedHashMap<String, String>();
+        for (String part : (evidenceText == null ? "" : evidenceText).split("(?<=[!?。！？])|(?<=\\.)\\s+|[\\r\\n]+")) {
+            String text = part.strip().replaceAll("\\s+", " ");
+            if (!text.isEmpty() && !LearningPackageSensitiveDataValidator.containsSensitiveData(text)
+                && !NON_LESSON.matcher(text).find() && text.codePoints().anyMatch(Character::isLetter)) {
+                unique.putIfAbsent(text.toLowerCase(Locale.ROOT), text);
+            }
         }
-        List<GlossaryItem> glossary = profile.glossaryMin() == 0 ? List.of() : glossary(sentences, profile, chinese);
-        List<QaItem> qa = new ArrayList<>();
-        int qaCount = profile.qaMin() == 0 ? 0 : Math.min(profile.qaMax(), selected.size());
-        for (int index = 0; index < qaCount; index++) {
-            String point = limit(selected.get(index), 220);
-            qa.add(new QaItem(
-                chinese ? "课程第 " + (index + 1) + " 个所选证据片段说明了什么？"
-                    : "What does selected course evidence section " + (index + 1) + " explain?",
-                point
-            ));
-        }
-        return new LearningPackageResponseParser.ParsedLearningPackage(
-            title, summary, json(keyPoints), json(glossary), json(qa)
-        );
-    }
-
-    private static String buildSummary(List<String> sentences, LearningPackageQualityProfile profile, boolean chinese) {
-        if (sentences.isEmpty()) {
-            return chinese ? "课程证据不足，当前资料仅保留可验证内容。" : "The course evidence is sparse; only verifiable content is retained.";
-        }
+        var sentences = List.copyOf(unique.values());
+        int count = Math.min(profile.keyPointsMax(), sentences.size());
+        List<KeyPointItem> points = new ArrayList<>();
         StringBuilder summary = new StringBuilder();
-        List<String> candidates = new ArrayList<>(distributed(sentences, Math.min(3, sentences.size())));
-        for (String sentence : distributed(sentences, Math.min(24, Math.max(6, sentences.size())))) {
-            if (!candidates.contains(sentence)) candidates.add(sentence);
+        // One passage per chronological window. On ties keep the introduction and the final conclusion.
+        for (int i = 0; i < count; i++) {
+            int from = i * sentences.size() / count;
+            int to = (i + 1) * sentences.size() / count;
+            String choice = sentences.get(i == count - 1 ? to - 1 : from);
+            for (String text : sentences.subList(from, to)) {
+                if (EXPLANATION.matcher(text).find()) { choice = text; break; }
+            }
+            if (choice.length() > profile.summaryMax()) continue;
+            points.add(new KeyPointItem(points.size() + 1, choice));
         }
-        int appended = 0;
-        for (String sentence : candidates) {
-            if (summary.length() > 0) summary.append(' ');
-            summary.append(sentence);
-            appended++;
-            if (appended >= Math.min(3, sentences.size()) && effective(summary.toString()) >= profile.summaryMin()) break;
-        }
-        String value = summary.toString().replaceAll("\\s+", " ").strip();
-        return limit(value, profile.summaryMax());
-    }
-
-    private static List<GlossaryItem> glossary(
-        List<String> sentences,
-        LearningPackageQualityProfile profile,
-        boolean chinese
-    ) {
-        Map<String, String> terms = new LinkedHashMap<>();
-        for (String sentence : sentences) {
-            var matcher = TERM.matcher(sentence);
-            while (matcher.find() && terms.size() < profile.glossaryMax()) {
-                String term = matcher.group();
-                terms.putIfAbsent(term.toLowerCase(Locale.ROOT), term);
+        // Share the summary's reading budget across the opening, conclusion and supporting passages.
+        for (int i = 0; i < points.size(); i++) {
+            String sentence = points.get(i).text();
+            if (i == 0 || i == points.size() - 1 || i == points.size() / 2) {
+                if (summary.length() + sentence.length() + (summary.isEmpty() ? 0 : 1) > profile.summaryMax()) continue;
+                if (!summary.isEmpty()) summary.append(' ');
+                summary.append(sentence);
             }
         }
-        if (terms.size() < profile.glossaryMin()) {
-            for (String sentence : distributed(sentences, profile.glossaryMin())) {
-                String phrase = limit(sentence.replaceAll("[，。！？,.!?]", "").strip(), 24);
-                if (!phrase.isBlank()) terms.putIfAbsent(phrase.toLowerCase(Locale.ROOT), phrase);
-                if (terms.size() >= profile.glossaryMin()) break;
-            }
+        if (summary.isEmpty()) {
+            summary.append(chinese ? "没有适合摘录的完整讲解，请查看课程原文。" : "No suitable excerpt. Review the transcript.");
         }
-        List<GlossaryItem> result = new ArrayList<>();
-        for (String term : terms.values()) {
-            String evidence = sentences.stream().filter(sentence -> sentence.contains(term)).findFirst()
-                .orElse(sentences.isEmpty() ? term : sentences.getFirst());
-            String definition = chinese ? "课程证据中的相关说明：" + limit(evidence, 160) : limit(evidence, 180);
-            result.add(new GlossaryItem(term, definition, ""));
-            if (result.size() >= profile.glossaryMax()) break;
-        }
-        return result;
-    }
-
-    private static List<String> sentences(String text) {
-        if (text == null || text.isBlank()) return List.of();
-        List<String> values = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
-        for (String part : text.strip().split("(?<=[.!?。！？])\\s*|[\\r\\n]+")) {
-            String value = part.replaceAll("\\s+", " ").strip();
-            if (effective(value) >= 8 && seen.add(value.toLowerCase(Locale.ROOT))) values.add(value);
-        }
-        if (values.isEmpty()) values.add(limit(text, 400));
-        return values;
-    }
-
-    private static List<String> distributed(List<String> values, int desired) {
-        if (values.isEmpty() || desired <= 0) return List.of();
-        int count = Math.min(desired, values.size());
-        List<String> result = new ArrayList<>();
-        for (int index = 0; index < count; index++) {
-            int sourceIndex = count == 1 ? 0 : (int) Math.round(index * (values.size() - 1.0d) / (count - 1.0d));
-            result.add(values.get(sourceIndex));
-        }
-        return result;
-    }
-
-    private static int effective(String value) {
-        return value == null ? 0 : (int) value.codePoints().filter(Character::isLetterOrDigit).count();
-    }
-
-    private static String limit(String value, int max) {
-        String safe = value == null ? "" : value.replaceAll("\\s+", " ").strip();
-        if (safe.length() <= max) return safe;
-        return safe.substring(0, max).strip();
-    }
-
-    private static String json(Object value) {
+        if (points.isEmpty()) points.add(new KeyPointItem(1, summary.toString()));
         try {
-            return MAPPER.writeValueAsString(value);
-        } catch (Exception exception) {
-            return "[]";
+            return new LearningPackageResponseParser.ParsedLearningPackage(
+                chinese ? "课程摘录（自动摘要未通过校验）" : "Course excerpts (summary unavailable)",
+                summary.toString(), MAPPER.writeValueAsString(points), "[]", "[]"
+            );
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("Unable to serialize course excerpts", error);
         }
     }
 }

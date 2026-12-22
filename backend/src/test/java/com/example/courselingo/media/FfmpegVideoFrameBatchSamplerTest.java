@@ -96,6 +96,9 @@ class FfmpegVideoFrameBatchSamplerTest {
 
         assertThat(command).containsSubsequence("-ss", "1.234", "-i", source.toString());
         assertThat(command).containsSubsequence("-ss", "65.009", "-i", source.toString());
+        assertThat(command).containsSequence("-threads:v", "2", "-ss", "1.234", "-i", source.toString());
+        assertThat(command).containsSequence("-threads:v", "2", "-ss", "65.009", "-i", source.toString());
+        assertThat(sampler.command(source, requests.subList(0, 1), 1600)).doesNotContain("-threads:v");
         assertThat(command.stream().filter("-map"::equals)).hasSize(2);
         assertThat(command).contains("0:v:0", "1:v:0", "scale='min(1600,iw)':-2");
     }

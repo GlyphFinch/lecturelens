@@ -11,6 +11,7 @@ import com.example.courselingo.fusion.VideoSegment;
 import com.example.courselingo.fusion.mapper.VideoSegmentMapper;
 import com.example.courselingo.learning.domain.LearningPackage;
 import com.example.courselingo.learning.dto.KeyPointItem;
+import com.example.courselingo.learning.dto.LearningPackageView;
 import com.example.courselingo.learning.mapper.LearningPackageMapper;
 import com.example.courselingo.modelrouting.AiModelRoutedLlmRequestFactory;
 import com.example.courselingo.modelrouting.AiModelStage;
@@ -283,16 +284,12 @@ public class LearningPackageServiceImpl implements LearningPackageService {
                 validated.targetLanguage(),
                 qualityProfile
             );
-            LearningPackageQualityReport fallbackReport = LearningPackageQualityValidator.validate(
-                parsed, qualityProfile, validated.targetLanguage()
-            );
-            if (!fallbackReport.valid()) {
-                throw validationFailure("Learning package deterministic fallback failed quality validation");
-            }
+            // Excerpts are a separate degraded artifact. They must never count as a model summary.
             logFallbackUsed(validated, provider, result.model(), "validation_failed");
         }
 
-        LearningPackage entity = toEntity(validated, parsed, provider);
+        LearningPackage entity = toEntity(validated, parsed, "DETERMINISTIC_FALLBACK".equals(generationOrigin)
+            ? LearningPackageView.EXCERPT_PROVIDER : provider);
         java.util.function.Supplier<Integer> persist = () -> {
             learningPackageMapper.deleteByTaskIdUserIdAndTargetLanguage(
                 validated.taskId(), validated.userId(), validated.targetLanguage());

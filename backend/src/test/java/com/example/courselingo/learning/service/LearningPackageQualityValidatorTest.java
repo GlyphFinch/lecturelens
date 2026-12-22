@@ -14,7 +14,6 @@ import java.util.stream.IntStream;
 import java.util.List;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.example.courselingo.learning.dto.GlossaryItem;
 import com.example.courselingo.learning.dto.KeyPointItem;
 import org.junit.jupiter.api.Test;
 
@@ -60,7 +59,7 @@ class LearningPackageQualityValidatorTest {
     }
 
     @Test
-    void deterministicLongFallbackMeetsTierAndCoversDistributedEvidence() {
+    void excerptsCoverDistributedEvidenceWithoutImpersonatingAModelPackage() {
         String evidence = IntStream.range(0, 36)
             .mapToObj(index -> "课程证据片段" + index + "讲解 Spring Boot、Docker、HTTP 和微服务组件之间的关系。")
             .reduce("", (left, right) -> left + right);
@@ -68,9 +67,21 @@ class LearningPackageQualityValidatorTest {
         var parsed = LearningPackageFallbackFactory.build(evidence, "zh-CN", LONG);
         LearningPackageQualityReport report = LearningPackageQualityValidator.validate(parsed, LONG, "zh-CN");
 
-        assertThat(report.valid()).as(report.promptText()).isTrue();
-        assertThat(parsed.title()).isEqualTo("课程学习资料");
+        assertThat(report.valid()).isFalse();
+        assertThat(report.promptText()).contains("glossary", "qa");
+        assertThat(parsed.title()).contains("课程摘录", "未通过校验");
+        assertThat(parsed.glossaryJson()).isEqualTo("[]");
+        assertThat(parsed.qaJson()).isEqualTo("[]");
         assertThat(parsed.summary()).contains("课程证据片段0").contains("课程证据片段35");
+    }
+
+    @Test
+    void excludesIntroductionsFromExcerptsAndDoesNotPadMissingTerms() {
+        var excerpts = LearningPackageFallbackFactory.build(
+            "大家好。我是 Ada Lee。两个有序序列可以逐项归并。如果左边更小，就先移走左边的元素。感谢观看！", "zh-CN", LONG);
+        assertThat(excerpts.summary()).contains("逐项归并", "左边更小").doesNotContain("Ada", "感谢", "大家好");
+        assertThat(excerpts.keyPointsJson()).doesNotContain("Ada", "感谢", "大家好");
+        assertThat(excerpts.glossaryJson()).isEqualTo("[]");
     }
 
     @Test
@@ -84,7 +95,7 @@ class LearningPackageQualityValidatorTest {
     }
 
     @Test
-    void fallbackDoesNotDuplicateSentencesOrCaseVariantsOfGlossaryTerms() throws Exception {
+    void fallbackKeepsDistinctExcerptsWithinReadingBudget() throws Exception {
         String evidence = IntStream.range(0, 16)
             .mapToObj(index -> index % 2 == 0
                 ? "Spring Boot module " + index + " explains Docker routing and HTTP contracts."
@@ -92,17 +103,13 @@ class LearningPackageQualityValidatorTest {
             .collect(java.util.stream.Collectors.joining(" "));
 
         var parsed = LearningPackageFallbackFactory.build(evidence, "en", LONG);
-        List<GlossaryItem> glossary = new ObjectMapper().readValue(
-            parsed.glossaryJson(), new TypeReference<List<GlossaryItem>>() { }
-        );
         List<KeyPointItem> keyPoints = new ObjectMapper().readValue(
             parsed.keyPointsJson(), new TypeReference<List<KeyPointItem>>() { }
         );
 
-        assertThat(glossary).extracting(GlossaryItem::term)
-            .doesNotHaveDuplicates();
-        assertThat(glossary.stream().map(item -> item.term().toLowerCase(java.util.Locale.ROOT)).toList())
-            .doesNotHaveDuplicates();
+        assertThat(parsed.glossaryJson()).isEqualTo("[]");
+        assertThat(parsed.summary()).isNotEmpty().hasSizeLessThanOrEqualTo(LONG.summaryMax());
+        assertThat(keyPoints).hasSize(LONG.keyPointsMax());
         assertThat(keyPoints).extracting(KeyPointItem::text).doesNotHaveDuplicates();
     }
 }

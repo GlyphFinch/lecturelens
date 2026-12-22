@@ -81,14 +81,51 @@ public class CourseEvidenceService {
     public List<CourseEvidence> selected(String taskId, Long userId, LearningScope scope) {
         if (!scope.strictSegments()) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         var ids = LearningScope.checkedIds(scope, ensureSnapshot(taskId, userId));
-        var result = new NamedParameterJdbcTemplate(jdbc).query("""
+        var result = selectRows(taskId, userId, scope.revision(), ids);
+        requireOwned(taskId, userId);
+        return result;
+    }
+
+    private List<CourseEvidence> selectRows(String taskId, Long userId, long revision, Set<String> ids) {
+        return new NamedParameterJdbcTemplate(jdbc).query("""
             SELECT payload FROM course_evidence
             WHERE task_id=:task AND user_id=:owner AND revision=:revision AND evidence_id IN (:ids)
             ORDER BY start_ms,evidence_id
-            """, Map.of("task", taskId, "owner", userId, "revision", scope.revision(), "ids", ids),
+            """, Map.of("task", taskId, "owner", userId, "revision", revision, "ids", ids),
             (rs,n) -> decode(rs.getString(1)));
-        requireOwned(taskId, userId);
-        return result;
+    }
+
+    // A preview is a lookup in the current snapshot. Evidence IDs sort by
+    // hash, so an original and its translation can be many pages apart.
+    public Page references(String taskId, Long userId, Long revision, List<String> requested) {
+        if (revision == null) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+        var scope = new LearningScope(1, "segments", "strict", revision, requested);
+        var ids = LearningScope.checkedIds(scope, revision);
+        if (ensureSnapshot(taskId, userId) != revision) return new Page(revision, true, List.of(), null);
+        var rows = selectRows(taskId, userId, revision, ids);
+        // A still frame can be cited and previewed at a single instant. The
+        // positive duration required for a Study playback range doesn't apply here.
+        if (rows.size() != ids.size() || rows.stream().anyMatch(item -> !item.retrievable()
+                || item.revision() != revision || !ids.contains(item.evidenceId()))) {
+            throw new BusinessException(ErrorCode.STUDY_NOT_FOUND);
+        }
+        if (ids.size() == 1) {
+            var cited = rows.getFirst();
+            if (Set.of("SUBTITLE", "SUBTITLE_TRANSLATION").contains(cited.sourceType())) {
+                var pair = jdbc.query("""
+                    SELECT payload FROM course_evidence
+                    WHERE task_id=? AND user_id=? AND revision=? AND start_ms=? AND end_ms=?
+                      AND source_type IN ('SUBTITLE','SUBTITLE_TRANSLATION')
+                    ORDER BY source_type
+                    """, (rs,n) -> decode(rs.getString(1)), taskId, userId, revision, cited.startMs(), cited.endMs());
+                // Timings are not unique. Never attach a guessed translation.
+                if (pair.size() == 2 && pair.stream().allMatch(CourseEvidence::retrievable)
+                        && !pair.getFirst().sourceType().equals(pair.getLast().sourceType())
+                        && pair.contains(cited)) rows = pair;
+            }
+        }
+        if (ensureSnapshot(taskId, userId) != revision) return new Page(revision, true, List.of(), null);
+        return new Page(revision, false, List.copyOf(rows), null);
     }
 
     public List<Map<String,Object>> changes(Long userId, long after, int limit) {

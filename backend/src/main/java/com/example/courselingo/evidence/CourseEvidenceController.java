@@ -25,8 +25,10 @@ public class CourseEvidenceController {
     public ApiResponse<CourseEvidenceService.Page> page(
         @PathVariable String taskId, @RequestHeader(value="Authorization", required=false) String auth,
         @RequestParam(required=false) Long revision, @RequestParam(defaultValue="") String after,
-        @RequestParam(defaultValue="100") int limit) {
-        return ApiResponse.success(evidence.page(taskId, users.currentUser(auth).userId(), revision, after, limit));
+        @RequestParam(defaultValue="100") int limit, @RequestParam(required=false) java.util.List<String> ids) {
+        long owner = users.currentUser(auth).userId();
+        return ApiResponse.success(ids == null ? evidence.page(taskId, owner, revision, after, limit)
+            : evidence.references(taskId, owner, revision, ids));
     }
 
     @GetMapping("/api/evidence/changes")

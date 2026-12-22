@@ -210,9 +210,15 @@ public final class AdaptiveFramePreparationPipeline {
             List<Integer> batchCandidates = new ArrayList<>();
             while (nextCandidate < candidates.size()) {
                 SceneCandidate candidate = candidates.get(nextCandidate);
+                // The selector clamps its search window to the end of the clip.
+                // FFmpeg seeks in milliseconds and the end itself has no frame.
                 List<Double> timestamps = selector.sampleTimestamps(
                     candidate.timestampSeconds(), durationMillis / 1_000.0d
-                );
+                ).stream().filter(t -> Math.round(t * 1_000.0d) < durationMillis).toList();
+                if (timestamps.isEmpty()) {
+                    nextCandidate++;
+                    continue;
+                }
                 if (!batchPlan.isEmpty()
                     && batchPlan.size() + timestamps.size() > properties.getFrameSamplingBatchSize()) {
                     break;
@@ -393,6 +399,11 @@ public final class AdaptiveFramePreparationPipeline {
         Map<Path, PreparedFrame> frameByOutput = new HashMap<>();
         for (int index = 0; index < frames.size(); index++) {
             PreparedFrame frame = frames.get(index);
+            // Sampling uses min(limit, input width). A smaller PNG already
+            // contains the original pixels. Equality could mean downscaling.
+            if (frame.quality().width() < properties.getAnalysisMaxWidth()) {
+                continue;
+            }
             Path output = outputDirectory.resolve("ocr-source-%04d.png".formatted(index));
             requests.add(new VideoFrameSampleRequest(frame.timestampMillis(), output));
             frameByOutput.put(output.toAbsolutePath().normalize(), frame);

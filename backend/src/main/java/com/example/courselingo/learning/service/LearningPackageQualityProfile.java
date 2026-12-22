@@ -51,6 +51,7 @@ record LearningPackageQualityProfile(
 
     String promptRequirements() {
         return "tier=" + tier + ", summary effective characters=" + summaryMin + "-" + summaryMax
+            + (sparseEvidence ? "" : " (aim for " + (summaryMin + summaryMax) / 2 + ")")
             + ", keyPoints=" + keyPointsMin + "-" + keyPointsMax
             + ", glossary=" + glossaryMin + "-" + glossaryMax
             + ", qa=" + qaMin + "-" + qaMax;

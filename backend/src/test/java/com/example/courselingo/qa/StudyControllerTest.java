@@ -193,6 +193,14 @@ class StudyControllerTest {
             .containsEntry("note_text","I dispute this suggestion").containsEntry("disposition","disputed");
         verify(authority,never()).current("task",42L,true);
         verify(authority,times(2)).current("task",42L,false);
+        clearInvocations(transport,authority);
+        var revisit=new StudyController.Command("SAVE_FEEDBACK_NOTE","session","feedback-run","note-again",null,0,
+            null,null,null,1,null,null,"feedback","Trace the boundary again","revisit");
+        controller.command("task","Bearer user-token",revisit);
+        verify(transport).command(captured.capture());
+        assertThat(captured.getValue()).containsEntry("owner_id",42L).containsEntry("revision",7L)
+            .containsEntry("feedback_id","feedback").containsEntry("disposition","revisit")
+            .containsEntry("expected_version",1);
         when(authority.current("task",42L,false)).thenReturn(7L,8L);
         assertThatThrownBy(()->controller.command("task","Bearer user-token",note))
             .isInstanceOf(com.example.courselingo.common.exception.BusinessException.class);
@@ -211,12 +219,12 @@ class StudyControllerTest {
         var json=new ObjectMapper();
         when(transport.command(anyMap())).thenReturn(json.createObjectNode());
         var controller=new StudyController(users,properties,authority,transport,json);
-        var answer=new StudyController.Command("SAVE_ATTEMPT","session","run","key",null,0,"artifact",0,"My actual answer",2,null);
+        var answer=new StudyController.Command("SAVE_ATTEMPT","session","run","key",null,0,"artifact",2,"My actual answer",2,null);
         controller.command("task","Bearer user-token",answer);
         var captured=org.mockito.ArgumentCaptor.forClass(Map.class);
         verify(transport).command(captured.capture());
         assertThat(captured.getValue()).containsEntry("owner_id",42L).containsEntry("revision",7L)
-            .containsEntry("artifact_id","artifact").containsEntry("question_index",0)
+            .containsEntry("artifact_id","artifact").containsEntry("question_index",2)
             .containsEntry("answer_text","My actual answer").containsEntry("expected_version",2);
         verify(authority).current("task",42L,true);
         verify(authority).current("task",42L,false);
@@ -224,7 +232,7 @@ class StudyControllerTest {
         for(var invalid:java.util.List.of(
             new StudyController.Command("SAVE_ATTEMPT","session","run","key",null,0,"artifact",0," \n",0,null),
             new StudyController.Command("SAVE_ATTEMPT","session",null,"key",null,0,"artifact",0,"answer",0,null),
-            new StudyController.Command("SAVE_ATTEMPT","session","run","key",null,0,"artifact",2,"answer",0,null),
+            new StudyController.Command("SAVE_ATTEMPT","session","run","key",null,0,"artifact",-1,"answer",0,null),
             new StudyController.Command("SAVE_ATTEMPT","session","run","key",null,0,"artifact",0,"answer",null,null),
             new StudyController.Command("ATTEMPT_HISTORY","session","run",null,null,0,"artifact",0,null,null,0))) {
             assertThatThrownBy(()->controller.command("task","Bearer user-token",invalid))

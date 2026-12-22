@@ -56,6 +56,7 @@ class AdaptiveVideoKeyframeScanServiceTest {
         VideoFrameBatchSampler batchSampler = (video, requests, width, timeout) -> {
             mediaProcesses.incrementAndGet();
             List<VideoFrameSample> samples = requests.stream().map(request -> {
+                assertThat(request.timestampMillis()).as("seekable frame, before EOF").isBetween(0L, 124_999L);
                 Path sampled = colorfulSampler().sample(
                     video, request.timestampMillis(), request.outputImage(), width, timeout
                 );
@@ -155,7 +156,10 @@ class AdaptiveVideoKeyframeScanServiceTest {
             properties(),
             (path, timeout) -> new VideoMetadata(30_000L, 1280, 720, 12.0d, "h264", true, 0),
             (path, dir, width, threshold, timeout) -> List.of(),
-            checkerboardSampler(false),
+            (sourcePath, timestamp, output, width, timeout) -> {
+                assertThat(width).as("already sampled at native width").isEqualTo(1600);
+                return checkerboardSampler(false).sample(sourcePath, timestamp, output, width, timeout);
+            },
             request -> {
                 ocrCalls.incrementAndGet();
                 return OcrResult.empty("fake", "eng", 1L);

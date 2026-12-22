@@ -38,6 +38,7 @@ class FfmpegVideoSceneScannerTest {
         );
 
         assertThat(command).contains("-f", "null");
+        assertThat(command).containsSequence("-filter_threads", "2");
         assertThat(command).noneMatch(value -> value.contains("frames:v") || value.equals("3000"));
         assertThat(String.join(" ", command)).contains("scale=480").contains("scene").contains("metadata=print");
     }

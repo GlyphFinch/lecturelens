@@ -69,6 +69,14 @@ public class FfmpegVideoFrameBatchSampler implements VideoFrameBatchSampler {
         List<String> command = new ArrayList<>();
         command.addAll(List.of(properties.executable(), "-y", "-hide_banner", "-nostats", "-v", "warning"));
         for (VideoFrameSampleRequest request : requests) {
+            // Each seek creates its own decoder. Do not multiply a full host's
+            // worth of decoding threads by the size of a contact sheet.
+            if (requests.size() > 1) command.addAll(List.of("-threads:v", "2"));
+            if (request.timing() == VideoFrameSampleRequest.Timing.ON_SCREEN) {
+                // Keep the pre-roll frames. An accurate input seek discards
+                // the frame already on screen at a paused player's clock.
+                command.add("-noaccurate_seek");
+            }
             command.addAll(List.of(
                 "-ss",
                 String.format(Locale.ROOT, "%.3f", request.timestampMillis() / 1000.0d),
@@ -77,10 +85,17 @@ public class FfmpegVideoFrameBatchSampler implements VideoFrameBatchSampler {
             ));
         }
         for (int index = 0; index < requests.size(); index++) {
+            String filter = "scale='min(" + width + ",iw)':-2";
+            if (requests.get(index).timing() == VideoFrameSampleRequest.Timing.ON_SCREEN) {
+                // PTS is relative to the requested instant. Round towards +∞
+                // on the millisecond clock so only PTS <= 0 can fill its first
+                // tick. This also handles VFR and the final frame's duration.
+                filter = "fps=fps=1000:start_time=0:round=up:eof_action=pass," + filter;
+            }
             command.addAll(List.of(
                 "-map", index + ":v:0",
                 "-frames:v", "1",
-                "-vf", "scale='min(" + width + ",iw)':-2",
+                "-vf", filter,
                 "-compression_level", "3",
                 requests.get(index).outputImage().toAbsolutePath().normalize().toString()
             ));

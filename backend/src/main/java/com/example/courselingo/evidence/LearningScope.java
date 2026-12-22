@@ -6,6 +6,7 @@ import java.util.*;
 
 /** A selection within an already authorized canonical course snapshot, never an access grant. */
 public record LearningScope(int version, String kind, String policy, long revision, List<String> evidence_ids) {
+    public static final int MAX_SEGMENTS = 16;
     public static LearningScope validate(LearningScope scope, long revision, List<CourseEvidence> authorized) {
         if (scope == null) return null; // Legacy callers retain the existing whole-course contract.
         var ids = checkedIds(scope, revision);
@@ -18,7 +19,7 @@ public record LearningScope(int version, String kind, String policy, long revisi
     static Set<String> checkedIds(LearningScope scope, long revision) {
         if (scope.version != 1 || scope.revision != revision || !Set.of("course", "segments").contains(Objects.toString(scope.kind, ""))
                 || !Set.of("strict", "course").contains(Objects.toString(scope.policy, "")) || scope.evidence_ids == null
-                || scope.evidence_ids.size() > 16 || scope.evidence_ids.stream().anyMatch(id -> id == null || id.isBlank() || id.length() > 128)) {
+                || scope.evidence_ids.size() > MAX_SEGMENTS || scope.evidence_ids.stream().anyMatch(id -> id == null || id.isBlank() || id.length() > 128)) {
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         }
         var ids = new TreeSet<>(scope.evidence_ids);

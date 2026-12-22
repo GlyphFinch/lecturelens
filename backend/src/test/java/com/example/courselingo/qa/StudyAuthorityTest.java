@@ -51,6 +51,42 @@ class StudyAuthorityTest {
     StudyEvidenceAuthority.Request request(String action,List<String> ids,String id) {
         return new StudyEvidenceAuthority.Request(42L,"task",1,action,"stopping condition",null,null,ids,id);
     }
+    @Test void timelineIsOriginalChronologicalWholeCourseOnlyAndFenced() {
+        var request = new StudyEvidenceAuthority.Request(42L, "task", 1, "TUTOR_TIMELINE", null, null, null, null, null);
+        when(evidence.current("task", 42L)).thenReturn(List.of(
+            item("late", 9000), item("translation", 0, "SUBTITLE_TRANSLATION"), item("early", 0),
+            item("screen", 9600, "OCR"), item("notes", 0, "NOTE")));
+        var response = authority.execute(request);
+        assertThat(response.get("complete")).isEqualTo(true);
+        var rows = (List<Map<String, Object>>) response.get("evidence");
+        assertThat(rows).extracting(row -> row.get("evidence_id")).containsExactly("early", "late");
+        var hints = (List<Map<String, Object>>) response.get("navigation");
+        assertThat(hints).extracting(row -> row.get("evidence_id")).containsExactlyInAnyOrder("screen", "translation");
+        assertThat(authority.execute(request("READ", List.of("early"), null))).doesNotContainKey("navigation");
+        var scoped = new StudyEvidenceAuthority.Request(42L, "task", 1, "TUTOR_TIMELINE", null, null, null, null, null,
+            new LearningScope(1, "segments", "strict", 1, List.of("early")), null);
+        assertThatThrownBy(() -> authority.execute(scoped)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> authority.execute(request("TUTOR_TIMELINE", null, null))).isInstanceOf(BusinessException.class);
+        when(evidence.current("task", 42L)).thenAnswer(call -> {
+            jdbc.update("UPDATE analysis_task SET content_revision=2");
+            return List.of(item("stale", 0));
+        });
+        assertThatThrownBy(() -> authority.execute(request)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(dense);
+    }
+    @Test void timelineDropsOversizedHintsBeforeSpeechAndNeverReturnsPartialSpeech() {
+        var request = new StudyEvidenceAuthority.Request(42L, "task", 1, "TUTOR_TIMELINE", null, null, null, null, null);
+        var oversized = "\\".repeat(1024 * 1024);
+        var hint = new CourseEvidence("hint", "task", 42L, 1, "OCR", "hint", List.of("hint"),
+            0, 1000, "en", oversized, oversized, null, true, "v1", "hint", true, "source", null, false);
+        var speech = new CourseEvidence("big", "task", 42L, 1, "SUBTITLE", "big", List.of("big"),
+            0, 1000, "en", oversized, oversized, null, false, "v1", "big", true, "source", null, false);
+        when(evidence.current("task", 42L)).thenReturn(List.of(item("original", 0), hint));
+        assertThat(authority.execute(request)).containsEntry("complete", true).containsEntry("navigation", List.of());
+        when(evidence.current("task", 42L)).thenReturn(List.of(item("original", 0), speech, item("screen", 0, "OCR")));
+        assertThat(authority.execute(request)).containsEntry("complete", false)
+            .containsEntry("evidence", List.of()).containsEntry("navigation", List.of());
+    }
     @Test void focusUsesHalfOpenOriginalSubtitlesAndRejectsScopeDrift() {
         when(evidence.current("task",42L)).thenReturn(List.of(
             item("translation",1000,"SUBTITLE_TRANSLATION"),item("earlier",0),item("current",1000),item("later",2000)));
@@ -178,6 +214,38 @@ class StudyAuthorityTest {
         });
         assertThatThrownBy(()->authority.passage("task",42,0,1000)).extracting("errorCode").isEqualTo(ErrorCode.STUDY_CONFLICT);
         verifyNoInteractions(dense,indexes);
+    }
+
+    @Test void betweenIsBoundToOwnedOriginalSpeechAndRechecksTheCourse() {
+        when(evidence.current("task",42L)).thenReturn(List.of(item("right",3000),item("left",0),
+                item("translated",1000,"SUBTITLE_TRANSLATION"),item("slide",1500,"OCR"),item("middle",1000)));
+        var gap = authority.between("task",42,1,"left","right");
+        assertThat(gap.total()).isOne();
+        assertThat(gap.sources()).extracting(StudyEvidenceAuthority.Line::evidence_id).containsExactly("middle");
+        assertThat(authority.between("task",42,1,"left","middle").sources()).isEmpty();
+        assertThatThrownBy(() -> authority.between("task",42,1,"right","left")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> authority.between("task",42,1,"left","translated")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> authority.between("task",43,1,"left","right")).extracting("errorCode").isEqualTo(ErrorCode.TASK_NOT_FOUND);
+        assertThatThrownBy(() -> authority.between("task",42,0,"left","right")).extracting("errorCode").isEqualTo(ErrorCode.STUDY_CONFLICT);
+        when(evidence.current("task",42L)).thenAnswer(call -> {
+            jdbc.update("UPDATE analysis_task SET deleted_at=CURRENT_TIMESTAMP");
+            return List.of(item("left",0),item("middle",1000),item("right",2000));
+        });
+        assertThatThrownBy(() -> authority.between("task",42,1,"left","right")).extracting("errorCode").isEqualTo(ErrorCode.TASK_NOT_FOUND);
+        verifyNoInteractions(dense,indexes);
+    }
+
+    @Test void betweenPagesResumeAfterTheLastVisibleId() {
+        int limit = LearningScope.MAX_SEGMENTS;
+        var material = java.util.stream.IntStream.rangeClosed(0, limit+2)
+                .mapToObj(i -> item("p"+i,i*1000L)).toList();
+        when(evidence.current("task",42L)).thenReturn(material);
+        String last = material.getLast().evidenceId();
+        var gap = authority.between("task",42,1,"p0",last);
+        assertThat(gap.total()).isEqualTo(limit+1);
+        assertThat(gap.sources()).hasSize(limit);
+        var rest = authority.between("task",42,1,gap.sources().getLast().evidence_id(),last);
+        assertThat(rest.sources()).extracting(StudyEvidenceAuthority.Line::evidence_id).containsExactly("p"+(limit+1));
     }
 
     @Test void withoutIndexOnlyDirectSingleAndItsFrozenContinuationsCanRun() throws Exception {

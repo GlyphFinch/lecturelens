@@ -102,6 +102,9 @@ public class FfmpegVideoSceneScanner implements VideoSceneScanner {
         return List.of(
             properties.executable(),
             "-hide_banner", "-nostats", "-v", "warning",
+            // The detector operates on small scaled frames. Leave CPU for
+            // the decoder and concurrent transcript preparation.
+            "-filter_threads", "2",
             "-i", source.toString(),
             "-map", "0:v:0", "-an", "-sn", "-dn",
             "-vf", filter,

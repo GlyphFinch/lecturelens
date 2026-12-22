@@ -34,12 +34,26 @@ public class StudyController {
         return ApiResponse.success(Map.of("enabled",properties.isEnabled(),"revision",revision,"directPractice",properties.isEnabled()));
     }
 
+    @GetMapping("/api/tasks/{taskId}/study/review-summary")
+    public ApiResponse<JsonNode> reviewSummary(@PathVariable String taskId,
+            @RequestHeader(value="Authorization",required=false) String auth) {
+        return submit(taskId,auth,new Command("REVIEW_SUMMARY",null,null,null,null,0),false);
+    }
+
     @GetMapping("/api/tasks/{taskId}/study/passage")
     public ApiResponse<StudyEvidenceAuthority.Passage> passage(@PathVariable String taskId,
             @RequestHeader(value="Authorization",required=false) String auth,
             @RequestParam long startMs, @RequestParam long endMs) {
         enabled();
         return ApiResponse.success(authority.passage(taskId, users.currentUser(auth).userId(), startMs, endMs));
+    }
+
+    @GetMapping("/api/tasks/{taskId}/study/between")
+    public ApiResponse<StudyEvidenceAuthority.Between> between(@PathVariable String taskId,
+            @RequestHeader(value="Authorization",required=false) String auth,
+            @RequestParam long revision, @RequestParam String left, @RequestParam String right) {
+        enabled();
+        return ApiResponse.success(authority.between(taskId, users.currentUser(auth).userId(), revision, left, right));
     }
 
     @PostMapping("/api/tasks/{taskId}/study/command")
@@ -98,15 +112,17 @@ public class StudyController {
     }
 
     private JsonNode invoke(String taskId,long owner,Command command) {
-        if(command==null || command.operation()==null || !Set.of("GENERATE_CARDS","DUE_CARDS","READ_CARD","REVIEW_CARD","CREATE_SESSION","LIST","CHOICE_REVIEW","RUNS","START","READ","CANCEL","EVENTS","ANSWERS","SAVE_ATTEMPT","ATTEMPT_HISTORY","START_FEEDBACK","SAVE_FEEDBACK_NOTE","FEEDBACK_NOTES","DECIDE_APPROVAL").contains(command.operation())
+        if(command==null || command.operation()==null || !Set.of("GENERATE_CARDS","DUE_CARDS","READ_CARD","REVIEW_CARD","CREATE_SESSION","LIST","REVIEW_SUMMARY","MISTAKE_CARD","CHOICE_REVIEW","RUNS","START","READ","CANCEL","EVENTS","ANSWERS","SAVE_ATTEMPT","ATTEMPT_HISTORY","START_FEEDBACK","SAVE_FEEDBACK_NOTE","FEEDBACK_NOTES","DECIDE_APPROVAL").contains(command.operation())
                 || (command.goal()!=null && (command.goal().isBlank() || command.goal().length()>1000))
                 || command.after()<0 || ("CHOICE_REVIEW".equals(command.operation()) && command.after()>Integer.MAX_VALUE)) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         for(String id:Arrays.asList(command.session_id(),command.run_id(),command.request_key(),command.artifact_id(),command.attempt_id(),command.feedback_id(),command.card_id(),command.selected_option_id())) {
             if(id!=null && (id.isBlank() || id.length()>128)) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         }
-        if (Set.of("SAVE_ATTEMPT","ATTEMPT_HISTORY","START_FEEDBACK").contains(command.operation()) &&
+        if (Set.of("SAVE_ATTEMPT","ATTEMPT_HISTORY","START_FEEDBACK","MISTAKE_CARD").contains(command.operation()) &&
                 (command.session_id()==null || command.run_id()==null || command.artifact_id()==null ||
-                 command.question_index()==null || command.question_index()<0 || command.question_index()>1))
+                 command.question_index()==null || command.question_index()<0))
+            throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+        if (command.operation().equals("MISTAKE_CARD") && command.attempt_id()==null)
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         if (command.operation().equals("SAVE_ATTEMPT") && (command.request_key()==null ||
                 command.expected_version()==null || command.expected_version()<0 ||
@@ -124,7 +140,7 @@ public class StudyController {
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         if (command.operation().equals("SAVE_FEEDBACK_NOTE") && (command.request_key()==null || command.expected_version()==null ||
                 command.expected_version()<0 || command.note_text()==null || command.note_text().isBlank() || command.note_text().length()>2000 ||
-                command.disposition()==null || !Set.of("disputed","acknowledged").contains(command.disposition())))
+                command.disposition()==null || !Set.of("disputed","acknowledged","revisit").contains(command.disposition())))
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         if (command.operation().equals("DECIDE_APPROVAL") &&
                 (command.session_id()==null || command.run_id()==null || command.request_key()==null ||

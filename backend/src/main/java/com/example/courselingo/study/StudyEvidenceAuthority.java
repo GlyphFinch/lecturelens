@@ -7,12 +7,16 @@ import com.example.courselingo.evidence.LearningScope;
 import com.example.courselingo.evidence.CourseEvidenceService;
 import com.example.courselingo.evidence.EvidenceIndexSynchronizer;
 import com.example.courselingo.evidence.retrieval.DenseEvidenceClient;
+import com.example.courselingo.task.service.LearningAvailability;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
 public class StudyEvidenceAuthority {
+    // Bound the internal transcript response including the envelope and an
+    // escaped 128-character course id. Original speech always has priority.
+    private static final long TIMELINE_BYTES = 2L * 1024 * 1024 - 2048;
     private final JdbcTemplate jdbc;
     private final CourseEvidenceService evidence;
     private final EvidenceIndexSynchronizer indexes;
@@ -25,11 +29,32 @@ public class StudyEvidenceAuthority {
         var rows=jdbc.queryForList("SELECT content_revision,status,learning_ready_at FROM analysis_task WHERE id=? AND user_id=? AND deleted_at IS NULL",taskId,owner);
         if (rows.isEmpty()) throw new BusinessException(ErrorCode.TASK_NOT_FOUND);
         // SUCCEEDED, or RUNNING after this run published its subtitles (subtitles-ready learning).
-        if (!com.example.courselingo.task.service.LearningAvailability.learnable(rows.getFirst().get("status"),rows.getFirst().get("learning_ready_at")))
+        if (!LearningAvailability.learnable(rows.getFirst().get("status"),rows.getFirst().get("learning_ready_at")))
             throw new BusinessException(ErrorCode.TASK_INVALID_STATUS);
         long revision=((Number)rows.getFirst().get("content_revision")).longValue();
         if (ready && !indexes.status(taskId,owner).servable()) throw new BusinessException(ErrorCode.STUDY_INDEX_NOT_READY);
         return revision;
+    }
+
+    // Re-read the entire visible set at once, before and after the Agent call.
+    public Map<String,Long> readableCourses(long owner, Set<String> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+        var args = new ArrayList<Object>();
+        args.add(owner);
+        args.addAll(ids);
+        var rows = jdbc.queryForList("""
+            SELECT id,content_revision,status,learning_ready_at FROM analysis_task
+            WHERE user_id=? AND deleted_at IS NULL AND id IN (""" + placeholders + ")", args.toArray());
+        var revisions = new LinkedHashMap<String,Long>();
+        for (var row : rows) {
+            String id = (String)row.get("id");
+            // MySQL collation may match an id differing in case.
+            if (ids.contains(id) && LearningAvailability.learnable(row.get("status"),row.get("learning_ready_at"))) {
+                revisions.put(id,((Number)row.get("content_revision")).longValue());
+            }
+        }
+        return revisions;
     }
 
     public LearningScope validateScope(String taskId, Long owner, long revision, LearningScope scope) {
@@ -43,12 +68,44 @@ public class StudyEvidenceAuthority {
 
     public record Passage(long revision, List<Line> sources) {}
     public record Line(String evidence_id, long start_ms, long end_ms, String text) {}
+    public record Between(long revision, String left, String right, int total, List<Line> sources) {}
+
+    // A gap between two citations may contain the entire method. Offer actual
+    // speech for review, without adding any of it to an exercise scope.
+    public Between between(String taskId, long owner, long revision, String left, String right) {
+        if (revision < 0 || left == null || right == null || left.isBlank() || right.isBlank()
+                || left.equals(right)) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+        if (current(taskId, owner, false) != revision) throw new BusinessException(ErrorCode.STUDY_CONFLICT);
+        var speech = currentSpeech(taskId, owner, revision);
+        int start = -1, stop = -1;
+        for (int i = 0; i < speech.size(); i++) {
+            var id = speech.get(i).evidenceId();
+            if (id.equals(left)) start = i;
+            if (id.equals(right)) stop = i;
+        }
+        if (start < 0 || stop < 0) throw new BusinessException(ErrorCode.STUDY_NOT_FOUND);
+        if (start >= stop) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+        // At most one selectable page per click. The last cue is the next
+        // left boundary if a student needs to keep reading.
+        var lines = lines(speech, start + 1, Math.min(stop, start + 1 + LearningScope.MAX_SEGMENTS));
+        if (current(taskId, owner, false) != revision) throw new BusinessException(ErrorCode.STUDY_CONFLICT);
+        return new Between(revision, left, right, stop - start - 1, lines);
+    }
+
+    private List<CourseEvidence> currentSpeech(String taskId, long owner, long revision) {
+        return speech(evidence.current(taskId, owner).stream()
+            .filter(e -> e.revision() == revision && e.retrievable() && e.endMs() > e.startMs()).toList());
+    }
+
+    private static List<Line> lines(List<CourseEvidence> speech, int start, int stop) {
+        return speech.subList(start,stop).stream()
+            .map(e -> new Line(e.evidenceId(), e.startMs(), e.endMs(), e.normalizedText())).toList();
+    }
 
     public Passage passage(String taskId, long owner, long startMs, long endMs) {
         if (startMs < 0 || endMs <= startMs) throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         long revision = current(taskId, owner, false);
-        var speech = speech(evidence.current(taskId, owner).stream()
-            .filter(e -> e.revision() == revision && e.retrievable() && e.endMs() > e.startMs()).toList());
+        var speech = currentSpeech(taskId, owner, revision);
         // A displayed timestamp can be stale or ambiguous. Never substitute the closest cue.
         int anchor = -1;
         for (int i = 0; i < speech.size(); i++) {
@@ -59,8 +116,7 @@ public class StudyEvidenceAuthority {
         }
         if (anchor < 0) throw new BusinessException(ErrorCode.STUDY_NOT_FOUND);
         // Show the same adjacent context as Tutor focus, in playback order for selection.
-        var lines = speech.subList(Math.max(0, anchor-1), Math.min(speech.size(), anchor+2)).stream()
-            .map(e -> new Line(e.evidenceId(), e.startMs(), e.endMs(), e.normalizedText())).toList();
+        var lines = lines(speech, Math.max(0, anchor-1), Math.min(speech.size(), anchor+2));
         if (current(taskId, owner, false) != revision) throw new BusinessException(ErrorCode.STUDY_CONFLICT);
         return new Passage(revision, lines);
     }
@@ -82,10 +138,35 @@ public class StudyEvidenceAuthority {
         if (Boolean.TRUE.equals(request.expand_to_course()) && (!"SEARCH".equals(request.action()) || scope==null || !scope.permitsExpansion()))
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         List<CourseEvidence> selected=List.of();
+        List<CourseEvidence> navigation = List.of();
+        boolean timelineComplete = false;
         if (!"CHECK".equals(request.action())) {
             var all=scope==null ? authorized : scope.select(authorized,
                 scope.permitsExpansion() && (!"SEARCH".equals(request.action()) || Boolean.TRUE.equals(request.expand_to_course())));
             switch (request.action()) {
+                case "TUTOR_TIMELINE" -> {
+                    // This is an internal, signed view of a whole course. A strict selection
+                    // must never become a transcript request, even from a newer client.
+                    if (scope != null || request.query() != null || request.start_ms() != null
+                            || request.end_ms() != null || request.evidence_ids() != null
+                            || request.evidence_id() != null || request.tutor_strategy() != null) {
+                        throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+                    }
+                    var originals = speech(all);
+                    // Bound the internal HTTP response (including ids and timestamps).
+                    // Fall back to signed ranked reads for oversized recordings. Never send
+                    // a prefix that the caller could mistake for the whole lesson.
+                    long remaining = TIMELINE_BYTES - timelineBytes(originals);
+                    timelineComplete = remaining >= 0;
+                    if (timelineComplete) {
+                        selected = originals;
+                        // Search aliases are not authoritative speech. Keep them out of
+                        // the evidence array even if they cover exactly the same time.
+                        var hints = all.stream().filter(e -> "SUBTITLE_TRANSLATION".equals(e.sourceType())
+                            || "OCR".equals(e.sourceType())).toList();
+                        if (timelineBytes(hints) <= remaining) navigation = hints;
+                    }
+                }
                 case "SEARCH" -> {
                     if (request.query()==null || request.query().isBlank() || request.query().length()>500
                             || (request.start_ms()==null)!=(request.end_ms()==null)
@@ -150,10 +231,36 @@ public class StudyEvidenceAuthority {
         }
         requireVersion(request); // Source may change during retrieval; never return stale context.
         var result=new LinkedHashMap<String,Object>(Map.of("owner_id",request.owner_id(),"course_id",request.course_id(),"revision",request.revision(),
-            "evidence",selected.stream().map(e->Map.of("evidence_id",e.evidenceId(),"text",bounded(e.normalizedText()),
-                "start_ms",e.startMs(),"end_ms",e.endMs(),"source_type",e.sourceType())).toList()));
+            "evidence",wireRows(selected, "TUTOR_TIMELINE".equals(request.action()))));
+        if ("TUTOR_TIMELINE".equals(request.action())) {
+            result.put("complete", timelineComplete);
+            result.put("navigation", wireRows(navigation, true));
+        }
         if(scope!=null) result.put("learning_scope",scope);
         return result;
+    }
+
+    private static List<Map<String, Object>> wireRows(List<CourseEvidence> rows, boolean full) {
+        return rows.stream().map(e -> Map.<String, Object>of("evidence_id", e.evidenceId(),
+            "text", full ? e.normalizedText() : bounded(e.normalizedText()),
+            "start_ms", e.startMs(), "end_ms", e.endMs(), "source_type", e.sourceType())).toList();
+    }
+
+    private static long timelineBytes(List<CourseEvidence> rows) {
+        long size = 0;
+        for (var row : rows) {
+            // JSON keys, separators, two long timestamps, SHA-256 id and source type.
+            size += 224;
+            String text = row.normalizedText();
+            for (int i = 0; i < text.length() && size <= TIMELINE_BYTES; i++) {
+                char c = text.charAt(i);
+                if (c < 32 || Character.isSurrogate(c)) size += 6;
+                else if (c == '"' || c == '\\') size += 2;
+                else size += c < 128 ? 1 : c < 2048 ? 2 : 3;
+            }
+            if (size > TIMELINE_BYTES) break;
+        }
+        return size;
     }
     private List<CourseEvidence> tutorSearch(Request request, List<CourseEvidence> all) {
         int page = TutorEvidenceRanking.SEARCH_PAGE;

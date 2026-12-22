@@ -16,4 +16,5 @@ public record LearningPackageView(
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {
+    public static final String EXCERPT_PROVIDER = "course-excerpts";
 }

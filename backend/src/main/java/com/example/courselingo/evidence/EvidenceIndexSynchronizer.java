@@ -49,13 +49,16 @@ public class EvidenceIndexSynchronizer {
 
     private Work claim(boolean deleted) {
         return transaction.execute(status -> {
+            // Publishers lock the course before the outbox. The join can visit those rows in
+            // reverse order. Skip a busy course so its writer can commit the latest sequence
+            // and another course (including a deletion) can make progress on this poll.
             var rows = jdbc.queryForList("""
                 SELECT s.task_id,s.user_id,s.desired_sequence,t.content_revision,s.attempts
                 FROM evidence_index_sync s JOIN analysis_task t ON t.id=s.task_id AND t.user_id=s.user_id
                 WHERE s.available_at<=CURRENT_TIMESTAMP AND (s.claim_until IS NULL OR s.claim_until<CURRENT_TIMESTAMP)
                 """ + (deleted ? " AND t.deleted_at IS NOT NULL "
                     : " AND t.deleted_at IS NULL AND " + com.example.courselingo.task.service.LearningAvailability.learnableSql("t") + " ") + """
-                ORDER BY s.available_at,s.task_id LIMIT 1 FOR UPDATE
+                ORDER BY s.available_at,s.task_id LIMIT 1 FOR UPDATE SKIP LOCKED
                 """);
             if (rows.isEmpty()) return null;
             var row = rows.getFirst();
