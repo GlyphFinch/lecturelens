@@ -14,6 +14,7 @@ The [personal learning workspace](docs/ll2/personal-learning.md) supports questi
 
 ## Core capabilities
 
+- **Start with the [course guide](docs/ll2/workbench.md).** Jump to a chapter, look up a term, draft a question or note, and try a recall card. Return to unfinished coaching and due reviews from the same workspace. Check AI hints against the problem. In a local trial, adaptive coaching introduced an impossible example and only partly corrected it.
 - **Watch and read together.** Follow the translated transcript as the video plays, switch to bilingual text, or jump to a chapter or transcript segment. [Course navigation](docs/COURSE_POSITION.md)
 - **Ask Tutor and replay the evidence.** Ask a course question, open a timestamped source to read the excerpt, then replay that point in the lecture. [Tutor](docs/P8_TUTOR.md)
 - **Recall before replay.** Turn a verified source into your own question, hide your explanation, then check it and mark whether to revisit. These notes stay in this browser, scoped to the account and course.
