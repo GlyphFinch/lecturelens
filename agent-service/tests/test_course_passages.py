@@ -711,3 +711,25 @@ def test_sentence_final_group_preserves_prose_and_checks_each_address():
             checked_text(raw.replace("[[e202 e203]]。", group), TRANSCRIPT, TURN)
     with pytest.raises(StudyError):
         checked_text("[[e201]]\n```\ncode [[e202]]。\n```", TRANSCRIPT, TURN)
+
+
+def test_screen_speech_is_explicit_current_local_and_versioned():
+    rows = [*TRANSCRIPT, line(4) | dict(source_type="FRAME")]
+    point = dict(refs=["f4000"], text="图1的操作。", speech_refs=["e202"])
+    raw = json.dumps({"points": [point]})
+    expected = json.dumps({"points": [dict(refs=["f4000", "e202"], text=point["text"])]})
+    assert checked_text(raw, rows, TURN, protocol=SCREEN_ANSWER) == checked_text(
+        expected, rows, TURN, protocol="screen-json-v1"
+    )
+    with pytest.raises(StudyError):
+        checked_text(raw, rows, TURN, protocol="screen-json-v1")
+    for patch in (
+        {"speech_refs": ["e102"]},
+        {"speech_refs": ["f4000"]},
+        {"speech_refs": None},
+        {"refs": []},
+        {"speech_refs": ["e202", "unknown"]},
+        {"extra": []},
+    ):
+        with pytest.raises(StudyError):
+            checked_text(json.dumps({"points": [point | patch]}), rows, TURN, protocol=SCREEN_ANSWER)

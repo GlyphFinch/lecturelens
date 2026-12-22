@@ -18,14 +18,16 @@ from .numerals import answer_blocks, conflicting_result, conversions
 
 PROTOCOL = "passages-v12"
 _GROUPED_TEXT = ("passages-v11", PROTOCOL)
-SCREEN_ANSWER = "screen-json-v1"
-SCREEN_CHECK = "screen-check-json-v1"
-SCREEN_FORMATS = (SCREEN_ANSWER, SCREEN_CHECK)
+SCREEN_ANSWER = "screen-json-v2"
+SCREEN_CHECK = "screen-check-json-v2"
+_SCREEN_CHECKS = ("screen-check-json-v1", SCREEN_CHECK)
+_SCREEN_ANSWERS = ("screen-json-v1", SCREEN_ANSWER)
+SCREEN_FORMATS = (*_SCREEN_ANSWERS, *_SCREEN_CHECKS)
 SCREEN_PROTOCOL = "screen-speech-v1"
 PREVIOUS = "passages-v1"
 CHECK_PROTOCOL = "self-check-v3"
-_CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL, SCREEN_CHECK)
-_ANNOTATED = ("passages-v9", "passages-v10", *_GROUPED_TEXT, SCREEN_PROTOCOL, SCREEN_ANSWER)
+_CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS)
+_ANNOTATED = ("passages-v9", "passages-v10", *_GROUPED_TEXT, SCREEN_PROTOCOL, *_SCREEN_ANSWERS)
 _CROSS_REFERENCES = ("passages-v8", *_ANNOTATED)
 _CURRENT_CUES = ("passages-v7", *_CROSS_REFERENCES)
 DIALOGUE_PROTOCOLS = ("passages-v5", "passages-v6", *_CURRENT_CUES, *_CHECKS)
@@ -244,14 +246,24 @@ class ScreenAnswer(Contract):
     missing: list[str] = Field(default_factory=list)
 
 
-def _screen_points(content):
+class ScreenPointWithSpeech(ScreenPoint):
+    speech_refs: list[str] = Field(default_factory=list)
+
+
+class ScreenAnswerWithSpeech(Contract):
+    points: list[ScreenPointWithSpeech] = Field(min_length=1)
+    missing: list[str] = Field(default_factory=list)
+
+
+def _screen_points(content, *, separate_speech):
     # Keep the source channel separate. Never parse model prose as extra
     # permissions to cite a frame, even when it resembles an old header.
     try:
         value = json.loads(content, object_pairs_hook=unique_object)
         if value in ({"status": "UNSUPPORTED"}, {"status": "NEED_DIALOGUE"}):
             return value["status"]
-        answer = ScreenAnswer.model_validate(value)
+        schema = ScreenAnswerWithSpeech if separate_speech is not None else ScreenAnswer
+        answer = schema.model_validate(value)
     except (ValueError, RecursionError) as exc:
         raise StudyError("TUTOR_PROTOCOL_FAILURE") from exc
     items = []
@@ -260,7 +272,12 @@ def _screen_points(content):
             raise StudyError("TUTOR_CITATION_MISMATCH")
         if "[[missing]]" in point.text:
             raise StudyError("TUTOR_PROTOCOL_FAILURE")
-        items.append((point.refs, point.text.strip()))
+        # Both arrays are explicit, local to this point, and checked again
+        # against current evidence below. Never infer an address from prose.
+        spoken = point.speech_refs if isinstance(point, ScreenPointWithSpeech) else []
+        if any(ref not in separate_speech for ref in spoken):
+            raise StudyError("TUTOR_CITATION_MISMATCH")
+        items.append(([*point.refs, *spoken], point.text.strip()))
     items.extend((["missing"], text) for text in answer.missing)
     if any(re.search(r"[\x00\ud800-\udfff]", text) for _, text in items):
         raise StudyError("TUTOR_PROTOCOL_FAILURE")
@@ -270,9 +287,18 @@ def _screen_points(content):
 def checked_text(content, rows, turn, *, protocol=PROTOCOL):
     if not isinstance(content, str) or not content.strip():
         raise StudyError("TUTOR_PROTOCOL_FAILURE")
+    allowed = addresses(
+        rows,
+        turn["ordinal"],
+        clock_suffix=protocol == PREVIOUS,
+        legacy=protocol not in (*_CURRENT_CUES, "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS),
+    )
     points = None
     if protocol in SCREEN_FORMATS:
-        result = _screen_points(content)
+        spoken = None
+        if protocol in (SCREEN_ANSWER, SCREEN_CHECK):
+            spoken = {ref for ref, unit in allowed.items() if unit.source == "SUBTITLE"}
+        result = _screen_points(content, separate_speech=spoken)
         if isinstance(result, str):
             content = result
         else:
@@ -289,12 +315,6 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
             {},
             [],
         )
-    allowed = addresses(
-        rows,
-        turn["ordinal"],
-        clock_suffix=protocol == PREVIOUS,
-        legacy=protocol not in (*_CURRENT_CUES, "self-check-v2", CHECK_PROTOCOL, SCREEN_CHECK),
-    )
     frames = {f"f{e['start_ms']}": e["evidence_id"] for e in rows if e["source_type"] == "FRAME"}
     used, quotes, paragraphs, missing = set(), {}, [], []
     mentions = {}
