@@ -7,11 +7,11 @@ from lecturelens_agent.study.contracts import StudyScope
 
 from .learning_contract import GuidedInput, PlanInput
 
-# Storage/UI sanity bounds, not teaching budgets. OUTPUT_TOKENS (4,096) is the
+# Storage/UI sanity bounds, not teaching budgets. flash_provider.output_limit is the
 # real generation bound; a provider-truncated reply fails rather than publishes.
 ANSWER_MAX_CHARS = 12000
 EVALUATION_MAX_CHARS = 4000
-# Non-streaming 4,096-token generation needs more than the old 20-second E3 trial
+# Non-streaming generation needs more than the old 20-second E3 trial
 # window. Shutdown still joins briefly; an in-flight call becomes UNKNOWN_MODEL_OUTCOME.
 TURN_DEADLINE_SECONDS = 90
 # Setup, action, result. Also enforced at the Java decoder boundary (TutorFrames).

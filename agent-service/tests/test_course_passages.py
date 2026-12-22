@@ -618,3 +618,16 @@ def test_screen_json_has_distinct_sources_and_fails_closed_for_old_or_unbound_re
             checked_text(invalid, rows, check, protocol=SCREEN_CHECK)
     with pytest.raises(StudyError):
         checked_text(raw, rows, turn)
+
+
+def test_route_keeps_lookups_fast_and_checks_stateful_work():
+    from lecturelens_real_eval.tutor.course_teaching import needs_reasoning
+
+    turn = dict(learner_text="What does this mean?", socratic=False)
+    assert not needs_reasoning(turn, [], [])
+    assert not needs_reasoning(turn, [100], [{"answer": "prior"}])
+    assert needs_reasoning(turn, [100, 50], [])
+    assert needs_reasoning(dict(turn, learner_text="请逐步推导"), [], [])
+    assert needs_reasoning(dict(turn, learner_text="What if I reverse it?"), [], [])
+    assert needs_reasoning(dict(turn, socratic=True), [], [{"question": "prior"}])
+    assert not needs_reasoning(dict(turn, learner_text="按授课顺序逐步梳理整节课"), [], [])

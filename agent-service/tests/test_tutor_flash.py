@@ -578,3 +578,32 @@ def test_ordinary_light_factory_keeps_builtin_mock(light_lab, monkeypatch):  # n
     app = create_app(secret="synthetic-signing-secret" * 2, retriever=object())
     with TestClient(app):
         assert type(app.state.tutor.provider) is MockLightTutor
+
+
+def test_course_reasoning_is_scoped_metered_and_excluded_from_final_content():
+    from lecturelens_real_eval.tutor.flash_provider import output_limit
+
+    messages = [{"content": "policy"}, {"content": "data"}]
+    wire = json.loads(payload(messages, structured=True, reason=True))
+    assert wire["max_tokens"] == output_limit(True) > OUTPUT_TOKENS
+    assert wire["reasoning_effort"] == "low" and "temperature" not in wire
+    message = dict(content="final", reasoning_content="hidden")
+    choice = dict(finish_reason="stop", message=message)
+
+    def read(tokens, reason=True):
+        usage = dict(USAGE, completion_tokens=tokens, total_tokens=USAGE["prompt_tokens"] + tokens)
+        body = json.dumps(envelope(usage=usage, choices=[choice])).encode()
+        return parse(body, structured=True, reason=reason)
+
+    result = read(wire["max_tokens"])
+    assert result.raw_content == "final" and "hidden" not in repr(result)
+    assert result.usage["completion_tokens"] == wire["max_tokens"]
+    assert read(wire["max_tokens"] + 1).error == "TUTOR_FLASH_USAGE_OVERRUN"
+    assert read(OUTPUT_TOKENS, False).error == "TUTOR_FLASH_INVALID_ENVELOPE"
+    message["reasoning_content"] = ["invalid"]
+    assert read(1).error == "TUTOR_FLASH_INVALID_ENVELOPE"
+    message["reasoning_content"] = "hidden"
+    message["tool_calls"] = [{"name": "extra"}]
+    assert read(1).error == "TUTOR_FLASH_INVALID_ENVELOPE"
+    choice["finish_reason"] = "length"
+    assert read(OUTPUT_TOKENS).error == "TUTOR_FLASH_TRUNCATED"

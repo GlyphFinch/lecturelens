@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from lecturelens_real_eval.tutor import course_frames
+from lecturelens_real_eval.tutor import course_frames, screen_detail
 from lecturelens_real_eval.tutor.course_layout import _grids, _trace, divided_band, measure, row_layout
 
 
@@ -55,6 +55,7 @@ def test_no_color_observations_on_crops_or_earlier_checkpoints(monkeypatch):
             question_after_images=True,
             region=region,
             fill_hues=hues,
+            compare_detail=region is not None,
         )[0]
 
     assert b"change at offsets 1;" in wire("fills")
@@ -63,6 +64,7 @@ def test_no_color_observations_on_crops_or_earlier_checkpoints(monkeypatch):
     assert hues == [[0] * 6, [0, 7, 0, 0, 0, 0]]
     hues.clear()
     monkeypatch.setattr(course_frames, "compare_fills", lambda *_: pytest.fail("unexpected measurement"))
+    monkeypatch.setattr(course_frames, "paired_detail", lambda *_: pytest.fail("unexpected detail"))
     wire("diagram")
     wire("fills", dict(width=240, height=128, left=2, top=68, right=98, bottom=120))
     wire("palette", dict(width=240, height=128, left=2, top=68, right=98, bottom=120))
@@ -219,3 +221,24 @@ def test_single_frame_reports_similarity_without_presuming_selection():
     assert "blue" in course_frames.single_fills(strip([2]))
     for other in (b"bad", strip(duplicate=True), strip([0], shade=(170, 10, 20))):
         assert course_frames.single_fills(other) is None
+
+
+def test_same_detail_keeps_pixels_and_pin_order_without_choosing_between_equal_changes():
+    def raster(x_values):
+        source = Image.new("RGB", (512, 256), "white")
+        for x in x_values:
+            source.paste("red", (x, 120, x + 16, 136))
+        data = BytesIO()
+        source.save(data, "JPEG", quality=96)
+        return data.getvalue()
+
+    first, second = raster([]), raster([256])
+    detail = screen_detail.paired_detail(first, second)
+    assert detail and detail[::-1] == screen_detail.paired_detail(second, first)
+    for enlarged, original in zip(detail, (first, second), strict=True):
+        view = Image.open(BytesIO(enlarged))
+        assert view.format == "PNG" and view.height > 256 and view.width == 512
+        assert view.crop((0, 0, 512, 256)).tobytes() == Image.open(BytesIO(original)).tobytes()
+        assert view.width * view.height <= screen_detail.VISION_AREA
+    for other in (first, strip(), raster([128, 384]), b"bad"):
+        assert screen_detail.paired_detail(first, other) is None

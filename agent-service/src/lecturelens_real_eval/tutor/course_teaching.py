@@ -16,6 +16,23 @@ def lesson_map(turn):
     )
 
 
+# Route on the work requested, never on a course, timestamp or expected
+# answer. A short lookup or overview should not pay for a reasoning trace.
+_TRACE = re.compile(
+    r"推演|推导|逐[个行步轮次]|依次|分别|连续|还原|预测|接着|下一步|先.+再|假如|如果|"
+    r"\b(?:trace|simulate|derive|predict|successive|step by step|what if|then)\b",
+    re.I | re.S,
+)
+
+
+def needs_reasoning(turn, times, history):
+    if lesson_map(turn):
+        return False
+    return bool(
+        len(times) > 1 or (turn["socratic"] and (times or history)) or _TRACE.search(turn["learner_text"])
+    )
+
+
 def _visual_style(turn, same_images):
     if prefers_chinese(turn["learner_text"]):
         return (
@@ -153,8 +170,36 @@ def conversation(data, turn):
                 else "Return one source header and only the question, ending in ? or ？."
             )
         ]
+    if history:
+        blocks.append(
+            "Distinguish a changed premise from a challenge to your answer. Recompute from the last "
+            "applicable learner inputs, including corrections. If only one condition changed, preserve "
+            "the others. Resolve what the learner actually challenged before moving on."
+        )
+    if needs_reasoning(turn, images or [], history):
+        blocks.append(
+            "Solve the current task before choosing how to teach it. Identify the initial facts, "
+            "the pending step and the resulting state separately. Trace each requested case from its "
+            "own inputs. Cross-check the final state independently (count, boundary or reverse step). "
+            "Test every claim against its exact source. Omit unverified incidental details. "
+            "Never print a preamble or your private checks."
+        )
+        if check:
+            blocks.append(
+                "Find the first unsupported inference in the student's attempt. Choose a discriminating "
+                "observation, not a hint that names its value. If they already tried it, change the cue. "
+                "Ask for that observation alone, with no second task disguised as a consequence."
+            )
+        elif not images:
+            blocks.append("Start with the source header, even for a short verdict.")
     if images:
         blocks.append(_SCREEN)
+        blocks.append(
+            "Locate by shape and position before assigning meaning. For connections distinguish "
+            "each endpoint and the arrowhead from the line. Trace in the requested direction. "
+            "For code check the highlighted statement against actual output and variable values. "
+            "An unchanged value alone cannot prove no operation ran. Omit uncertain line numbers."
+        )
         if data["speech"]:
             # Interval boundaries already served their purpose in overlapping_speech.
             # Exposing numeric tuples invited copying the entire tuple as a citation.

@@ -111,7 +111,14 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def payload(messages, *, text_reply=False, structured=False, lesson_text=False):
+def output_limit(reason):
+    # In the paired-screen pilot even low effort exhausted a full output
+    # allowance before giving an answer. Reserve one more such allowance
+    # for reasoning within the personal session's existing token ceiling.
+    return OUTPUT_TOKENS * (2 if reason else 1)
+
+
+def payload(messages, *, text_reply=False, structured=False, lesson_text=False, reason=False):
     system, user = messages
     prompt = system["content"]
     if structured:
@@ -131,14 +138,18 @@ def payload(messages, *, text_reply=False, structured=False, lesson_text=False):
         PRODUCT_PASSAGE_SYSTEM,
     ):
         prompt = TEXT_SYSTEM
+    generation = (
+        {"thinking": {"type": "enabled"}, "reasoning_effort": "low"}
+        if reason
+        else {"thinking": {"type": "disabled"}, "temperature": 0.2}
+    )
     return json.dumps(
         {
             "model": MODEL,
             "messages": [{**system, "content": prompt}, user],
             "response_format": {"type": "text" if text_reply or lesson_text else "json_object"},
-            "thinking": {"type": "disabled"},
-            "temperature": 0.2,
-            "max_tokens": OUTPUT_TOKENS,
+            **generation,
+            "max_tokens": output_limit(reason),
             "stream": False,
         },
         ensure_ascii=False,
@@ -204,7 +215,7 @@ def parse_text(content):
     return Reply(outcome=outcome, text=text)
 
 
-def parse(body, *, text_reply=False, structured=False):
+def parse(body, *, text_reply=False, structured=False, reason=False):
     response_hash = digest(body)
     try:
         envelope = json.loads(body, object_pairs_hook=unique_object)
@@ -220,7 +231,7 @@ def parse(body, *, text_reply=False, structured=False):
         return Completion(*result, error="TUTOR_FLASH_USAGE_UNKNOWN")
     if envelope.get("model") != MODEL or not fingerprint or not provider_id:
         return Completion(*result, error="TUTOR_FLASH_IDENTITY_CHANGED")
-    if usage["prompt_tokens"] > CONTEXT_BOUND or usage["completion_tokens"] > OUTPUT_TOKENS:
+    if usage["prompt_tokens"] > CONTEXT_BOUND or usage["completion_tokens"] > output_limit(reason):
         return Completion(*result, error="TUTOR_FLASH_USAGE_OVERRUN")
     choices = envelope.get("choices")
     if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
@@ -235,7 +246,12 @@ def parse(body, *, text_reply=False, structured=False):
         return Completion(*result, error="TUTOR_FLASH_TRUNCATED", **raw)
     if choice.get("finish_reason") != "stop":
         return Completion(*result, error="TUTOR_FLASH_INTERRUPTED", **raw)
-    if not isinstance(message, dict) or message.get("tool_calls") or message.get("reasoning_content"):
+    if not isinstance(message, dict) or message.get("tool_calls"):
+        return Completion(*result, error="TUTOR_FLASH_INVALID_ENVELOPE")
+    # Reasoning consumes the same output budget. Only the final answer may
+    # enter a checkpoint, including on a failed or cancelled generation.
+    reasoning = message.get("reasoning_content")
+    if reasoning is not None and (not isinstance(reasoning, str) or (reasoning and not reason)):
         return Completion(*result, error="TUTOR_FLASH_INVALID_ENVELOPE")
     if isinstance(content, str) and not content.strip():
         return Completion(*result, error="TUTOR_FLASH_BLANK")
@@ -340,7 +356,8 @@ class FlashProvider:
                     self._observer(body, b"", status, False)
                     raise StudyError("TUTOR_FLASH_SECRET_IN_RESPONSE")
                 self._observer(body, bytes(buffer), status, complete)
-        return parse(buffer, text_reply=self._text_reply, structured=self._structured)
+        reason = self._structured and json.loads(body).get("thinking") == {"type": "enabled"}
+        return parse(buffer, text_reply=self._text_reply, structured=self._structured, reason=reason)
 
     @staticmethod
     def http_error(status):

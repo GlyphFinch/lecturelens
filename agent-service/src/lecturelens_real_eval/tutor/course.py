@@ -34,15 +34,14 @@ from .course_reply import (
     LessonReply,
     checked_text,
 )
-from .course_teaching import conversation, lesson_map
-from .flash_provider import OUTPUT_TOKENS, digest, payload
+from .course_teaching import conversation, lesson_map, needs_reasoning
+from .flash_provider import digest, output_limit, payload
 from .learning import agenda, coaching_context
 from .light import LIGHT_ABSTENTION, LightTutorRuntime
 from .light_retrieval import focus_window
 
 
 class CourseTutor(LightTutorRuntime):
-    output_reserve = OUTPUT_TOKENS
     supports_frames = True
     supports_plan = True
     supports_history = True
@@ -245,6 +244,7 @@ class CourseTutor(LightTutorRuntime):
             if times:
                 protocol = SCREEN_CHECK if turn["socratic"] else SCREEN_ANSWER
             guide, data = conversation(data, turn)
+        reason = not guided and needs_reasoning(turn, times, history)
         messages = [{"role": "system", "content": guide}, {"role": "user", "content": encode(data)}]
         layout = False
         if times and not guided:
@@ -253,6 +253,8 @@ class CourseTutor(LightTutorRuntime):
         return {
             "phase": "prepared",
             "lesson_protocol": protocol,
+            "reason": reason,
+            "compare_detail": bool(not guided and not region and len(times) == 2),
             "reference_check": data.get("reference_check"),
             "lesson_map": not guided and lesson_map(turn),
             "screen_layout": layout,
@@ -277,8 +279,8 @@ class CourseTutor(LightTutorRuntime):
             "coverage": coverage,
             "timeline_hash": timeline_hash,
             "messages": messages,
-            "reservation": len(payload(messages, structured=True, lesson_text=True))
-            + self.output_reserve
+            "reservation": len(payload(messages, structured=True, lesson_text=True, reason=reason))
+            + output_limit(reason)
             + len(times) * IMAGE_TOKENS,
         }
 
@@ -384,6 +386,8 @@ class CourseTutor(LightTutorRuntime):
             question_after_images=state.get("question_after_images", False),
             region=state.get("region"),
             fill_hues=hues,
+            reason=state.get("reason", False),
+            compare_detail=state.get("compare_detail", False),
         )
         if hues:
             state["fill_hues"] = hues
@@ -391,7 +395,10 @@ class CourseTutor(LightTutorRuntime):
         # instructions. Base64 data URLs are ASCII and unescaped on this wire.
         # The visual token reservation replaces just those URL bytes.
         state["reservation"] = (
-            len(body) - image_bytes + self.output_reserve + len(state["observed_ms"]) * IMAGE_TOKENS
+            len(body)
+            - image_bytes
+            + output_limit(state.get("reason", False))
+            + len(state["observed_ms"]) * IMAGE_TOKENS
         )
         state["request_sha"] = digest(body)
         return body

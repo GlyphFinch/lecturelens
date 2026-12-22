@@ -17,6 +17,7 @@ from .course_layout import compare_fills, double_pixels, measure, region_pixels,
 from .course_navigation import course_queries
 from .flash_provider import payload
 from .light_retrieval import retrieve_context
+from .screen_detail import paired_detail
 
 PATH = "/internal/v1/study/tutor-frames"
 # Allow the Java 2 MiB JPEG limit plus base64 and JSON. Reject a response
@@ -182,6 +183,8 @@ def model_input(
     question_after_images=False,
     region=None,
     fill_hues=None,
+    reason=False,
+    compare_detail=False,
 ):
     system, user = messages
     image_bytes = 0
@@ -229,6 +232,14 @@ def model_input(
             diagrams = layout in ("diagram", "fills", "palette", "single")
             traces = []
             pair = []
+            detail = None
+            if compare_detail and layout and len(times) == 2:
+                detail = paired_detail(
+                    *(
+                        base64.b64decode(part["image_url"]["url"].split(",", 1)[1], validate=True)
+                        for part in images[1::2]
+                    )
+                )
             for i, ms in enumerate(times):
                 label = f"Image {i + 1} — source [[f{ms}]], frame_ms={ms}"
                 if screen_json:
@@ -241,11 +252,19 @@ def model_input(
                         traces.append(f"{label}: {reading}\n")
                     if layout in ("fills", "palette") and len(times) == 2:
                         pair.append(jpeg)
+                    if detail:
+                        label += (
+                            " — below the gray divider: same crop enlarged on both frames. "
+                            "Compare the marks there with the full original above. "
+                            "The learner sees only the original. Never mention the inset or count it as another state."
+                        )
+                        url = "data:image/png;base64," + base64.b64encode(detail[i]).decode("ascii")
+                        image = {"type": "image_url", "image_url": {"url": url}}
                     if diagrams or layout in ("rows", "detail"):
                         trace = row_layout(jpeg, diagrams=True) if diagrams else row_layout(jpeg)
                         if trace:
                             traces.append(f"Image {i + 1} (f{ms}):\n{trace}\n")
-                        if (diagrams or layout == "detail") and (view := double_pixels(jpeg)):
+                        if not detail and (diagrams or layout == "detail") and (view := double_pixels(jpeg)):
                             url = "data:image/png;base64," + base64.b64encode(view).decode("ascii")
                             image = {"type": "image_url", "image_url": {"url": url}}
                     elif metrics := measure(jpeg):
@@ -307,4 +326,4 @@ def model_input(
         # Count the exact inline representations in this wire request. The
         # token reservation substitutes a per-image bound for their URL bytes.
         image_bytes = sum(len(p["image_url"]["url"]) for p in parts if p["type"] == "image_url")
-    return payload([system, user], structured=True, lesson_text=lesson_text), image_bytes
+    return payload([system, user], structured=True, lesson_text=lesson_text, reason=reason), image_bytes
