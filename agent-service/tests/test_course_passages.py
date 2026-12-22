@@ -542,7 +542,8 @@ def test_visual_and_text_check_share_a_question_contract_without_answer_instruct
     prompt, wire = conversation(data, turn)
     assert "Do not show the correction" in prompt and "[[missing]]" not in prompt
     assert wire["overlapping_speech"] == {"1500": ["e202"]}
-    assert wire["speech"] == data["speech"] and "socratic" in data
+    assert wire["speech"] == [[ref, f"0:0{ms // 1000}", text] for ref, ms, _, text in data["speech"]]
+    assert "socratic" in data and "[[e104]]" not in prompt
     assert "画面地址" in wire["reply_instructions"]
 
 
@@ -562,3 +563,15 @@ def test_screen_speech_annotation_resolves_within_its_point_only(annotation):
     for bad in ("[[e102]]", "[[e20999]]", "[[f4000]]", "`[[e202]]`", "[[missing]]"):
         with pytest.raises(StudyError):
             checked_text(content.replace("[[e202 e203]]", bad), rows, TURN, protocol=SCREEN_PROTOCOL)
+
+
+def test_visual_response_uses_current_frame_headers_and_keeps_partial_support():
+    turn = dict(TURN, checkpoint={"visual": {"frame_ms": [72000]}})
+    rows = [line(72)]
+    data = lesson_data(rows, turn, [], None, "windows", moments=[72000])
+    data["observed_ms"] = [72000]
+    prompt, wire = conversation(data, turn)
+    assert wire["speech"] == [["e201", "1:12", rows[0]["text"]]]
+    assert data["speech"][0][1:3] == [72000, 73000]
+    assert "[[missing]]" in prompt and "[[e104" not in prompt
+    assert "To add narration" not in conversation(dict(data, speech=[]), turn)[0]
