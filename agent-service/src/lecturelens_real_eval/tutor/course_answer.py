@@ -76,6 +76,7 @@ to the learner. Check legibility, sequence, cropping and occlusion before choosi
 Use speech only when supplied. Overlapping speech is context, never proof of a screen detail.
 """
 
+
 class Support(Contract):
     quote: str
     ref: str | None = None
