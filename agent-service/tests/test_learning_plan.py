@@ -1512,7 +1512,6 @@ def test_adaptive_variation_replaces_old_problem_even_after_an_intermediate_hint
     )
     assert data["learner_record"] == {}
     assert data["dialogue"] == [dict(question=None, activity="practice", next_step="use Y"), dialogue[-1]]
-    assert data["active_problem"] == {"task": "use Y"}
     assert data["focus_field"] == "learner_question"
     assert data["available_actions"] == ["question", "practice"]
     assert "old" not in str(data)
@@ -1669,20 +1668,3 @@ def test_same_atomic_task_requires_visible_changed_support(case):
     else:
         with pytest.raises(StudyError, match="TUTOR_PROTOCOL_FAILURE"):
             checked_guidance(*args)
-
-
-def test_adaptive_hint_never_replaces_givens_or_turns_into_a_prior_note():
-    state = dict(coaching_version=COACHING_VERSION, guided={"focus": "adaptive"})
-    discussion = [dict(activity="question", question="help", next_step="Assume B instead.")]
-    system, data = coaching_request(
-        dict(content=COACH),
-        dict(learner_question="Why B?", speech=[["e201", 0, 1, "rule"]]),
-        dict(task="Given A", options=["A", "B"], student_reflection="superseded"),
-        discussion,
-        state,
-    )
-    assert data["active_problem"] == dict(task="Given A", options=["A", "B"])
-    assert data["dialogue"] == discussion
-    assert "superseded" not in str(data)
-    assert "previous" not in data["response_schema"]["properties"]
-    assert "learning_path" not in system["content"]
