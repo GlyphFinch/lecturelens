@@ -108,6 +108,8 @@ def test_new_setter_reserves_output_for_the_tool_but_legacy_setters_and_solvers_
     from lecturelens_agent.study.single import (
         AppliedSolution,
         CueSolution,
+        DecisionCase,
+        DecisionSolution,
         FocusedProblem,
         OrderedSolution,
         PracticeCase,
@@ -128,16 +130,19 @@ def test_new_setter_reserves_output_for_the_tool_but_legacy_setters_and_solvers_
     transport(monkeypatch, handler)
     client = ChatProvider("https://api.deepseek.com", "deepseek-flash", "")
     for name, schema in [
+        ("set_problem", DecisionCase),
         ("set_problem", PracticeCase),
         ("set_problem", FocusedProblem),
         ("set_problem", SelectedProblem),
         ("solve_problem", CueSolution),
         ("solve_problem", OrderedSolution),
         ("solve_problem", AppliedSolution),
+        ("solve_problem", DecisionSolution),
     ]:
         tool = {"type": "function", "function": {"name": name, "parameters": schema.model_json_schema()}}
         client.exercise([], [tool], 10)
-    current, setter, *reasoning = observed
+    newest, current, setter, *reasoning = observed
+    assert newest["thinking"] == current["thinking"] and newest["tool_choice"] == "required"
     assert current["thinking"] == setter["thinking"] and current["tool_choice"] == "required"
     assert setter["tool_choice"] == "required" and setter["thinking"] == {"type": "disabled"}
     assert "reasoning_effort" not in setter

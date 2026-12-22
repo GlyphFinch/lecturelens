@@ -105,7 +105,8 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
                 {
                     "name": "set_problem",
                     "arguments": {
-                        "question": "What condition?",
+                        "givens": "An algorithm.",
+                        "decision": "What condition?",
                         "sources": ["s99" if failure == "unknown" else "s2"],
                     },
                 }
@@ -124,7 +125,7 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
         assert view["artifact"]["kind"] == "insufficient_evidence"
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
 def test_strict_selection_and_recovery_replay(setup, monkeypatch, version):
     from lecturelens_agent.study import single
 
@@ -603,7 +604,7 @@ def test_language_cues_follow_the_learner_not_the_retrieved_text_or_prior_soluti
         name = tools[0]["function"]["name"]
         invocations.append((instruction["content"], json.loads(data["content"])))
         args = {
-            "set_problem": dict(question="What is x?", sources=["s1"]),
+            "set_problem": dict(givens="Input", decision="What is x?", sources=["s1"]),
             "solve_problem": dict(
                 principle="SECRET",
                 conclusion="SECRET",
@@ -732,9 +733,9 @@ def test_application_is_independently_solved_and_only_corroborated_evidence_is_p
 
     if fault:
         with pytest.raises(ValidationError if fault == "missing_result" else StudyError):
-            compose(task, rows, respond)
+            compose(task, rows, respond, solution_version=10)
     else:
-        artifact = compose(task, rows, respond)
+        artifact = compose(task, rows, respond, solution_version=10)
         assert artifact["citations"] == rows[1:]
         (q,) = artifact["questions"]
         assert q["answer_points"] == ["推导", "initial[1]=0"]
@@ -809,3 +810,48 @@ def test_new_key_and_session_cannot_repeat_an_uncertain_exercise(setup, monkeypa
     finally:
         with store.connect() as conn:
             conn.execute("DELETE FROM study_session WHERE session_id=%s", (other,))
+
+
+@pytest.mark.parametrize("outcome", ["goal", "revealed", "unsupported", "ambiguous", "publish"])
+def test_decision_is_separate_from_givens_and_rejections_never_publish_a_draft(outcome):
+    from lecturelens_agent.study.single import compose
+
+    def call(messages, purpose, tools):
+        name = tools[0]["function"]["name"]
+        data = json.loads(messages[-1]["content"])
+        if name == "set_problem":
+            args = dict(givens="State A", decision="Which transition and why?", sources=["s1"])
+        else:
+            assert data == dict(
+                goal="choose", question="State A\n\nWhich transition and why?", course={"s1": "Method"}
+            )
+            assert set(tools[1]["function"]["parameters"]["properties"]["reason"]["enum"]) == {
+                "goal",
+                "revealed",
+                "unsupported",
+                "ambiguous",
+            }
+            if outcome == "publish":
+                args = dict(
+                    principle="Rule",
+                    steps=[dict(text="Apply", sources=["s1"])],
+                    conclusion="B",
+                    sources=["s1"],
+                )
+            else:
+                name = "reject_problem"
+                args = dict(reason=outcome)
+        return dict(calls=[dict(name=name, arguments=args)])
+
+    inputs = (
+        dict(goal="choose", revision=1, model_mode="real"),
+        [dict(evidence_id="e", text="Method")],
+        call,
+    )
+    if outcome == "publish":
+        (q,) = compose(*inputs)["questions"]
+        assert q["answer_points"] == ["Apply", "B"] and q["step_evidence_ids"] == [["e"], []]
+    else:
+        code = "SINGLE_EXERCISE_OFF_GOAL" if outcome in {"goal", "revealed"} else "SINGLE_EXERCISE_REJECTED"
+        with pytest.raises(StudyError, match=code):
+            compose(*inputs)

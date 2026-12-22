@@ -678,8 +678,9 @@ async function reveal() {
         </ol></details>
         <p v-if="run.error_code === 'COURSE_UNAVAILABLE_OR_CHANGED'">课程已更新或不可用，请检查课程后开启新会话。</p>
         <p v-else-if="trial && 'blocked' in trial && run.status === 'failed'">本次练习未完成，未发布新题。</p>
-        <div v-else-if="['SINGLE_EXERCISE_REJECTED', 'MODEL_OUTPUT_TRUNCATED', 'MODEL_TOOL_CONTRACT', 'QUALITY_REPAIR_EXHAUSTED', 'EVIDENCE_SCOPE_MISMATCH'].includes(run.error_code ?? '')">
-          <p v-if="run.error_code === 'SINGLE_EXERCISE_REJECTED'">根据引用片段无法确认题目有可靠解答，已停止出题。请选中讲解方法和条件的片段，或调整学习目标。</p>
+        <div v-else-if="['SINGLE_EXERCISE_OFF_GOAL', 'SINGLE_EXERCISE_REJECTED', 'MODEL_OUTPUT_TRUNCATED', 'MODEL_TOOL_CONTRACT', 'QUALITY_REPAIR_EXHAUSTED', 'EVIDENCE_SCOPE_MISMATCH'].includes(run.error_code ?? '')">
+          <p v-if="run.error_code === 'SINGLE_EXERCISE_OFF_GOAL'">复核发现草稿偏离目标或提前给出了答案，已停止出题。可以写明想自己判断的那一步，保留原文重新设计。</p>
+          <p v-else-if="run.error_code === 'SINGLE_EXERCISE_REJECTED'">根据引用片段无法确认题目有可靠解答，已停止出题。请选中讲解方法和条件的片段，或调整学习目标。</p>
           <p v-else-if="run.error_code === 'MODEL_OUTPUT_TRUNCATED'">模型达到输出上限，草稿不完整，没有发布练习。可把目标改成只练一个判断。编辑不会重新调用模型。</p>
           <p v-else-if="run.error_code === 'EVIDENCE_SCOPE_MISMATCH'">无法在本次课程材料中核实引用，没有发布练习。请回到课程内容，核对讲解这一步的完整原文。</p>
           <p v-else-if="run.error_code === 'QUALITY_REPAIR_EXHAUSTED'">修改后的草稿仍未通过复核，没有发布练习。可以把目标缩小到一个具体步骤。</p>

@@ -19,8 +19,8 @@ from .telemetry import traced_node
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Sources = Annotated[list[Text], Field(min_length=1, max_length=READ_PAGE)]
 SelectedSources = Annotated[list[Text], Field(min_length=1)]
-SOLUTION_VERSION = 10
-GUIDANCE_VERSION = 7
+SOLUTION_VERSION = 11
+GUIDANCE_VERSION = 8
 
 
 class Problem(Contract):
@@ -135,6 +135,24 @@ class PracticeCase(Contract):
 
 class AppliedSolution(OrderedSolution):
     conclusion: Text = Field(description="Final prediction for this input, derived from the steps.")
+
+
+class DecisionCase(Contract):
+    givens: Text = Field(description="Initial state and constraints only. Leave the disputed operation out.")
+    decision: Text = Field(description="Ask for the missing decision and its reason. No proposed answer.")
+    sources: SelectedSources
+
+    @property
+    def question(self):
+        return self.givens + "\n\n" + self.decision
+
+
+class DecisionSolution(AppliedSolution):
+    """Independent derivation. The conclusion is the result, separate from the working."""
+
+
+class Rejection(Contract):
+    reason: Literal["goal", "revealed", "ambiguous", "unsupported"]
 
 
 class Stop(Contract):
@@ -345,7 +363,7 @@ solve_problem example shape:
 
 # Both authors choose from the same frozen cues without seeing the other's
 # labels. The publisher, never the setter, supplies the actual transcript.
-_PROTOCOLS[SOLUTION_VERSION] = (
+_PROTOCOLS[10] = (
     PracticeCase,
     _DESIGN
     + """Find the decision the learner wants to make, including the exact boundary or exception.
@@ -374,6 +392,35 @@ solve_problem example shape:
 {"principle":"rule","sources":["s1"],"steps":[{"text":"application","sources":[]}],"conclusion":"prediction"}
 """
     + _REJECT,
+)
+
+
+_PROTOCOLS[SOLUTION_VERSION] = (
+    DecisionCase,
+    _DESIGN
+    + """Read the exact skill and boundary in the goal. A prior task or note is background.
+Unless the learner specified the new inputs, create a different situation with the SAME rule:
+changing a name, a number or repeating a subcase from the lesson is insufficient.
+Privately trace to the requested decision. Exclude inputs that bypass it. Preserve all
+constraints the learner wants unchanged. If the goal is one step, stop right there.
+Put only initial facts in givens. For code, show the setup and leave the target operation
+unwritten. Use a fenced block, escaping line breaks in JSON. For indexed data state the
+index base and use one bracketed list. In decision ask the student to supply the missing
+operation or predict the next state and justify it. Never ask them to confirm a candidate
+or also perform a second task. Cite cues teaching the decision, including any split rule.
+set_problem example shape:
+{"givens":"initial situation","decision":"What happens next and why?","sources":["s1"]}
+""",
+    DecisionSolution,
+    _PROTOCOLS[10][3]
+    + """
+Reject if the task supplies the learner's decision, asks for extra work, or merely replays
+a worked example when a new case was requested. A trace with reasons is one task.
+For reject_problem use only one reason code: goal (including repetition or extra tasks),
+revealed, ambiguous, or unsupported. Never include a draft fix or prose in that call.
+For solve_problem put only the final result in conclusion. Do not repeat the derivation.
+Escape any quotes, newlines and backslashes inside JSON strings.
+""",
 )
 
 
@@ -529,7 +576,7 @@ _GUIDANCE = {
 }
 
 
-_GUIDANCE[GUIDANCE_VERSION] = (
+_GUIDANCE[7] = (
     LinkedProbe,
     _GUIDANCE[6][1]
     + """Treat a right prediction with an invalid reason as revise. A bare guess is clarify.
@@ -539,6 +586,16 @@ trace a specific change, locate an operand or compare the state immediately befo
 one event. Do not merely ask for a justification or ask them to find a rule in the course.
 Do not introduce a new fact, the corrected value, or attribute an unstated step to the learner.
 If the teaching phrase spans a subtitle cut, select both cues.
+""",
+)
+
+
+_GUIDANCE[GUIDANCE_VERSION] = (
+    LinkedProbe,
+    _GUIDANCE[7][1]
+    + """For retain, ask about the same decision under a meaningful change: use a new state,
+not a calculation of the final number, a repetition from class or a new skill. When a trace
+is requested, ask which state would change first and leave the result open.
 """,
 )
 
@@ -601,11 +658,12 @@ def _subtitle_span(quote, labels, selected):
 
 def ask(call, body, name, schema, instruction, *, selection=None):
     stop = "reject_problem" if name == "solve_problem" else "missing_evidence"
+    stop_schema = Rejection if schema is DecisionSolution else Stop
     tools = [
         {"type": "function", "function": {"name": key, "parameters": model.model_json_schema()}}
-        for key, model in [(name, schema), (stop, Stop)]
+        for key, model in [(name, schema), (stop, stop_schema)]
     ]
-    if schema in (OrderedSolution, AppliedSolution, PracticeCase, LinkedProbe):
+    if issubclass(schema, (OrderedSolution, PracticeCase, DecisionCase, LinkedProbe)):
         # Restrict the wire schema as well as checking returned labels locally.
         # Older journals replay their original schemas byte for byte.
         params = tools[0]["function"]["parameters"]
@@ -623,13 +681,17 @@ def ask(call, body, name, schema, instruction, *, selection=None):
         raise StudyError("MODEL_TOOL_CONTRACT")
     item = calls[0]
     if item.get("name") == stop:
-        Stop.model_validate(item.get("arguments"))
+        refusal = stop_schema.model_validate(item.get("arguments"))
+        if isinstance(refusal, Rejection) and refusal.reason in {"goal", "revealed"}:
+            raise StudyError("SINGLE_EXERCISE_OFF_GOAL")
         if name == "solve_problem":
             raise StudyError("SINGLE_EXERCISE_REJECTED")
         return None
     if item.get("name") != name:
         raise StudyError("MODEL_TOOL_CONTRACT")
     output = schema.model_validate(item.get("arguments"))
+    if isinstance(output, DecisionCase) and output.givens == output.decision:
+        raise StudyError("SINGLE_EXERCISE_OFF_GOAL")
     if isinstance(output, AppliedSolution):
         output = OrderedSolution(
             principle=output.principle,
@@ -678,7 +740,9 @@ def solution_fields(solution, indexed, version):
             [{"evidence_id": indexed[p.source]["evidence_id"], "quote": p.quote} for p in step.evidence]
             for step in solution.steps
         ]
-        fields["guidance_version"] = {4: 3, 5: 4, 6: 5, 7: 6, 8: 6, 9: 6, 10: GUIDANCE_VERSION}[version]
+        fields["guidance_version"] = {4: 3, 5: 4, 6: 5, 7: 6, 8: 6, 9: 6, 10: 7, 11: GUIDANCE_VERSION}[
+            version
+        ]
     if isinstance(solution, (WorkedSolution, SupportedSolution)):
         texts = [step.text for step in solution.steps]
         links = [ids(step.sources) for step in solution.steps]

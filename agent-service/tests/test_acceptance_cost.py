@@ -53,6 +53,7 @@ from lecturelens_agent.study.acceptance_cost import (
     verify_p10_agent,
     verify_phase0_agent,
     verify_step6_agent,
+    verify_study_application_agent,
     verify_study_budget_agent,
     verify_study_coaching_agent,
     verify_study_content_agent,
@@ -1761,7 +1762,8 @@ def test_offline_policy_cannot_claim_historical_candidate_or_gain_live_permissio
     ("manifest", "verifier"),
     [
         ("study_trial_agent_manifest.json", verify_study_trial_agent),
-        ("study_application_agent_manifest.json", verify_development_agent),
+        ("study_decision_case_agent_manifest.json", verify_development_agent),
+        ("study_application_agent_manifest.json", verify_study_application_agent),
         ("study_ordered_sources_agent_manifest.json", verify_study_ordered_sources_agent),
         ("study_cue_links_agent_manifest.json", verify_study_cue_links_agent),
         ("study_indexed_input_agent_manifest.json", verify_study_indexed_input_agent),
@@ -1813,6 +1815,13 @@ def test_paired_trial_remains_reproducible_after_practice_changes(tmp_path):
 
     copied = tmp_path / "historical"
     shutil.copytree(Path(lecturelens_agent.__file__).parent, copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-decision-case-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_application_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_application_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
     with tarfile.open(Path(__file__).parent / "fixtures/study-application-prior-source.tar.gz") as archive:
         archive.extractall(copied, filter="data")
     assert verify_study_ordered_sources_agent(copied) == 67

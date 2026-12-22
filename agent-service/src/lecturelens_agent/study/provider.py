@@ -580,6 +580,7 @@ class ChatProvider:
             focused = tool.get("name") == "set_problem" and tool.get("parameters", {}).get("title") in {
                 "FocusedProblem",
                 "PracticeCase",
+                "DecisionCase",
             }
             if exercise and not focused:
                 payload.update(thinking={"type": "enabled"}, reasoning_effort="low", tool_choice="auto")
@@ -750,6 +751,9 @@ class MockProvider:
                 },
             }
         )
+        if "givens" in properties:
+            call["arguments"]["givens"] = "请阅读所选原文。"
+            call["arguments"]["decision"] = call["arguments"].pop("question")
         if "conclusion" in properties:
             call["arguments"]["conclusion"] = "演示模式，请对照课程自行判断。"
         if "method_quote" in properties:
