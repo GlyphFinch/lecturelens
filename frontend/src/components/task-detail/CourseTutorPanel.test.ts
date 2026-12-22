@@ -596,6 +596,24 @@ describe("learner-controlled self-check", () => {
     return w;
   }
 
+  it("drafts a transfer check only on request and preserves edits", async () => {
+    const w = await show(turn);
+    await click(w, "换个情境考我");
+    expect(w.get("textarea").element.value).toContain("刚才的原理");
+    await w.get("textarea").setValue("用新地图问我一步");
+    await click(w, "换个情境考我");
+    expect(submitTutorTurn).not.toHaveBeenCalled();
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(submitTutorTurn).toHaveBeenCalledWith("self-check", "s1", expect.objectContaining({
+      text: "用新地图问我一步", socratic: true }));
+  });
+
+  it.each([{ passage_only: true }, { frames_only: true }, { observed_ms: [0] }])(
+    "does not expand restricted context or reuse pictures in a transfer draft", async overrides => {
+      expect((await show({ ...turn, ...overrides })).text()).not.toContain("换个情境考我");
+    });
+
   it("offers a reply without replacing an unfinished attempt or sending it", async () => {
     const w = await show();
     expect(w.text()).not.toContain("另一个例子");

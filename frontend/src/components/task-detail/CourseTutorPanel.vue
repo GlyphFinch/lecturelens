@@ -279,15 +279,29 @@ const relatedReview = computed(() => {
     link.start_ms === mark.start_ms && link.end_ms === mark.end_ms
   ) && !plan.list.value?.topics.some(t => t.topic_id === mark.topic_id && t.turn_id === turn.turn_id));
 });
-const openCheck = computed(() => {
+const followable = computed(() => {
   const turn = latestTurn.value;
   // A restricted turn must not silently become a question with conversation
   // history. Its existing source controls let the learner choose what to share.
   return personal.value && !guide.value && !exhausted.value && !trialEnded.value && !blocked.value &&
-    turn?.outcome === "socratic_prompt" && !turn.guided && !turn.passage_only && !turn.frames_only ? turn : undefined;
+    turn?.status === "completed" && !turn.guided && !turn.passage_only && !turn.frames_only ? turn : undefined;
+});
+const openCheck = computed(() => followable.value?.outcome === "socratic_prompt" ? followable.value : undefined);
+const transferFrom = computed(() => {
+  const turn = followable.value, current = view.value;
+  // Leave room to answer the check. A text follow-up never resends pixels.
+  if (!current || turn?.outcome !== "answered" || turn.observed_ms?.length || props.visualOnly ||
+      modelBlocked.value || !personal.value || personal.value.remaining < 2 ||
+      current.session.max_calls - current.session.model_calls < 2 || turnsLeft.value < 2) return;
+  return turn;
 });
 const checkBusy = computed(() => loading.value || busy.value || !!pending.value || !!activeTurn.value ||
   anchor.value !== undefined || visual.value || !!draft.value.trim());
+function prepareTransfer(turn: TutorTurn) {
+  if (turn !== transferFrom.value || checkBusy.value) return;
+  socratic.value = true;
+  compose("用刚才的原理换个新情境考我。给全必要条件，只问一个需要我自己判断的问题，先别说答案。");
+}
 function respondToCheck(turn: TutorTurn, withQuestion: boolean) {
   if (turn !== openCheck.value || checkBusy.value) return;
   if (turn.observed_ms?.length) reuseFrames(turn);
@@ -521,7 +535,8 @@ async function closePreview() {
 const blocked = ref(false);
 const pending = ref<TutorRequest>();
 const activeTurn = computed(() => view.value?.turns.find(t => t.status === "queued" || t.status === "running"));
-const exhausted = computed(() => !!view.value && (view.value.session.model_calls >= view.value.session.max_calls || view.value.turns.length >= (view.value.session.max_turns ?? 40)));
+const turnsLeft = computed(() => view.value ? (view.value.session.max_turns ?? 40) - view.value.turns.length : 0);
+const exhausted = computed(() => !!view.value && (view.value.session.model_calls >= view.value.session.max_calls || turnsLeft.value <= 0));
 const canBrowse = computed(() => !!framePicker.value && !pending.value && !busy.value && !blocked.value &&
   !activeTurn.value && !exhausted.value && view.value?.session.revision === passageRevision.value);
 const canAskTopic = computed(() => !loading.value && !busy.value && !pending.value && !activeTurn.value && !exhausted.value &&
@@ -1102,6 +1117,8 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
               <small v-if="turn.observed_ms?.length">将选中相同画面，确认后再发送</small>
             </div>
             <div class="lesson-actions">
+              <button v-if="transferFrom === turn" type="button" :disabled="checkBusy"
+                @click="prepareTransfer(turn)">换个情境考我</button>
               <button v-if="supportsContinuation && !turn.guided && turn.outcome !== 'insufficient_evidence' && (turn !== latestTurn || exhausted)"
                 type="button" :disabled="busy || !!pending || !!activeTurn || blocked || loading"
                 @click="continueFrom(turn)">单独追问这一条</button>

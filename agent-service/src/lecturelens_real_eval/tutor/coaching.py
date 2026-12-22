@@ -285,9 +285,9 @@ def adaptive_request(system, data, record, discussion, state):
                         step_digest(step["shown_hint"]) for step in data["dialogue"] if step.get("shown_hint")
                     ]
             data["support_needed"] = (
-                "Compare the last shown_hint with what the learner needs. Show a DIFFERENT concrete "
-                "representation in reason. Model one prerequisite without giving the missing inference. "
-                "Prefer a smaller response. Keep the same blank only if it is already one atomic decision."
+                "Check shown_hint for mistakes. Choose a different representation. "
+                "Keep the same blank only if it is already one atomic decision. "
+                "Leave the final decision AND the value you ask for open in reason."
             )
     if prefers_chinese(data["learner_question"]):
         system = {
@@ -295,7 +295,7 @@ def adaptive_request(system, data, record, discussion, state):
             "content": ADAPTIVE + "\n用简体中文。首次必须选 previous 对应上次笔记编号，有对话才填 null。"
             "学生又卡住时，先查同一环节的 try_first，用这种方式在 reason 里示范起步，"
             "避开 change_from。对比只改变一个条件，留给学生判断差异的后果。"
-            "instruction 只让学生做一步。两栏合起来读，不能一栏出题、另一栏就写出了答案。",
+            "instruction 用一句祈使句只留一个空。对照两栏，删去能让学生照抄填空的内容。",
         }
     else:
         system = {**system, "content": ADAPTIVE}
@@ -308,6 +308,14 @@ def adaptive_request(system, data, record, discussion, state):
     schema["required"].append("previous")
     fields["action"]["enum"] = data["available_actions"]
     fields["sources"]["items"] = {"enum": data["method_links"]}
+    fields["reason"]["description"] = (
+        "Speak directly to the learner. Show where to look without deciding the blank, even if stuck. "
+        "Respect specific requests to withhold a value or label in BOTH fields."
+    )
+    fields["instruction"]["description"] = (
+        "One standalone task. For a hint leave one intermediate observation open, without alternatives, "
+        "worked solution or a second request for justification. For practice use fresh inputs."
+    )
     data["response_schema"] = schema
     # The model sees exactly the authorized interaction, in reading order.
     # Keep schema and old recommendations away from the learner's last word.
