@@ -168,6 +168,7 @@ def fail(message):
 
 
 class Stack:
+    profile = None
     local_delivery = False
     fixture = FIXTURE
     fixture_filename = "binary-search-demo.mp4"
@@ -409,6 +410,8 @@ class Stack:
 
     # ---------- configuration ----------
     def prerequisites(self, real):
+        if self.state and self.state.get("profile") != self.profile:
+            fail("this instance belongs to another launch profile; choose a dedicated --instance")
         missing = [
             tool
             for tool in ("docker", "java", "uv", "node", "npm", "ffmpeg", "ffprobe")
@@ -702,7 +705,7 @@ class Stack:
                 TUTOR_ENABLED="false",
             )
         else:
-            # The course Tutor panel is a mock-only experiment; it is enabled only in mock mode.
+            # Keep this demo independent of the personal-model learning stack.
             env.update(AGENT_LLM_MODE="mock", TUTOR_ENABLED="true")
         return env
 
@@ -1024,7 +1027,7 @@ class Stack:
     # ---------- commands ----------
     def up(self, real):
         started = time.monotonic()
-        if not self.fixture.exists():
+        if self.fixture is not None and not self.fixture.exists():
             fail(f"missing {self.fixture}")
         self.lock()
         self.prerequisites(real)

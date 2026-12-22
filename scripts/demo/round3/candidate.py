@@ -68,7 +68,24 @@ def matching_topics(clause):
 
 
 def answer_blocks(question):
+    position = re.match(r"^关于\s+(\d+):(\d+)\s+这段[：:]", question.strip())
     question = re.sub(r"^关于\s+\d+:\d+\s+这段[：:]\s*", "", question.strip())
+    if position and not OTHER_ALGORITHMS.search(question):
+        at = (int(position[1]) * 60 + int(position[2])) * 1000
+        if SEGMENTS["s05"]["startMs"] <= at < SEGMENTS["s05"]["endMs"]:
+            # This example is grounded in the same subtitle IDs verified by FixtureTutor.
+            comparison = re.fullmatch(
+                r"(?:为什么|为何|怎么)(?:连|可以|能|要|也能|可以把|把|中间的|这一步|这个数|它|21|也|\s)*"
+                r"排除(?:掉)?(?:\s*(?:它|中点|21))?[？?。 ]*(如果不排除它[，, ]*下一轮的左边界会怎样[？?。 ]*)?",
+                question,
+            )
+            if comparison or question in {"为什么？", "为什么?", "为什么", "这一步是什么意思？"}:
+                blocks = list(ANSWERS["为什么连中间的 21 也能排除？"])
+                if comparison and comparison[1]:
+                    blocks.append({"concept": "如果保留这个中点",
+                                   "text": "左边界会停在下标 3，已比较过的 21 仍在候选中。用 low = mid + 1 才能保证区间缩小。",
+                                   "citations": ["s04", "s05"]})
+                return blocks
     if question in ANSWERS:
         return ANSWERS[question]
 
