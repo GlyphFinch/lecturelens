@@ -22,6 +22,8 @@ class StudyCommand(StudyScope):
         "REVIEW_CARD",
         "CREATE_SESSION",
         "LIST",
+        "REVIEW_SUMMARY",
+        "MISTAKE_CARD",
         "CHOICE_REVIEW",
         "RUNS",
         "START",
@@ -44,7 +46,7 @@ class StudyCommand(StudyScope):
     goal: Annotated[str, Field(min_length=1, max_length=1000)] | None = None
     after: Annotated[int, Field(ge=0)] = 0
     artifact_id: Identifier | None = None
-    question_index: Annotated[int, Field(ge=0, le=1, strict=True)] | None = None
+    question_index: Annotated[int, Field(ge=0, le=2**31 - 1, strict=True)] | None = None
     practice_format: Literal["open", "choice", "single"] | None = None
     selected_option_id: Identifier | None = None
     answer_text: Annotated[str, Field(min_length=1, max_length=4000)] | None = None
@@ -53,7 +55,7 @@ class StudyCommand(StudyScope):
     attempt_id: Identifier | None = None
     feedback_id: Identifier | None = None
     note_text: Annotated[str, Field(min_length=1, max_length=2000)] | None = None
-    disposition: Literal["disputed", "acknowledged"] | None = None
+    disposition: Literal["disputed", "acknowledged", "revisit"] | None = None
     learning_scope: LearningScope | None = None
     approval_required: Annotated[bool, Field(strict=True)] = False
     approval_decision: Literal["approve", "edit", "reject"] | None = None
@@ -79,9 +81,11 @@ class StudyCommand(StudyScope):
             self.operation != "START" or self.learning_scope.revision != self.revision
         ):
             raise ValueError("Learning scope belongs to a new Run and the current revision")
-        if self.operation in {"SAVE_ATTEMPT", "ATTEMPT_HISTORY", "START_FEEDBACK"}:
+        if self.operation in {"SAVE_ATTEMPT", "ATTEMPT_HISTORY", "START_FEEDBACK", "MISTAKE_CARD"}:
             if not all((self.session_id, self.run_id, self.artifact_id)) or self.question_index is None:
                 raise ValueError("An attempt requires an explicit artifact and question")
+        if self.operation == "MISTAKE_CARD" and not self.attempt_id:
+            raise ValueError("A mistake card requires a saved attempt")
         if self.operation == "SAVE_ATTEMPT":
             text = bool((self.answer_text or "").strip())
             selection = self.selected_option_id is not None

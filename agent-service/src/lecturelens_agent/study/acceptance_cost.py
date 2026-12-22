@@ -38,7 +38,20 @@ STUDY_REROUTE3_AGENT = "study-reroute3-f93cf8faab6862d8"
 STUDY_CONTENT_GUARD_AGENT = "study-content-c3e05752ba161db0"
 STUDY_ERROR_BOUNDARY_AGENT = "study-content-b3b463fe687163cb"
 STUDY_EVIDENCE_TRANSPORT_AGENT = "study-content-e027ef9e7ebd4d32"
-DEVELOPMENT_AGENT = "study-content-ca1fc926076fdd46"
+STUDY_PRACTICE_AGENT = "study-content-8ddaad8c3ac55d03"
+STUDY_COACHING_AGENT = "study-content-7c989b4c751908ba"
+STUDY_LESSON_AGENT = "study-content-5225aded718202df"
+STUDY_REVIEW_FOCUS_AGENT = "study-content-669d030781d642e7"
+STUDY_LANGUAGE_AGENT = "study-content-99b153c7511d67a0"
+STUDY_STEPS_AGENT = "study-content-54fdcaf2bc8ea4f8"
+STUDY_RULE_AGENT = "study-content-3bb5fd74cb6d21a9"
+STUDY_TRANSFER_AGENT = "study-content-a004be1ee1138a83"
+STUDY_DIAGNOSTIC_AGENT = "study-content-a3f521eabe181eea"
+STUDY_SELECTION_AGENT = "study-content-af6903840bb08a07"
+STUDY_STEP_SCHEMA_AGENT = "study-content-1aa30893235dacf2"
+STUDY_INDEXED_INPUT_AGENT = "study-content-857d734a244d4ca5"
+STUDY_CUE_LINKS_AGENT = "study-content-57f45c37d9220d0d"
+DEVELOPMENT_AGENT = "study-content-c2bb850ff5056d1c"
 PRIOR_DEVELOPMENT_MANIFEST_SHA256 = "480fc58639fd4a595fa34f6e3ae6d1e489107094da36a9cc71b9c661821fcb25"
 P7_MANIFEST_SHA256 = "56df1f68a682ab001e3b0f151adf6bcfc0b953aabcf59cf64c9bb7a339e56333"
 P9_MANIFEST_SHA256 = "2b5fa77bab87da3888e11b373175cf3921a08739a74dcebb46eae31982826471"
@@ -54,7 +67,22 @@ STUDY_CONTENT_MANIFEST_SHA256 = "2131d025b61561e5c63a6c59dc17078fb07eb112062501a
 STUDY_CONTENT_GUARD_MANIFEST_SHA256 = "c3e05752ba161db00a8b5468b496261f72050be96a93d0814fb6dd4a192bcaf0"
 STUDY_ERROR_BOUNDARY_MANIFEST_SHA256 = "b3b463fe687163cbacf7dc02d5a100c785b8fd53b37a466c9c3ca5c26d3d6ac9"
 STUDY_EVIDENCE_TRANSPORT_MANIFEST_SHA256 = "e027ef9e7ebd4d32d7a007632c2f49a582250c8f7d0b3f112cc557a55e46634f"
-DEVELOPMENT_MANIFEST_SHA256 = "ca1fc926076fdd468f90769e352f2103a0697a1c6a3f384d385c49781df1f8cb"
+STUDY_TRIAL_MANIFEST_SHA256 = "ca1fc926076fdd468f90769e352f2103a0697a1c6a3f384d385c49781df1f8cb"
+STUDY_COACHING_MANIFEST_SHA256 = "7c989b4c751908ba7ed537f505246f8e3903f7e7690790447b2599280521d138"
+STUDY_LESSON_MANIFEST_SHA256 = "5225aded718202df6c3509e0c8f6aea180d3dabb011dcf34b6507bbdbc004b63"
+STUDY_REVIEW_FOCUS_MANIFEST_SHA256 = "669d030781d642e7c85cf45f31a3dfa6c0604ae8dc9bd009d6ad866acf17c322"
+STUDY_LANGUAGE_MANIFEST_SHA256 = "99b153c7511d67a0c6889302a2b136e0d6bdd5b6c7bc577f38175b245082b6c2"
+STUDY_STEPS_MANIFEST_SHA256 = "54fdcaf2bc8ea4f82933fbc0aa457fc66e0d70e7916a618953be272803662850"
+STUDY_RULE_MANIFEST_SHA256 = "3bb5fd74cb6d21a91886405718c74e2322979eb2a69f22f1a2cee58e1db25bb3"
+STUDY_TRANSFER_MANIFEST_SHA256 = "a004be1ee1138a83b57eec5e3b657144c727b3efc47d4274176c68f52cf07ada"
+STUDY_DIAGNOSTIC_MANIFEST_SHA256 = "a3f521eabe181eea5bdd5f586f8a260b230a36acd704786c3a8fc31d3e74d2e5"
+STUDY_SELECTION_MANIFEST_SHA256 = "af6903840bb08a0749bfdadb74f17baf3ba34e42569b59b3dba64143f2ca7d06"
+STUDY_STEP_SCHEMA_MANIFEST_SHA256 = "1aa30893235dacf26e552bda7d5ad67de5b08a1382a311ad40e777bd3a4d023c"
+STUDY_PROBE_MANIFEST_SHA256 = "aaf971f2d8f774dc571e342b414deb43867ef5e019a9f2866713b35b2a83a6dd"
+STUDY_INDEXED_INPUT_MANIFEST_SHA256 = "857d734a244d4ca521003a410fc35d34d1664e4b5508dccffd3203529d509614"
+STUDY_CUE_LINKS_MANIFEST_SHA256 = "57f45c37d9220d0de66285d35c3dce5c7df6a839daa28087aa58b65fd759e365"
+DEVELOPMENT_MANIFEST_SHA256 = "c2bb850ff5056d1cd722180df27b5b5e9995db331adeb267c67e7be0af9ffa19"
+STUDY_PRACTICE_MANIFEST_SHA256 = "8ddaad8c3ac55d0343f93e9a82305aefab0133694542e799162be63c61ee9ac1"
 UPSTREAM = "https://api.deepseek.com/chat/completions"
 MODEL = "deepseek-flash"
 MAX_BODY = 65_536
@@ -212,9 +240,88 @@ def verify_study_evidence_transport_agent(package=None):
     )
 
 
+def verify_study_trial_agent(package=None):
+    """Historical paired trial, before variable-length practice and scoped receipts."""
+    return _verify_agent(package, "study_trial_agent_manifest.json", STUDY_TRIAL_MANIFEST_SHA256)
+
+
+def verify_study_practice_agent(package=None):
+    """Historical single exercise coaching before the learner inference prompt."""
+    return _verify_agent(package, "study_practice_agent_manifest.json", STUDY_PRACTICE_MANIFEST_SHA256)
+
+
+def verify_study_coaching_agent(package=None):
+    """Historical single coaching and practice before explicit array examples."""
+    return _verify_agent(package, "study_coaching_agent_manifest.json", STUDY_COACHING_MANIFEST_SHA256)
+
+
+def verify_study_lesson_agent(package=None):
+    """Historical scoped exercises before explicit review reminders."""
+    return _verify_agent(package, "study_lesson_agent_manifest.json", STUDY_LESSON_MANIFEST_SHA256)
+
+
+def verify_study_review_focus_agent(package=None):
+    """Historical opt-in feedback reminders before language-directed exercises."""
+    return _verify_agent(
+        package, "study_review_focus_agent_manifest.json", STUDY_REVIEW_FOCUS_MANIFEST_SHA256
+    )
+
+
+def verify_study_language_agent(package=None):
+    """Language-aware single exercises before per-step evidence."""
+    return _verify_agent(package, "study_language_agent_manifest.json", STUDY_LANGUAGE_MANIFEST_SHA256)
+
+
+def verify_study_steps_agent(package=None):
+    """Step references before independent method quotations."""
+    return _verify_agent(package, "study_steps_agent_manifest.json", STUDY_STEPS_MANIFEST_SHA256)
+
+
+def verify_study_rule_agent(package=None):
+    """The solver previously received only the setter's references."""
+    return _verify_agent(package, "study_rule_agent_manifest.json", STUDY_RULE_MANIFEST_SHA256)
+
+
+def verify_study_transfer_agent(package=None):
+    """Independent solution evidence before diagnostic checks of proposed inputs."""
+    return _verify_agent(package, "study_transfer_agent_manifest.json", STUDY_TRANSFER_MANIFEST_SHA256)
+
+
+def verify_study_diagnostic_agent(package=None):
+    """Diagnostic checks before citations could span the full selection."""
+    return _verify_agent(package, "study_diagnostic_agent_manifest.json", STUDY_DIAGNOSTIC_MANIFEST_SHA256)
+
+
+def verify_study_selection_agent(package=None):
+    """Authorized multi-page exercise evidence before schema-based demo step selection."""
+    return _verify_agent(package, "study_selection_agent_manifest.json", STUDY_SELECTION_MANIFEST_SHA256)
+
+
+def verify_study_step_schema_agent(package=None):
+    """Verify the selected-step schema before the diagnostic probe revision."""
+    return _verify_agent(package, "study_step_schema_agent_manifest.json", STUDY_STEP_SCHEMA_MANIFEST_SHA256)
+
+
+def verify_study_probe_agent(package=None):
+    """Verify the original paired diagnostic before indexed reads."""
+    return _verify_agent(package, "study_diagnostic_probe_agent_manifest.json", STUDY_PROBE_MANIFEST_SHA256)
+
+
+def verify_study_indexed_input_agent(package=None):
+    """Verify indexed reads before solver-selected original cue links."""
+    return _verify_agent(
+        package, "study_indexed_input_agent_manifest.json", STUDY_INDEXED_INPUT_MANIFEST_SHA256
+    )
+
+
+def verify_study_cue_links_agent(package=None):
+    """Verify the original two-field cue protocol before ordered source links."""
+    return _verify_agent(package, "study_cue_links_agent_manifest.json", STUDY_CUE_LINKS_MANIFEST_SHA256)
+
+
 def verify_development_agent(package=None):
     """Current Study candidate with independently testable tool-call decisions."""
-    return _verify_agent(package, "study_trial_agent_manifest.json", DEVELOPMENT_MANIFEST_SHA256)
+    return _verify_agent(package, "study_ordered_sources_agent_manifest.json", DEVELOPMENT_MANIFEST_SHA256)
 
 
 @dataclass(frozen=True)

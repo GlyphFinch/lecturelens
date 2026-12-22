@@ -9,6 +9,8 @@ PAGE_SIZE = 20
 def choice_review(conn, command):
     # Select latest versions BEFORE filtering judgments. A later correct answer
     # must remove an earlier wrong version. Counts and page share one snapshot.
+    summary = command.operation == "REVIEW_SUMMARY"
+    scope = (command.owner_id, command.course_id, command.revision)
     row = conn.execute(
         """WITH latest AS MATERIALIZED (
             SELECT DISTINCT ON (a.artifact_id,a.question_index)
@@ -33,8 +35,16 @@ def choice_review(conn, command):
                 SELECT * FROM graded WHERE choice_result->'is_correct'='false'::jsonb
                 ORDER BY created_at DESC,attempt_id DESC LIMIT %s OFFSET %s
             ) page),'[]'::jsonb) AS rows""",
-        (command.owner_id, command.course_id, command.revision, PAGE_SIZE + 1, command.after),
+        (*scope, 0 if summary else PAGE_SIZE + 1, command.after),
     ).fetchone()
+    if summary:
+        from .flashcards import SCOPE_SQL
+        from .scheduling import utc_now
+
+        due = conn.execute(
+            "SELECT count(*) AS n" + SCOPE_SQL + " AND c.due_at<=%s", (*scope, utc_now())
+        ).fetchone()
+        return {"revision": command.revision, "wrong_count": row["wrong_count"], "due_count": due["n"]}
     items = [
         {
             "session_id": item["session_id"],

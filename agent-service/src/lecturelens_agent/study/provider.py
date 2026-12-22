@@ -573,9 +573,15 @@ class ChatProvider:
                 else "auto"
             )
         if deepseek_nonthinking(self.url, self.model):
-            if exercise:
-                # The two independent calls need no reasoning history. Auto tool mode
-                # allows reasoning, but a text-only response still cannot publish.
+            tool = schemas[0]["function"] if schemas else {}
+            # The new setter must return a problem or abstain within the tool
+            # budget. Keep reasoning for the independent solver, feedback and
+            # old journals whose setter schema predates this dispatch policy.
+            focused = (
+                tool.get("name") == "set_problem"
+                and tool.get("parameters", {}).get("title") == "FocusedProblem"
+            )
+            if exercise and not focused:
                 payload.update(thinking={"type": "enabled"}, reasoning_effort="low", tool_choice="auto")
                 del payload["temperature"]
             else:
@@ -697,6 +703,8 @@ class MockProvider:
         body = json.loads(messages[-1]["content"])
         course = body["course"]
         label = next(iter(course))
+        schema = schemas[0]["function"]["parameters"]
+        properties = schema["properties"]
         if schemas[0]["function"]["name"] == "guide_answer":
             return {
                 "calls": [
@@ -705,17 +713,33 @@ class MockProvider:
                         "arguments": {
                             "learner_quote": body["answer"],
                             "action": "clarify",
-                            "credit_or_starting_point": "演示模式仅展示反馈流程，未判断对错。",
+                            **(
+                                {"task_quote": body["question"]}
+                                if "task_quote" in properties
+                                else {"credit_or_starting_point": "演示模式仅展示反馈流程，未判断对错。"}
+                            ),
                             "guiding_question": "哪一句原文可以支持你的理由？",
                             "sources": [label],
+                            **({"method_quote": course[label]} if "method_quote" in properties else {}),
                         },
                     }
                 ]
             }
+        step = course[label]
+        if review:
+            # Stored exercises may use a string, a source list or quoted evidence.
+            # Follow the supplied step contract even when a newer class has the same fields.
+            item = properties["steps"]["items"]
+            if "$ref" in item:
+                item = schema["$defs"][item["$ref"].removeprefix("#/$defs/")]
+            if "evidence" in item.get("properties", {}):
+                step = {"text": step, "evidence": [{"source": label, "quote": step}]}
+            elif item.get("type") != "string":
+                step = {"text": step, "sources": [label]}
         call = (
             {
                 "name": "solve_problem",
-                "arguments": {"principle": "请对照原文自查。", "steps": [course[label]], "sources": [label]},
+                "arguments": {"principle": "请对照原文自查。", "steps": [step], "sources": [label]},
             }
             if review
             else {
@@ -726,6 +750,10 @@ class MockProvider:
                 },
             }
         )
+        if "method_quote" in properties:
+            call["arguments"]["method_quote"] = course[label]
+        if "method" in properties:
+            call["arguments"]["method"] = label
         return {"calls": [call]}
 
     def feedback(self, messages, schemas, timeout, *, review=False):

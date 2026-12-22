@@ -10,7 +10,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS study_attempt (
     attempt_id text PRIMARY KEY,
     artifact_id text NOT NULL REFERENCES study_artifact ON DELETE CASCADE,
-    question_index integer NOT NULL CHECK (question_index BETWEEN 0 AND 1),
+    question_index integer NOT NULL CONSTRAINT study_attempt_nonnegative_index CHECK (question_index >= 0),
     version integer NOT NULL CHECK (version > 0),
     request_key text NOT NULL,
     answer_text text NOT NULL CHECK (length(btrim(answer_text)) BETWEEN 1 AND 4000),
@@ -21,6 +21,11 @@ CREATE TABLE IF NOT EXISTS study_attempt (
 ALTER TABLE study_attempt ADD COLUMN IF NOT EXISTS selected_option_id text;
 ALTER TABLE study_attempt ADD COLUMN IF NOT EXISTS choice_result jsonb;
 DO $$ BEGIN
+    -- Older installations constrained every artifact to two questions.
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='study_attempt_nonnegative_index' AND conrelid='study_attempt'::regclass) THEN
+        ALTER TABLE study_attempt DROP CONSTRAINT IF EXISTS study_attempt_question_index_check,
+            ADD CONSTRAINT study_attempt_nonnegative_index CHECK (question_index >= 0);
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='study_attempt_choice_pair' AND conrelid='study_attempt'::regclass) THEN
         ALTER TABLE study_attempt ADD CONSTRAINT study_attempt_choice_pair CHECK (
             (selected_option_id IS NULL AND choice_result IS NULL) OR
@@ -71,11 +76,35 @@ def attempt_command(store, conn, run, command):
             "AND (%s::integer IS NULL OR version<%s) ORDER BY version DESC LIMIT 21",
             (command.artifact_id, command.question_index, command.before_version, command.before_version),
         ).fetchall()
+        receipt = {}
+        if command.request_key:
+            # A later edit can push the requested version outside the history page.
+            row = conn.execute(
+                f"SELECT {PUBLIC_COLUMNS} FROM study_attempt WHERE artifact_id=%s "
+                "AND question_index=%s AND request_key=%s",
+                (command.artifact_id, command.question_index, command.request_key),
+            ).fetchone()
+            receipt["attempt_receipt"] = public_attempt(row) if row else None
         return {
+            **receipt,
             "attempts": [public_attempt(row) for row in rows[:20]],
             "next_before_version": rows[19]["version"] if len(rows) > 20 else None,
         }
     question = questions[command.question_index]
+    if command.operation == "MISTAKE_CARD":
+        from .flashcards import save_mistake
+
+        latest = conn.execute(
+            "SELECT attempt_id,choice_result FROM study_attempt WHERE artifact_id=%s "
+            "AND question_index=%s ORDER BY version DESC LIMIT 1",
+            (command.artifact_id, command.question_index),
+        ).fetchone()
+        if not latest or latest["attempt_id"] != command.attempt_id:
+            raise StudyError("ATTEMPT_VERSION_CONFLICT")
+        result = latest["choice_result"]
+        if question.get("kind") != "choice" or not result or result["is_correct"] is not False:
+            raise StudyError("WRONG_CHOICE_REQUIRED", 422)
+        return save_mistake(conn, run, command.question_index, question, result)
     choice_result = None
     answer_text = command.answer_text
     if question.get("kind") == "choice":

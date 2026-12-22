@@ -104,6 +104,37 @@ def test_phase0_provider_change_cannot_claim_historical_p10_identity():
         verify_p10_agent()
 
 
+def test_new_setter_reserves_output_for_the_tool_but_legacy_setters_and_solvers_keep_reasoning(monkeypatch):
+    from lecturelens_agent.study.single import CueSolution, FocusedProblem, OrderedSolution, SelectedProblem
+
+    observed = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        observed.append(payload)
+        response = json.loads(json.dumps(RESPONSE))
+        response["choices"][0]["message"]["tool_calls"][0]["function"]["name"] = payload["tools"][0][
+            "function"
+        ]["name"]
+        return httpx.Response(200, json=response)
+
+    transport(monkeypatch, handler)
+    client = ChatProvider("https://api.deepseek.com", "deepseek-flash", "")
+    for name, schema in [
+        ("set_problem", FocusedProblem),
+        ("set_problem", SelectedProblem),
+        ("solve_problem", CueSolution),
+        ("solve_problem", OrderedSolution),
+    ]:
+        tool = {"type": "function", "function": {"name": name, "parameters": schema.model_json_schema()}}
+        client.exercise([], [tool], 10)
+    setter, *reasoning = observed
+    assert setter["tool_choice"] == "required" and setter["thinking"] == {"type": "disabled"}
+    assert "reasoning_effort" not in setter
+    for other in reasoning:
+        assert other["tool_choice"] == "auto" and other["thinking"] == {"type": "enabled"}
+
+
 def test_exercise_reasoning_is_private_and_requires_a_tool(monkeypatch):
     from lecturelens_agent.study.provider import EXERCISE_OUTPUT_TOKENS, ModelResponseError
 

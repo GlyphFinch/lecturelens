@@ -1,5 +1,6 @@
 """Feedback journals reference immutable answers and share the normal Run lifecycle."""
 
+import json
 import os
 import uuid
 
@@ -18,14 +19,25 @@ CREATE TABLE IF NOT EXISTS study_feedback (
     attempt_id text NOT NULL REFERENCES study_attempt ON DELETE CASCADE,
     content jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS study_feedback_attempt ON study_feedback(attempt_id);
 CREATE TABLE IF NOT EXISTS study_feedback_note (
     note_id text PRIMARY KEY, feedback_id text NOT NULL REFERENCES study_feedback ON DELETE CASCADE,
     version integer NOT NULL CHECK (version > 0), request_key text NOT NULL,
-    disposition text NOT NULL CHECK (disposition IN ('disputed','acknowledged')),
+    disposition text NOT NULL,
     note_text text NOT NULL CHECK (length(btrim(note_text)) BETWEEN 1 AND 2000),
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE(feedback_id,version), UNIQUE(feedback_id,request_key)
 );
+-- Acknowledging an old suggestion never meant consenting to a review reminder.
+-- Retain its semantics, and replace the original check in the startup transaction.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid='study_feedback_note'::regclass AND conname='feedback_note_choice') THEN
+        ALTER TABLE study_feedback_note ADD CONSTRAINT feedback_note_choice
+            CHECK (disposition IN ('disputed','acknowledged','revisit'));
+        ALTER TABLE study_feedback_note DROP CONSTRAINT IF EXISTS study_feedback_note_disposition_check;
+    END IF;
+END $$;
 """
 
 
@@ -123,18 +135,21 @@ def start_feedback(store, conn, parent, command, mode):
 def feedback_source(store, run):
     with store.connect() as conn:
         row = conn.execute(
-            "SELECT a.*,p.content FROM study_attempt a JOIN study_artifact p USING(artifact_id) "
-            "JOIN study_run r ON r.run_id=p.run_id WHERE a.attempt_id=%s AND r.session_id=%s",
+            """SELECT a.attempt_id,a.version,a.answer_text,
+                      CASE WHEN r.practice_format='single' THEN
+                        jsonb_strip_nulls(jsonb_build_object(
+                            'question', q->'question', 'evidence_ids', q->'evidence_ids',
+                            'guidance_version', q->'guidance_version'))
+                      ELSE q END AS question
+               FROM study_attempt a JOIN study_artifact p USING(artifact_id)
+               JOIN study_run r ON r.run_id=p.run_id
+               CROSS JOIN LATERAL (SELECT p.content->'questions'->a.question_index AS q) item
+               WHERE a.attempt_id=%s AND r.session_id=%s""",
             (run["source_attempt_id"], run["session_id"]),
         ).fetchone()
-    if not row:
+    if not row or not row["question"]:
         raise StudyError("ATTEMPT_NOT_FOUND", 404)
-    return {
-        "attempt_id": row["attempt_id"],
-        "version": row["version"],
-        "answer_text": row["answer_text"],
-        "question": row["content"]["questions"][row["question_index"]],
-    }
+    return row
 
 
 def feedback_view(conn, run_id):
@@ -213,9 +228,23 @@ def feedback_note(store, conn, run, command):
     version = feedback["note"]["version"] if feedback["note"] else 0
     if command.expected_version != version:
         raise StudyError("FEEDBACK_VERSION_CONFLICT")
+    if command.disposition == "revisit" and (
+        run["model_mode"] != "real"
+        or feedback["content"].get("mode") != "real"
+        or feedback["content"].get("kind") != "guidance"
+        or not feedback["content"].get("observations")
+    ):
+        raise StudyError("FEEDBACK_NOT_FOUND", 404)
+    # Order learner choices (including withdrawals) with the plan's course
+    # snapshot. Timestamp *after* waiting so a concurrent review can't eat a
+    # newer reminder. No plan, rating, due date or model call is created here.
+    conn.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s,10))",
+        (json.dumps((command.owner_id, command.course_id, command.revision)),),
+    )
     row = conn.execute(
-        "INSERT INTO study_feedback_note(note_id,feedback_id,version,request_key,disposition,note_text) "
-        "VALUES (%s,%s,%s,%s,%s,%s) RETURNING note_id,version,disposition,note_text,created_at",
+        "INSERT INTO study_feedback_note(note_id,feedback_id,version,request_key,disposition,note_text,created_at) "
+        "VALUES (%s,%s,%s,%s,%s,%s,clock_timestamp()) RETURNING note_id,version,disposition,note_text,created_at",
         (
             str(uuid.uuid4()),
             command.feedback_id,

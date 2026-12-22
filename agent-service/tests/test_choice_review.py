@@ -190,3 +190,34 @@ def test_review_runtime_has_independent_identity_and_cannot_claim_p9():
     verify_development_agent()
     with pytest.raises(CostDenied, match="IDENTITY_CHANGED"):
         verify_p9_agent()
+
+
+def test_mistake_card_is_bound_to_latest_judgment_and_preserves_fsrs(choice):
+    store, _, _, scope, content = choice
+    wrong = save(choice, wrong_option(choice))
+
+    def command(op="REVIEW_SUMMARY", **changes):
+        data = scope | {"operation": op, "question_index": 0, "attempt_id": wrong["attempt_id"]}
+        return store.command(StudyCommand(**(data | changes)), "mock")
+
+    assert command() == {"revision": 1, "wrong_count": 1, "due_count": 0}
+    for changes in ({"owner_id": 71}, {"revision": 2}, {"course_id": "other"}, {"question_index": 1}):
+        with pytest.raises(StudyError):
+            command("MISTAKE_CARD", **changes)
+    saved = command("MISTAKE_CARD")
+    assert saved["created"]
+    assert command() == {"revision": 1, "wrong_count": 1, "due_count": 1}
+    assert command(owner_id=71)["due_count"] == command(revision=2)["wrong_count"] == 0
+    [card] = command("DUE_CARDS")["cards"]
+    q = content["questions"][0]
+    assert card["back"] == next(o["text"] for o in q["options"] if o["id"] == q["correct_option_id"])
+    assert card["citations"] == wrong["choice_result"]["citations"]
+    command("REVIEW_CARD", rating="Good", card_id=card["card_id"], request_key="rate", expected_version=0)
+    assert command("MISTAKE_CARD") == {**saved, "created": False}
+    assert command("READ_CARD", card_id=card["card_id"])["card"]["version"] == 1
+    corrected = save(choice, q["correct_option_id"], version=1, key="correct")
+    assert command()["wrong_count"] == 0
+    with pytest.raises(StudyError, match="ATTEMPT_VERSION_CONFLICT"):
+        command("MISTAKE_CARD")
+    with pytest.raises(StudyError, match="WRONG_CHOICE_REQUIRED"):
+        command("MISTAKE_CARD", attempt_id=corrected["attempt_id"])

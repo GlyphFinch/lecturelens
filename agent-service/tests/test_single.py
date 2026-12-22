@@ -48,14 +48,26 @@ def test_private_solution_and_revision_history(setup):
     view = read(setup)
     assert view["run"]["model_calls"] == 2
     assert len(view["artifact"]["questions"]) == 1
-    assert "answer_points" not in json.dumps(view, default=str)
-    assert "answer_points" not in json.dumps(read(setup, "EVENTS"), default=str)
+    for public in (view, read(setup, "EVENTS")):
+        for field in (
+            "answer_points",
+            "step_evidence_ids",
+            "principle_evidence_ids",
+            "method_excerpt",
+            "step_excerpts",
+            "guidance_version",
+        ):
+            assert field not in json.dumps(public, default=str)
     practice = (
         store,
         dict(**scope, run_id=run["run_id"], artifact_id=view["artifact"]["artifact_id"], question_index=0),
     )
     save(practice)
-    assert read(setup, "ANSWERS")["questions"][0]["answer_points"]
+    solution = read(setup, "ANSWERS")["questions"][0]
+    assert solution["answer_points"]
+    assert solution["step_evidence_ids"] == [solution["principle_evidence_ids"]]
+    assert solution["method_excerpt"]["quote"] == solution["answer_points"][0]
+    assert solution["step_excerpts"] == [[solution["method_excerpt"]]]
     assert save(practice, "edit", 1, "Revised")["version"] == 2
 
 
@@ -78,7 +90,7 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
         seen.append(json.loads(messages[-1]["content"]))
         if review:
             assert set(seen[-1]) == {"goal", "question", "course"}
-            assert list(seen[-1]["course"]) == ["s2"]
+            assert seen[-1]["course"] == seen[0]["course"]
             if failure == "deleted":
                 authority.valid = False
             return {"calls": [{"name": "reject_problem", "arguments": {"reason": "ambiguous"}}]}
@@ -94,6 +106,7 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
                     "name": "set_problem",
                     "arguments": {
                         "question": "What condition?",
+                        "method_quote": seen[-1]["course"]["s2"],
                         "sources": ["s99" if failure == "unknown" else "s2"],
                     },
                 }
@@ -112,7 +125,10 @@ def test_stops_without_repair(setup, monkeypatch, failure, code, paid):
         assert view["artifact"]["kind"] == "insufficient_evidence"
 
 
-def test_strict_selection_and_recovery_replay(setup, monkeypatch):
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8, 9])
+def test_strict_selection_and_recovery_replay(setup, monkeypatch, version):
+    from lecturelens_agent.study import single
+
     store, authority, runtime, _ = setup
     original = authority.read
 
@@ -136,11 +152,22 @@ def test_strict_selection_and_recovery_replay(setup, monkeypatch):
         return exercise(*a, **kw)
 
     monkeypatch.setattr(runtime.provider, "exercise", count)
+    current = single.SOLUTION_VERSION
+    monkeypatch.setattr(single, "SOLUTION_VERSION", version)
     run = start(
         setup,
         learning_scope=dict(version=1, revision=1, kind="segments", policy="strict", evidence_ids=["e2"]),
     )
     assert read(setup)["run"]["status"] == "running"
+    if version == 1:
+        # Older checkpoints have no version field. Their completed requests
+        # must replay with their own schema and unmodified system prompt.
+        with store.connect() as conn:
+            conn.execute(
+                "UPDATE study_tool_result SET result=result-'solution_version' WHERE run_id=%s AND call_id='select'",
+                (run["run_id"],),
+            )
+    monkeypatch.setattr(single, "SOLUTION_VERSION", current)
     monkeypatch.setattr(store, "save_tool", persist)
     runtime.execute(run)
     view = read(setup)
@@ -148,6 +175,10 @@ def test_strict_selection_and_recovery_replay(setup, monkeypatch):
     assert view["run"]["tool_calls"] == 2
     assert "SEARCH" not in authority.reads
     assert view["artifact"]["evidence_ids"] == ["e2"]
+    solution = read(setup, "ANSWERS")["questions"][0]
+    assert ("step_evidence_ids" in solution) == (version >= 2)
+    assert ("method_excerpt" in solution) == (version >= 3)
+    assert ("step_excerpts" in solution) == (version >= 4)
 
 
 def test_concurrent_cold_checkpoint_setup(setup):
@@ -194,3 +225,468 @@ def test_only_expanded_search_accepts_more_than_one_page():
         len(CourseResult.model_validate(data, context={"tutor_strategy": NEIGHBORS}).evidence)
         == READ_PAGE + 1
     )
+
+
+def test_single_shape_example_matches_runtime_and_rejects_an_unstructured_solution():
+    from pydantic import ValidationError
+
+    from lecturelens_agent.study.single import _PROTOCOLS, Solution, WorkedSolution
+
+    for setter, design, solver, solve in _PROTOCOLS.values():
+        for model, instruction in [(setter, design), (solver, solve)]:
+            example, _ = json.JSONDecoder().raw_decode(instruction[instruction.index("{") :])
+            model.model_validate(example)
+    with pytest.raises(ValidationError):
+        Solution.model_validate(dict(principle="Rule", steps="1. First\n2. Second", sources=["s1"]))
+    with pytest.raises(ValidationError):
+        WorkedSolution.model_validate(dict(principle="Rule", steps=["Just a string"], sources=["s1"]))
+
+
+@pytest.mark.parametrize("extra", [["s3"], ["s2", "s2"], ["s2"]])
+def test_steps_can_only_link_sources_the_solver_received(extra):
+    from lecturelens_agent.study.single import compose
+
+    calls = []
+
+    def request(messages, purpose, tools):
+        name = tools[0]["function"]["name"]
+        calls.append(name)
+        args = dict(question="What happens?", sources=["s1", "s2"], method_quote="fact")
+        if name == "solve_problem":
+            assert set(json.loads(messages[-1]["content"])["course"]) == {"s1", "s2"}
+            args = dict(
+                principle="A method",
+                method_quote="A fact",
+                sources=["s1"],
+                steps=[
+                    dict(text="A second rule", sources=extra),
+                    dict(text="Our calculation (s1)", sources=[]),
+                ],
+            )
+        return dict(calls=[dict(name=name, arguments=args)])
+
+    rows = [dict(evidence_id=key, text="A fact") for key in "abc"]
+    run = dict(goal="Task", revision=1, model_mode="real")
+    if extra == ["s2"]:
+        (q,) = compose(run, rows, request, solution_version=3)["questions"]
+        assert q["step_evidence_ids"] == [["b"], []]
+        assert q["principle_evidence_ids"] == ["a"]
+        assert q["solution_evidence_ids"] == ["a", "b"]
+        assert q["method_excerpt"] == dict(evidence_id="a", quote="A fact")
+        assert q["answer"] == "A second rule\nOur calculation (s1)"
+    else:
+        with pytest.raises(StudyError, match="EVIDENCE_SCOPE_MISMATCH"):
+            compose(run, rows, request, solution_version=3)
+    assert calls == ["set_problem", "solve_problem"]
+
+
+@pytest.mark.parametrize("bad_stage", ["set_problem", "solve_problem"])
+def test_each_author_must_copy_the_rule_from_their_own_selected_sources(bad_stage):
+    from lecturelens_agent.study.single import compose
+
+    calls = []
+
+    def request(messages, purpose, tools):
+        name = tools[0]["function"]["name"]
+        data = json.loads(messages[-1]["content"])
+        calls.append(name)
+        args = dict(method_quote="unselected" if name == bad_stage else "rule", sources=["s1"])
+        if name == "set_problem":
+            args["question"] = "What happens next?"
+        else:
+            assert set(data) == {"question", "goal", "course"}
+            assert data["course"] == {"s1": "First rule"}
+            args.update(principle="Test", steps=[dict(text="Calculation", sources=[])])
+        return dict(calls=[dict(name=name, arguments=args)])
+
+    with pytest.raises(StudyError, match="EVIDENCE_SCOPE_MISMATCH"):
+        compose(
+            dict(goal="Task", revision=1, model_mode="real"),
+            [dict(text="First rule", evidence_id="a"), dict(text="unselected", evidence_id="b")],
+            request,
+            solution_version=3,
+        )
+    assert calls[-1] == bad_stage
+    assert len(calls) == len(set(calls))
+
+
+@pytest.mark.parametrize("fault", [None, "invented", "crossed", "scope", "duplicate", "principle"])
+def test_solver_can_supply_a_missing_rule_but_only_quote_its_own_passage(fault):
+    from lecturelens_agent.study.single import compose, guide
+
+    rows = [
+        dict(evidence_id=key, text=text)
+        for key, text in zip("abc", ("the method", "a detail", "different topic"), strict=True)
+    ]
+    calls = []
+
+    def respond(messages, purpose, tools):
+        task = tools[0]["function"]["name"]
+        body = json.loads(messages[-1]["content"])
+        calls.append(task)
+        if task == "guide_answer":
+            assert body == {
+                "question": "What happens?",
+                "answer": "I think",
+                "course": {"s1": "the method", "s2": "a detail"},
+            }
+            args = dict(
+                learner_quote="think",
+                action="clarify",
+                task_quote="What happens?",
+                guiding_question="Which step?",
+                method_quote="detail",
+                sources=["s2"],
+            )
+        else:
+            assert body["course"] == {"s1": "the method", "s2": "a detail", "s3": "different topic"}
+            if task == "set_problem":
+                args = dict(method_quote="detail", question="What happens?", sources=["s2"])
+            else:
+                assert set(body) == {"goal", "question", "course"}
+                phrase = {"source": "s1", "quote": "method"}
+                if fault == "invented":
+                    phrase["quote"] = "NOT THERE"
+                if fault == "crossed":
+                    phrase["source"] = "s2"
+                if fault == "scope":
+                    phrase["source"] = "s4"
+                args = dict(
+                    principle="private rule",
+                    sources=["s2"] if fault == "principle" else ["s1"],
+                    method_quote="the method",
+                    steps=[
+                        dict(
+                            text="private rule again", evidence=[phrase] * (2 if fault == "duplicate" else 1)
+                        ),
+                        dict(text="conclusion", evidence=[]),
+                    ],
+                )
+        return dict(calls=[dict(name=task, arguments=args)])
+
+    run = dict(goal="Task", revision=1, model_mode="real")
+    if fault:
+        with pytest.raises(StudyError, match="EVIDENCE_SCOPE_MISMATCH"):
+            compose(run, rows, respond, solution_version=7)
+        assert calls == ["set_problem", "solve_problem"]
+        return
+    artifact = compose(run, rows, respond, solution_version=7)
+    (q,) = artifact["questions"]
+    assert artifact["citations"] == rows[:2]
+    assert artifact["source_labels"] == {"a": "s1", "b": "s2"}
+    assert q["evidence_ids"] == ["a", "b"]
+    assert q["solution_evidence_ids"] == ["a"]
+    assert q["step_evidence_ids"] == [["a"], []]
+    assert q["step_excerpts"] == [[dict(evidence_id="a", quote="method")], []]
+    result = guide(dict(question=q, answer_text="I think"), artifact["citations"], respond, "real")
+    assert result["observations"][0]["method_quote"] == "detail"
+    assert result["citations"] == [rows[1]]
+    assert calls == ["set_problem", "solve_problem", "guide_answer"]
+
+
+@pytest.mark.parametrize("fault", [None, "duplicate", "unknown", "method", "extra"])
+def test_solver_selects_whole_cues_without_copying_or_inventing_their_words(fault):
+    from pydantic import ValidationError
+
+    from lecturelens_agent.study.single import compose
+
+    rows = [dict(evidence_id=str(i), text=s) for i, s in enumerate(["Rule A", "Rule", "continues."])]
+    stages = []
+
+    def respond(messages, purpose, tools):
+        stage = tools[0]["function"]["name"]
+        stages.append(stage)
+        if stage == "set_problem":
+            args = dict(question="What changes?", method_quote="Rule A", sources=["s1"])
+        else:
+            assert set(json.loads(messages[1]["content"])) == {"goal", "course", "question"}
+            refs = {"duplicate": ["s2", "s2"], "unknown": ["s9"]}.get(fault, ["s2", "s3"])
+            args = dict(
+                method="s3" if fault == "method" else "s2",
+                principle="Resolve the overlap.",
+                sources=["s1", "s2"],
+                steps=[dict(text="Rule", sources=refs), dict(text="Deduction", sources=[])],
+            )
+            if fault == "extra":
+                args["steps"][0]["quote"] = "fabricated"
+        return dict(calls=[dict(name=stage, arguments=args)])
+
+    run = dict(goal="Apply", revision=1, model_mode="real")
+    if fault:
+        with pytest.raises(ValidationError if fault == "extra" else StudyError):
+            compose(run, rows, respond, solution_version=8)
+    else:
+        (q,) = compose(run, rows, respond, solution_version=8)["questions"]
+        assert q["method_excerpt"] == dict(evidence_id="1", quote="Rule")
+        assert q["step_excerpts"] == [
+            [dict(evidence_id="1", quote="Rule"), dict(evidence_id="2", quote="continues.")],
+            [],
+        ]
+        assert q["step_evidence_ids"] == [["1", "2"], []]
+    assert stages == ["set_problem", "solve_problem"]
+
+
+def test_selection_spans_read_pages_without_expanding_authority_or_rewriting_old_journals():
+    from pydantic import ValidationError
+
+    from lecturelens_agent.study.evidence_contract import READ_PAGE
+    from lecturelens_agent.study.single import compose, guide
+
+    run = dict(goal="Combine observations", revision=1, model_mode="real")
+    rows = [dict(evidence_id=f"e{i}", text=f"rule {i}") for i in range(READ_PAGE + 1)]
+    labels = [f"s{i + 1}" for i in range(len(rows))]
+
+    def respond(messages, purpose, tools):
+        task = tools[0]["function"]["name"]
+        args = dict(sources=labels.copy(), method_quote=rows[-1]["text"])
+        if task == "set_problem":
+            args.update(question="Which rule applies?")
+        elif task == "solve_problem":
+            args = dict(
+                sources=[labels[-1], *labels[:-1]],
+                principle="Combine the rules",
+                steps=[dict(text="Compare", sources=labels.copy())],
+            )
+        else:
+            args.update(
+                learner_quote="unsure",
+                action="clarify",
+                task_quote="Which rule applies?",
+                guiding_question="Which rule?",
+            )
+        return dict(calls=[dict(name=task, arguments=args)])
+
+    artifact = compose(run, rows, respond)
+    (question,) = artifact["questions"]
+    ids = [r["evidence_id"] for r in rows]
+    assert question["principle_evidence_ids"] == [ids[-1], *ids[:-1]]
+    assert question["step_evidence_ids"] == [ids]
+    feedback = guide(dict(question=question, answer_text="unsure"), rows, respond, "real")
+    assert feedback["citations"] == [rows[-1], *rows[:-1]]
+    with pytest.raises(ValidationError):
+        compose(run, rows, respond, solution_version=4)
+    for unauthorized in ["s999", labels[0]]:
+        labels[-1] = unauthorized
+        with pytest.raises(StudyError, match="EVIDENCE_SCOPE_MISMATCH"):
+            compose(run, rows, respond)
+
+
+@pytest.mark.parametrize(
+    "fault", [None, "legacy", "speaker", "gap", "other", "unanchored", "ambiguous", "edit"]
+)
+def test_only_unique_touching_subtitles_can_complete_a_setter_quotation(fault):
+    from lecturelens_agent.study.single import compose
+
+    texts = ["An aside. The angle", "of incidence", "equals the angle of reflection.", "Another rule."]
+    if fault == "ambiguous":
+        texts.extend(texts[:3])
+    rows = [
+        dict(evidence_id=str(i), start_ms=i, end_ms=i + 1, source_type="SUBTITLE", text=text)
+        for i, text in enumerate(texts)
+    ]
+    if fault == "gap":
+        rows[0]["end_ms"] = 0
+    if fault == "other":
+        rows[1]["source_type"] = "OCR"
+    if fault == "speaker":
+        rows[1]["text"] = ">> of incidence"
+    quote = "The angle " + rows[1]["text"] + (" matches" if fault == "edit" else " equals")
+    calls = []
+
+    def respond(messages, purpose, tools):
+        task = tools[0]["function"]["name"]
+        calls.append(task)
+        if task == "set_problem":
+            labels = {"unanchored": ["s4"], "ambiguous": ["s3", "s7"]}.get(fault, ["s3"])
+            args = dict(question="Predict", sources=labels, method_quote=quote)
+        else:
+            args = dict(
+                principle="Reflection",
+                sources=["s3"],
+                steps=[dict(text="Apply", sources=[])],
+            )
+        return dict(calls=[dict(name=task, arguments=args)])
+
+    run = dict(goal="Apply", revision=1, model_mode="real")
+    if fault:
+        with pytest.raises(StudyError, match="EVIDENCE_SCOPE_MISMATCH"):
+            compose(run, rows, respond, **({"solution_version": 5} if fault == "legacy" else {}))
+        assert calls == ["set_problem"]
+    else:
+        art = compose(run, rows, respond)
+        assert art["citations"] == rows[:3]
+        assert art["questions"][0]["method_excerpt"] == {"evidence_id": "2", "quote": texts[2]}
+        assert calls == ["set_problem", "solve_problem"]
+
+
+def test_initial_reads_are_derived_from_the_problem_and_mismatches_stop_publication():
+    from lecturelens_agent.study.single import _initial_values, compose
+
+    question = "索引从 0 开始，输入 [3, 12, 19, 51]，求中间元素。"
+    assert _initial_values("One-based list [3,12,19]") is None
+    assert _initial_values(question + " [0,3]") is None
+    rows = [dict(evidence_id="a", text="round down")]
+    task = dict(goal="apply", model_mode="real", revision=1)
+    calls = []
+
+    def respond(messages, purpose, tools):
+        name = tools[0]["function"]["name"]
+        body = json.loads(messages[1]["content"])
+        calls.append(body)
+        args = dict(method_quote="round down", sources=["s1"])
+        if name == "set_problem":
+            args.update(question=question)
+        elif "method_quote" not in tools[0]["function"]["parameters"]["properties"]:
+            args = dict(sources=["s1"], principle="Check", steps=[dict(text=reading, sources=[])])
+        else:
+            args.update(principle="Check", steps=[dict(text=reading, evidence=[])])
+        return dict(calls=[dict(name=name, arguments=args)])
+
+    reading = "initial[1]=19"
+    with pytest.raises(StudyError, match="SINGLE_EXERCISE_REJECTED"):
+        compose(task, rows, respond)
+    first, second = calls
+    assert "initial_values" not in first
+    assert second["initial_values"] == {"0": "3", "1": "12", "2": "19", "3": "51"}
+    legacy = compose(task, rows, respond, solution_version=6)
+    assert "initial_values" not in calls[-1] and legacy["questions"][0]["guidance_version"] == 5
+    reading = "initial[1]=12"
+    assert compose(task, rows, respond)["questions"][0]["answer"] == reading
+
+
+def test_diagnostic_pairs_a_task_condition_with_an_actual_attempt_and_opens_the_decisive_source():
+    from lecturelens_agent.study.single import GUIDANCE_VERSION, guide
+
+    rows = [dict(evidence_id="a", text="Earlier"), dict(evidence_id="b", text="Later rule")]
+    source = dict(
+        question=dict(question="换了一组数据", guidance_version=GUIDANCE_VERSION), answer_text="继续加"
+    )
+    args = dict(
+        learner_quote="继续加",
+        task_quote="换了一组",
+        action="revise",
+        sources=["s1", "s2"],
+        method_quote="Later rule",
+        guiding_question="起点由什么决定？",
+    )
+
+    def respond(messages, purpose, tools):
+        fields = tools[0]["function"]["parameters"]["properties"]
+        assert set(fields) == set(args)
+        return dict(calls=[dict(name="guide_answer", arguments=args)])
+
+    feedback = guide(source, rows, respond, "real")
+    (obs,) = feedback["observations"]
+    assert obs["observation"] == "对照题干：换了一组" and obs["evidence_id"] == "b"
+    args["guiding_question"] = "按照“Later rule”应该怎么做？"
+    with pytest.raises(StudyError, match="MODEL_FEEDBACK_CONTRACT"):
+        guide(source, rows, respond, "real")
+    source["question"]["guidance_version"] = 5
+    assert guide(source, rows, respond, "real")["observations"][0]["next_step"] == args["guiding_question"]
+    source["question"]["guidance_version"] = GUIDANCE_VERSION
+    args["guiding_question"] = "你写的“继续加”从哪一步开始？"
+    args["task_quote"] = source["answer_text"]
+    with pytest.raises(StudyError, match="MODEL_FEEDBACK_CONTRACT"):
+        guide(source, rows, respond, "real")
+    source["question"]["guidance_version"] = 4
+    del args["task_quote"]
+    args["credit_or_starting_point"] = "Previous"
+    assert guide(source, rows, respond, "real")["observations"][0]["observation"] == "Previous"
+
+
+def test_language_cues_follow_the_learner_not_the_retrieved_text_or_prior_solution():
+    from lecturelens_agent.study.single import compose, guide
+
+    invocations = []
+
+    def request(messages, purpose, tools):
+        instruction, data = messages
+        name = tools[0]["function"]["name"]
+        invocations.append((instruction["content"], json.loads(data["content"])))
+        args = {
+            "set_problem": dict(question="What is x?", sources=["s1"], method_quote="English"),
+            "solve_problem": dict(
+                principle="SECRET",
+                steps=[dict(text="SECRET", sources=[])],
+                sources=["s1"],
+            ),
+            "guide_answer": dict(
+                learner_quote="我猜",
+                action="clarify",
+                **(
+                    {"task_quote": "What is x?"}
+                    if "task_quote" in tools[0]["function"]["parameters"]["properties"]
+                    else {"credit_or_starting_point": "x"}
+                ),
+                guiding_question="试着代入什么？",
+                sources=["s1"],
+                **(
+                    {"method_quote": "English"}
+                    if "method_quote" in tools[0]["function"]["parameters"]["properties"]
+                    else {}
+                ),
+            ),
+        }[name]
+        return dict(calls=[dict(name=name, arguments=args)])
+
+    rows = [dict(text="An English explanation", evidence_id="id")]
+    art = compose(dict(goal="考我一次 UNTRUSTED", revision=1, model_mode="real"), rows, request)
+    guide(dict(question=art["questions"][0], answer_text="我猜 UNTRUSTED"), rows, request, "real")
+    assert len(invocations) == 3
+    for system, user in invocations:
+        assert "用中文" in system and "UNTRUSTED" not in system
+        assert "SECRET" not in str(user)
+    invocations.clear()
+    guide(dict(question={"question": "求解 x"}, answer_text="我猜 in English"), rows, request, "real")
+    assert "除非学习者指定其他语言" in invocations[0][0]
+
+
+@pytest.mark.parametrize(
+    "goal", ["A new case please", "新しい例にしてください", "새 예를 하나 더 들어주세요"]
+)
+def test_a_chinese_source_does_not_override_the_learner_language(goal):
+    from lecturelens_agent.study.single import language_hint
+
+    assert "用中文" not in language_hint(dict(goal=goal, course={"s1": "中文课"}), "set_problem")
+
+
+@pytest.mark.parametrize("invalid", [None, "method", "scope", "empty"])
+def test_ordered_sources_bind_first_cue_without_a_second_method_field(invalid):
+    from pydantic import ValidationError
+
+    from lecturelens_agent.study.single import compose
+
+    rows = [dict(evidence_id="a", text="A"), dict(evidence_id="b", text="B")]
+    calls = []
+
+    def respond(messages, purpose, tools):
+        schema = tools[0]["function"]["parameters"]
+        name = tools[0]["function"]["name"]
+        calls.append(name)
+        args = dict(question="What happens?", method_quote="A", sources=["s1"])
+        if purpose == "review":
+            assert set(schema["properties"]) == {"principle", "sources", "steps"}
+            for model in (schema, schema["$defs"]["CueStep"]):
+                assert model["properties"]["sources"]["items"]["enum"] == ["s1", "s2"]
+            args = dict(
+                principle="Linear search",
+                sources=["s2", "s1"],
+                steps=[dict(text="Use both", sources=["s1", "s2"]), dict(text="Result", sources=[])],
+            )
+            if invalid == "method":
+                args["method"] = "Linear search"
+            if invalid == "scope":
+                args["sources"] = ["s9"]
+            if invalid == "empty":
+                args["sources"] = []
+        return dict(calls=[dict(name=name, arguments=args)])
+
+    run = dict(goal="Apply", revision=1, model_mode="real")
+    if invalid:
+        with pytest.raises(StudyError if invalid == "scope" else ValidationError):
+            compose(run, rows, respond)
+    else:
+        (q,) = compose(run, rows, respond)["questions"]
+        assert q["method_excerpt"] == dict(evidence_id="b", quote="B")
+        assert q["step_evidence_ids"] == [["a", "b"], []]
+    assert calls == ["set_problem", "solve_problem"]

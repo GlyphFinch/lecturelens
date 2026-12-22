@@ -202,7 +202,7 @@ class StudyStore:
                 from .flashcards import card_command
 
                 return card_command(self, conn, command)
-            if command.operation == "CHOICE_REVIEW":
+            if command.operation in {"CHOICE_REVIEW", "REVIEW_SUMMARY"}:
                 from .choice_review import choice_review
 
                 return choice_review(conn, command)
@@ -315,7 +315,7 @@ class StudyStore:
                 from .feedback_store import feedback_note
 
                 return feedback_note(self, conn, run, command)
-            if command.operation in {"SAVE_ATTEMPT", "ATTEMPT_HISTORY"}:
+            if command.operation in {"SAVE_ATTEMPT", "ATTEMPT_HISTORY", "MISTAKE_CARD"}:
                 from .attempts import attempt_command
 
                 return attempt_command(self, conn, run, command)

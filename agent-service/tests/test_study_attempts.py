@@ -192,3 +192,65 @@ def test_signed_http_attempt_write_rechecks_authority_and_redacts_invalid_input(
             send(client, data | {"request_key": "after-deletion", "expected_version": 1}).status_code == 409
         )
     assert len(store.command(StudyCommand(**scope, operation="ATTEMPT_HISTORY"), "mock")["attempts"]) == 1
+
+
+def test_upgrade_two_question_schema_and_reconcile_scoped_receipts(practice):
+    store, scope = practice
+    first = save(practice)
+    with pytest.raises(StudyError, match="QUESTION_NOT_FOUND"):
+        save(practice, "third", question_index=2)
+    with store.connect() as conn:
+        conn.execute(
+            "ALTER TABLE study_attempt DROP CONSTRAINT study_attempt_nonnegative_index, "
+            "ADD CHECK (question_index BETWEEN 0 AND 1) NOT VALID"
+        )
+        conn.execute(
+            "UPDATE study_artifact SET content=jsonb_insert(content,'{questions,2}',content#>'{questions,0}') "
+            "WHERE artifact_id=%s",
+            (scope["artifact_id"],),
+        )
+    store.initialize()
+    store.initialize()
+    third = save(practice, "third", question_index=2)
+    latest = save(practice, "changed", 1, "edited", question_index=2)
+
+    def history(key, **changes):
+        command = scope | {"question_index": 2, "operation": "ATTEMPT_HISTORY", "request_key": key} | changes
+        return store.command(StudyCommand(**command), "mock")
+
+    assert history("third")["attempts"] == [latest, third]
+    assert history("third")["attempt_receipt"] == third
+    assert history("other-tab")["attempt_receipt"] is None
+    assert history("third", question_index=0)["attempt_receipt"] is None
+    assert history("answer-1", question_index=0)["attempt_receipt"] == first
+    with pytest.raises(StudyError, match="QUESTION_NOT_FOUND"):
+        history("third", question_index=3)
+    for changes in ({"owner_id": 789}, {"revision": 2}, {"artifact_id": "other"}):
+        with pytest.raises(StudyError):
+            history("third", **changes)
+    for index in (-1, 2**31, True, 1.5):
+        with pytest.raises(ValidationError):
+            history("third", question_index=index)
+
+
+def test_third_question_feedback_requires_the_selected_saved_attempt(practice, monkeypatch):
+    monkeypatch.setenv("STUDY_FEEDBACK_ENABLED", "true")
+    store, scope = practice
+    with store.connect() as conn:
+        conn.execute(
+            "UPDATE study_artifact SET content=jsonb_insert(content,'{questions,2}',content#>'{questions,0}') "
+            "WHERE artifact_id=%s",
+            (scope["artifact_id"],),
+        )
+    first = save(practice)
+    third = save(practice, "third", question_index=2)
+    request = dict(scope, operation="START_FEEDBACK", request_key="feedback-third", question_index=2)
+    with pytest.raises(StudyError, match="ATTEMPT_NOT_FOUND"):
+        store.command(StudyCommand(**request, attempt_id=first["attempt_id"]), "mock")
+    response = store.command(StudyCommand(**request, attempt_id=third["attempt_id"]), "mock")
+    assert response["run"]["status"] == "queued"
+    with store.connect() as conn:
+        row = conn.execute(
+            "SELECT source_attempt_id FROM study_run WHERE run_id=%s", (response["run"]["run_id"],)
+        ).fetchone()
+    assert row["source_attempt_id"] == third["attempt_id"]

@@ -52,6 +52,27 @@ JOIN study_run r USING(run_id) JOIN study_session s USING(session_id)
 WHERE s.owner_id=%s AND s.course_id=%s AND s.revision=%s AND r.status='succeeded' """
 
 
+def save_mistake(conn, run, index, question, result):
+    # One deck per immutable practice Run, one card per question across all revisions
+    # of the answer. Repeated clicks must never reset an existing review schedule.
+    deck_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"mistakes:{run['run_id']}"))
+    card_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{deck_id}:{index}"))
+    correct = next(o["text"] for o in question["options"] if o["id"] == result["correct_option_id"])
+    front = "\n".join([question["question"], *(f"{o['id']}. {o['text']}" for o in question["options"])])
+    now = utc_now()
+    conn.execute(
+        "INSERT INTO study_deck(deck_id,run_id,title,policy,created_at) VALUES (%s,%s,%s,%s,%s) "
+        "ON CONFLICT (run_id) DO NOTHING",
+        (deck_id, run["run_id"], "错题复习", Jsonb(POLICY), now),
+    )
+    added = conn.execute(
+        "INSERT INTO study_card(card_id,deck_id,ordinal,front,back,citations,schedule,due_at) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (deck_id,ordinal) DO NOTHING",
+        (card_id, deck_id, index, front, correct, Jsonb(result["citations"]), Jsonb(new_state(now)), now),
+    )
+    return {"card_id": card_id, "created": added.rowcount == 1}
+
+
 def publish(conn, run, cards):
     deck_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"cards:{run['run_id']}"))
     now = utc_now()

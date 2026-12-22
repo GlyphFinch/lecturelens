@@ -54,14 +54,29 @@ from lecturelens_agent.study.acceptance_cost import (
     verify_phase0_agent,
     verify_step6_agent,
     verify_study_budget_agent,
+    verify_study_coaching_agent,
     verify_study_content_agent,
     verify_study_content_guard_agent,
+    verify_study_cue_links_agent,
+    verify_study_diagnostic_agent,
     verify_study_error_boundary_agent,
     verify_study_evidence_transport_agent,
+    verify_study_indexed_input_agent,
+    verify_study_language_agent,
+    verify_study_lesson_agent,
+    verify_study_practice_agent,
+    verify_study_probe_agent,
     verify_study_reroute2_agent,
     verify_study_reroute3_agent,
     verify_study_reroute_agent,
     verify_study_review_agent,
+    verify_study_review_focus_agent,
+    verify_study_rule_agent,
+    verify_study_selection_agent,
+    verify_study_step_schema_agent,
+    verify_study_steps_agent,
+    verify_study_transfer_agent,
+    verify_study_trial_agent,
     worker_snapshot,
 )
 from lecturelens_agent.study.acceptance_egress import (
@@ -1744,7 +1759,22 @@ def test_offline_policy_cannot_claim_historical_candidate_or_gain_live_permissio
 @pytest.mark.parametrize(
     ("manifest", "verifier"),
     [
-        ("study_trial_agent_manifest.json", verify_development_agent),
+        ("study_trial_agent_manifest.json", verify_study_trial_agent),
+        ("study_ordered_sources_agent_manifest.json", verify_development_agent),
+        ("study_cue_links_agent_manifest.json", verify_study_cue_links_agent),
+        ("study_indexed_input_agent_manifest.json", verify_study_indexed_input_agent),
+        ("study_diagnostic_probe_agent_manifest.json", verify_study_probe_agent),
+        ("study_step_schema_agent_manifest.json", verify_study_step_schema_agent),
+        ("study_selection_agent_manifest.json", verify_study_selection_agent),
+        ("study_diagnostic_agent_manifest.json", verify_study_diagnostic_agent),
+        ("study_transfer_agent_manifest.json", verify_study_transfer_agent),
+        ("study_rule_agent_manifest.json", verify_study_rule_agent),
+        ("study_steps_agent_manifest.json", verify_study_steps_agent),
+        ("study_language_agent_manifest.json", verify_study_language_agent),
+        ("study_review_focus_agent_manifest.json", verify_study_review_focus_agent),
+        ("study_lesson_agent_manifest.json", verify_study_lesson_agent),
+        ("study_coaching_agent_manifest.json", verify_study_coaching_agent),
+        ("study_practice_agent_manifest.json", verify_study_practice_agent),
         ("study_evidence_transport_agent_manifest.json", verify_study_evidence_transport_agent),
         ("study_error_boundary_agent_manifest.json", verify_study_error_boundary_agent),
         ("study_content_guard_agent_manifest.json", verify_study_content_guard_agent),
@@ -1772,3 +1802,119 @@ def test_development_manifest_tampering_is_rejected(tmp_path, monkeypatch, manif
     monkeypatch.setattr(acceptance_cost, "__file__", str(tmp_path / original.name))
     with pytest.raises(CostDenied, match="MANIFEST_CHANGED"):
         verifier()
+
+
+def test_paired_trial_remains_reproducible_after_practice_changes(tmp_path):
+    import tarfile
+
+    import lecturelens_agent
+
+    copied = tmp_path / "historical"
+    shutil.copytree(Path(lecturelens_agent.__file__).parent, copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-ordered-cues-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_cue_links_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_cue_links_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-cue-links-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_indexed_input_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_indexed_input_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-indexed-input-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_probe_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_probe_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(
+        Path(__file__).parent / "fixtures/study-diagnostic-probe-prior-source.tar.gz"
+    ) as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_step_schema_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_step_schema_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-step-schema-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_selection_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_selection_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-selection-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_diagnostic_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_diagnostic_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-diagnostic-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_transfer_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_transfer_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-transfer-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_rule_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_rule_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-rule-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_steps_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_steps_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-steps-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_language_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_language_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-language-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_review_focus_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_review_focus_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-review-focus-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_lesson_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_lesson_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-lesson-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_coaching_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_coaching_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-coaching-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_practice_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_practice_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)
+    with tarfile.open(Path(__file__).parent / "fixtures/study-practice-prior-source.tar.gz") as archive:
+        archive.extractall(copied, filter="data")
+    assert verify_study_trial_agent(copied) == 67
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_study_trial_agent()
+    with pytest.raises(CostDenied, match="AGENT_IDENTITY_CHANGED"):
+        verify_development_agent(copied)

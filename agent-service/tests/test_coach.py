@@ -11,6 +11,7 @@ from test_study_attempts import save
 
 from lecturelens_agent.study.contracts import StudyCommand
 from lecturelens_agent.study.errors import StudyError
+from lecturelens_agent.study.single import GUIDANCE_VERSION
 from lecturelens_agent.study.store import RunStopped
 
 setup = test_study.setup
@@ -51,6 +52,11 @@ def test_one_assessment_per_answer_even_across_tabs_and_restart(setup, submissio
     assert first["run"] == second["run"]
     run = next(r for r in store.candidates() if r["run_id"] == first["run"]["run_id"])
     assert run["status"] == "queued_coach_v1"
+    from lecturelens_agent.study.feedback_store import feedback_source
+
+    data = feedback_source(store, run)
+    assert set(data["question"]) == {"question", "evidence_ids", "guidance_version"}
+    assert data["question"]["guidance_version"] == GUIDANCE_VERSION
     persist = store.save_tool
     calls = []
     send = runtime.provider.exercise
@@ -74,6 +80,7 @@ def test_one_assessment_per_answer_even_across_tabs_and_restart(setup, submissio
     runtime.execute(run)
     view = request("open")
     assert view["feedback"]["answer_text"] == "My actual answer"
+    assert view["feedback"]["content"]["policy"] == f"single_guidance_v{GUIDANCE_VERSION}"
     assert view["run"]["model_calls"] == len(calls) == 1
     assert set(calls[0]) == {"answer", "question", "course"}
     assert isinstance(calls[0]["question"], str)
@@ -114,6 +121,7 @@ def test_coach_approval_cannot_be_bypassed(setup, submission):
     [
         ("quote", "MODEL_FEEDBACK_CONTRACT"),
         ("scope", "EVIDENCE_SCOPE_MISMATCH"),
+        ("method", "EVIDENCE_SCOPE_MISMATCH"),
         ("timeout", "MODEL_TIMEOUT"),
         ("cancel", "USER_CANCELLED"),
         ("missing", None),
@@ -133,6 +141,8 @@ def test_coach_failure_boundaries(setup, submission, monkeypatch, case, expected
             item["arguments"]["learner_quote"] = "invented"
         elif case == "scope":
             item["arguments"]["sources"] = ["s999"]
+        elif case == "method":
+            item["arguments"]["method_quote"] = "invented"
         elif case == "timeout":
             raise StudyError("MODEL_TIMEOUT")
         elif case == "cancel":
