@@ -185,9 +185,10 @@ def choose(rows, turn, history, authority, scope, *, budget=None, navigation=Non
     moments = list(dict.fromkeys([*pins, *clocks, *(ms for hit in events for ms in hit["times"])]))
     explicit = [(_near_screen if visual else position)(rows, ms) for ms in moments]
     focused_image = bool(visual and moments and not (overview or locations))
+    current_queries = course_queries(question)
     if budget is None:
         localized = at is not None or moments
-        multipart = locations or len(course_queries(question)) > 1
+        multipart = locations or len(current_queries) > 1
         if overview:
             budget = OVERVIEW_BYTES
         elif focused_image:
@@ -201,7 +202,11 @@ def choose(rows, turn, history, authority, scope, *, budget=None, navigation=Non
         authority, scope, question, history, simple="HYBRID_16", planner=course_queries
     )
     queries = [s["query"] for s in searches]
-    searches[:0] = aligned_search(rows, navigation or {}, queries)
+    # History can contribute a separate search. Keep it in the recall pool,
+    # but don't give yesterday's topic the first claim on today's reading time.
+    primary = searches[: len(current_queries)]
+    aligned = list(aligned_search(rows, navigation or {}, queries))
+    searches[:0] = aligned
     searches[:0] = events
     if whole:
         return rows, at, searches
@@ -229,6 +234,25 @@ def choose(rows, turn, history, authority, scope, *, budget=None, navigation=Non
         # timeline, leaving the usual allowance for every other search.
         unused = _neighborhoods(locations, costs, selected, budget - TRANSCRIPT_BYTES)
         budget = TRANSCRIPT_BYTES + unused
+    elif not visual and not locations:
+        # Read the best match for each current question in depth. Spreading
+        # evenly over every hit can keep a definition but lose the worked
+        # example or its exception. Save half for breadth and prior evidence.
+        leads = dict.fromkeys(
+            index[eid]
+            for hit in [*primary, *aligned]
+            if hit.get("query_index", 0) < len(current_queries)
+            for eid in hit["evidence_ids"][:1]
+            if eid in index
+        )
+        anchors = dict.fromkeys(pos for pos in [focus, *explicit, *leads] if pos is not None)
+        share = budget // 2
+        if anchors:
+            budget -= share - _neighborhoods(anchors, costs, selected, share)
+        elif not any(pos is not None for pos in [*ranked, *recent]):
+            # With no locator, sampling the middle is more informative than
+            # filling the entire budget from the two ends of a long lecture.
+            budget -= share - _neighborhoods(_distributed(costs, share), costs, selected, share)
     _neighborhoods(centers, costs, selected, budget)
     if (focus is not None and focus not in selected) or not selected:
         raise StudyError("TUTOR_BUDGET_EXHAUSTED")

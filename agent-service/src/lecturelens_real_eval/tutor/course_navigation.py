@@ -83,7 +83,7 @@ def _rank(documents, queries):
     frequencies = Counter()
     for words in documents.values():
         frequencies.update(words)
-    for query in queries:
+    for i, query in enumerate(queries):
         wanted = terms(query)
         weight = {word: math.log((len(documents) + 1) / (1 + frequencies[word])) for word in wanted}
         evidence = {}
@@ -95,7 +95,7 @@ def _rank(documents, queries):
             if score > 0:
                 evidence[key] = score
         if evidence:
-            yield sorted(evidence, key=evidence.get, reverse=True)[:MAX_CONTEXT]
+            yield i, sorted(evidence, key=evidence.get, reverse=True)[:MAX_CONTEXT]
 
 
 def aligned_search(rows, aliases, queries):
@@ -107,8 +107,8 @@ def aligned_search(rows, aliases, queries):
         for hint in aliases.get(eid, ()):
             words.update(terms(hint))
         documents[eid] = words
-    for rank in _rank(documents, queries):
-        yield {"tool": "aligned_search", "evidence_ids": rank}
+    for i, rank in _rank(documents, queries):
+        yield {"tool": "aligned_search", "query_index": i, "evidence_ids": rank}
 
 
 def _spoken_clues(rows, documents, wanted, best):
@@ -150,7 +150,7 @@ def screen_search(screens, queries, *, speech=()):
         # Do not append that exercise if every one of its hits is already on
         # the better match. Keep ties and alternatives with different clues.
         wanted = terms(question)
-        for rank in _rank(documents, [question]):
+        for _, rank in _rank(documents, [question]):
             best = documents[rank[0]] & wanted
             times = [ms for ms in rank if not (documents[ms] & wanted) < best]
             hit = {"tool": "screen_search", "times": times, "single_page": True}
@@ -158,5 +158,5 @@ def screen_search(screens, queries, *, speech=()):
                 hit["spoken_clues"] = clues
             yield hit
         return
-    for rank in _rank(documents, queries):
+    for _, rank in _rank(documents, queries):
         yield {"tool": "screen_search", "times": rank}

@@ -112,6 +112,7 @@ def _exchange(previous, links, sources, moments):
     # If a learner reverses the pins, "image 1" in their previous question
     # may now be image 2. Never invent a current reference for a missing pin.
     frames = previous.get("frame_times", {})
+    visual_ids = set(previous.get("visual_ids", frames))
     order = previous.get("images") or []
     reselected = {ms: f"f{ms}" for ms in order if ms in moments and ms in frames.values()}
     # A previous answer can be a whole lesson map. An undifferentiated set of
@@ -125,7 +126,7 @@ def _exchange(previous, links, sources, moments):
         refs = dict.fromkeys(ref for eid in ids for ref in mapped(eid))
         refs.update(dict.fromkeys(reselected[frames[eid]] for eid in ids if frames.get(eid) in reselected))
         prose = answer[start : match.start()].strip()
-        if moments and list(moments) != order and any(eid in frames for eid in ids):
+        if any(eid in visual_ids and (list(moments) != order or eid not in frames) for eid in ids):
             # The old observation pairs an ordinal with what is now a different
             # image. Keep verified links, but require a fresh visual reading.
             prose = ""
@@ -204,7 +205,7 @@ def reference_check(question, speech, dialogue):
     }
 
 
-def lesson_data(rows, turn, history, at, coverage, *, moments=()):
+def lesson_data(rows, turn, history, at, coverage, *, moments=(), after_gap=()):
     data = course_data(rows, turn, at, coverage)
     sources = addresses(rows, turn["ordinal"])
     data["speech"], data["derived"] = [], []
@@ -216,6 +217,8 @@ def lesson_data(rows, turn, history, at, coverage, *, moments=()):
             data["derived"].append([unit.source, *unit.line(ref)])
         for eid, _ in unit.pieces:
             links[eid].append(ref)
+    if after_gap and data["speech"]:
+        data["after_gap"] = [links[eid][0] for eid in after_gap]
     data["dialogue"] = [_exchange(previous, links, sources, moments) for previous in history]
     if not moments and not turn["socratic"] and data["speech"]:
         if check := reference_check(turn["learner_text"], data["speech"], data["dialogue"]):

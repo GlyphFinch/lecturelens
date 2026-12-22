@@ -1,13 +1,14 @@
 """Course-wide evidence and learner-owned models on the existing Tutor journal."""
 
 import json
+from itertools import pairwise
 
 from psycopg.types.json import Jsonb
 
 from lecturelens_agent.study.errors import StudyError
 
 from .coaching import COACH, COACHING_VERSION, checked_guidance, coaching_request
-from .course_answer import LESSON, SCAFFOLD, VISUAL_CHECK, checked_answer
+from .course_answer import checked_answer
 from .course_context import (
     TIME,
     choose,
@@ -18,7 +19,7 @@ from .course_context import (
     related_speech,
     timeline,
 )
-from .course_frames import IMAGE_TOKENS, VISUAL_GUIDE, model_input, read_frames, select_frames
+from .course_frames import IMAGE_TOKENS, model_input, read_frames, select_frames
 from .course_navigation import course_queries, screen_search
 from .course_passages import lesson_data
 from .course_reply import (
@@ -26,14 +27,11 @@ from .course_reply import (
     POINT_PROTOCOLS,
     PREVIOUS,
     PROTOCOL,
-    SOURCES,
     TEXT_PROTOCOLS,
     LessonReply,
     checked_text,
-    conversation,
-    lesson_map,
-    request_style,
 )
+from .course_teaching import conversation, lesson_map
 from .flash_provider import OUTPUT_TOKENS, digest, payload
 from .learning import agenda, coaching_context
 from .light import LIGHT_ABSTENTION, LightTutorRuntime
@@ -93,6 +91,7 @@ class CourseTutor(LightTutorRuntime):
             row["cited"] = [c["evidence_id"] for c in citations]
             # Image numbers are local to a turn. Only a reverified full
             # frame can serve as the same observation in a later comparison.
+            row["visual_ids"] = [c["evidence_id"] for c in citations if c["source_type"] == "FRAME"]
             row["frame_times"] = {
                 c["evidence_id"]: c["start_ms"]
                 for c in citations
@@ -130,7 +129,17 @@ class CourseTutor(LightTutorRuntime):
                 screen_hits=screen_hits,
             )
             searches.extend(screen_hits)
-            searches.insert(0, {"tool": "timeline", "available": len(rows), "included": len(selected)})
+            observation = {"tool": "timeline", "available": len(rows), "included": len(selected)}
+            if len(rows) != len(selected):
+                # The gap is a property of selection, not elapsed time. A
+                # silent pause alone does not indicate missing evidence.
+                included = {row["evidence_id"] for row in selected}
+                observation["after_gap"] = [
+                    row["evidence_id"]
+                    for previous, row in pairwise(rows)
+                    if previous["evidence_id"] not in included and row["evidence_id"] in included
+                ]
+            searches.insert(0, observation)
             coverage = "transcript" if len(selected) == len(rows) else "windows"
             return selected, at, searches, digest_rows(rows), coverage
         if rows == []:
@@ -212,7 +221,15 @@ class CourseTutor(LightTutorRuntime):
         data = (
             course_data(rows, turn, at, coverage)
             if guided
-            else lesson_data(rows, turn, history, at, coverage, moments=times)
+            else lesson_data(
+                rows,
+                turn,
+                history,
+                at,
+                coverage,
+                moments=times,
+                after_gap=searches[0].get("after_gap", ()) if searches else (),
+            )
         )
         if times:
             data["pinned_ms"] = visual["frame_ms"] if visual else times
@@ -222,19 +239,7 @@ class CourseTutor(LightTutorRuntime):
         protocol = None
         if not guided:
             protocol = CHECK_PROTOCOL if turn["socratic"] else PROTOCOL
-            if times:
-                guide = SCAFFOLD + VISUAL_CHECK if turn["socratic"] else LESSON + VISUAL_GUIDE + SOURCES
-                same_images = bool(
-                    times
-                    and history
-                    and history[-1].get("images") == times
-                    and history[-1].get("frame_times")
-                )
-                data["reply_instructions"] = request_style(
-                    turn, same_images=same_images, history=bool(history)
-                )
-            else:
-                guide, data = conversation(data, turn)
+            guide, data = conversation(data, turn)
         messages = [{"role": "system", "content": guide}, {"role": "user", "content": encode(data)}]
         layout = False
         if times and not guided:

@@ -10,10 +10,8 @@ from lecturelens_real_eval.tutor.course_reply import (
     PREVIOUS,
     LessonReply,
     checked_text,
-    conversation,
-    lesson_map,
-    request_style,
 )
+from lecturelens_real_eval.tutor.course_teaching import conversation, lesson_map, request_style
 from lecturelens_real_eval.tutor.light_retrieval import MAX_CONTEXT, WINDOW_SIZE
 
 TURN = dict(ordinal=2, learner_text="哪行？能给代码吗？", anchor_ms=1500, socratic=False)
@@ -518,3 +516,31 @@ def test_grouped_headers_bind_only_current_addresses(header):
 def test_empty_or_mixed_header_groups_are_not_addresses(header):
     with pytest.raises(StudyError):
         checked_text(f"{header}\nCheck both.", TRANSCRIPT, TURN)
+
+
+@pytest.mark.parametrize("moments", [[], [900]])
+def test_cropped_observation_does_not_become_evidence_when_asking_again(moments):
+    cropped = "b" * 64
+    previous = dict(
+        images=[900],
+        visual_ids=[cropped],
+        frame_times={},
+        cited=[cropped],
+        learner_text="What value?",
+        answer=f"Hidden detail [{cropped}]",
+    )
+    data = lesson_data(TRANSCRIPT, TURN, [previous], None, "windows", moments=moments)
+    assert "Hidden detail" not in str(data)
+    assert data["dialogue"][0]["previous_images_in_order"] == [None]
+    assert data["dialogue"][0]["question"] == "What value?"
+
+
+def test_visual_and_text_check_share_a_question_contract_without_answer_instructions():
+    turn = dict(TURN, socratic=True, checkpoint={"visual": {"frame_ms": [1500]}})
+    data = lesson_data(TRANSCRIPT, turn, [], None, "windows", moments=[1500])
+    data["observed_ms"] = [1500]
+    prompt, wire = conversation(data, turn)
+    assert "Do not show the correction" in prompt and "[[missing]]" not in prompt
+    assert wire["overlapping_speech"] == {"1500": ["e202"]}
+    assert wire["speech"] == data["speech"] and "socratic" in data
+    assert "画面地址" in wire["reply_instructions"]

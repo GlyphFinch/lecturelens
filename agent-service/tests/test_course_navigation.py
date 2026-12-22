@@ -368,3 +368,56 @@ def test_a_pinned_frame_on_a_medium_course_does_not_attach_every_other_example()
     assert all(r in selected for r in rows[69:74])
     full, _, _ = choose(rows, {**turn, "checkpoint": {}}, [], lesson, {})
     assert full == rows
+
+
+def test_current_query_keeps_its_worked_example_despite_many_old_citations():
+    class ManyHits(Lecture):
+        def read(self, scope, action="CHECK", **kwargs):
+            assert action == "TUTOR_SEARCH"
+            return {"evidence": self.rows[120:280:10] if kwargs["query"] == "old" else []}
+
+    lesson = ManyHits({})
+    rows = lesson.rows = [line(i, "Known topic. " * 8) for i in range(300)]
+    rows[60] = line(60, "Current marker.")
+    previous = [{"learner_text": "old", "cited": [r["evidence_id"] for r in rows[121::10]]}]
+    selected, _, searches = choose(
+        rows, dict(ordinal=2, learner_text="marker"), previous, lesson, {}, budget=4800
+    )
+    assert all(r in selected for r in rows[52:69])
+    assert rows[120] in selected and rows[121] in selected
+    assert [s["query"] for s in searches if "query" in s] == ["marker", "old"]
+    assert list(aligned_search(rows, {}, ["absent", "marker"]))[0]["query_index"] == 1
+
+
+def test_empty_search_samples_interior_and_identifies_real_omissions():
+    from types import SimpleNamespace
+
+    from lecturelens_real_eval.tutor.course import CourseTutor
+
+    class Empty(Lecture):
+        def read(self, scope, action="CHECK", **kwargs):
+            if action == "TUTOR_SEARCH":
+                return {"evidence": []}
+            return super().read(scope, action, **kwargs)
+
+    lesson = Empty({})
+    rows = lesson.rows = [line(i, "A long session. " * 12) for i in range(500)]
+    turn = dict(
+        ordinal=1,
+        learner_text="未知概念",
+        anchor_ms=None,
+        socratic=False,
+        checkpoint=dict(binding=None),
+        passage_only=False,
+    )
+    state = CourseTutor(SimpleNamespace(engine="light"), lesson).prepare({}, turn, [])
+    chosen = set(state["selected"])
+    assert any(r["evidence_id"] in chosen for r in rows[210:290])
+    assert 0 < len(chosen) < len(rows)
+    document = json.loads(state["messages"][1]["content"])
+    starts = {ms for ref, ms, _ in document["speech"] if ref in document["after_gap"]}
+    assert starts == {
+        r["start_ms"]
+        for i, r in enumerate(rows)
+        if i and r["evidence_id"] in chosen and rows[i - 1]["evidence_id"] not in chosen
+    }

@@ -13,7 +13,7 @@ from lecturelens_agent.study.errors import StudyError
 from .citations import assembled_citation_ids
 from .contracts import Timestamp
 from .course_context import label
-from .course_reply import prefers_chinese
+from .course_teaching import prefers_chinese
 from .flash_provider import digest, unique_object
 from .light import LIGHT_ABSTENTION
 from .numerals import transcription
@@ -21,7 +21,7 @@ from .teaching import Finding, Skill, Technique
 
 # Study accepts this same goal when the learner explicitly starts the exercise.
 GOAL = TypeAdapter(StudyCommand.model_fields["goal"].rebuild_annotation())
-COACHING_VERSION = 27
+COACHING_VERSION = 28
 # These are neutral playback cues. Specific expressions and answers remain
 # behind the learner's explicit request for the full hint.
 REPLAY_AREAS = {
@@ -172,11 +172,14 @@ Use the language of learner_question. Only the supplied speech/images establish 
 Output one JSON object matching response_schema. If the needed method is absent return only
 {"outcome":"insufficient_evidence","sources":[]}.
 
-First identify the active problem. With dialogue, learner_question is a response to the
-last next_step. The latest practice sets ALL inputs until solved, including after a hint.
+The active problem is the most recent practice, otherwise learner_record.task.
+In dialogue each question is the learner's message BEFORE the tutor's next_step.
+Only learner_question responds to the final next_step. Audit that step against the problem
+and evidence first. If the tutor gave a bad premise, retract it in reason. Do not diagnose
+the learner for following it. The learner's latest request controls how much to disclose.
 Never substitute a worked example from class. Without dialogue, compare prior_note and
 student_reflection on the original task, following today's request. A prior challenge
-was offered, not necessarily tried. Only reply answers prompt.
+was offered, not necessarily tried.
 Use learning_path to choose how to teach, not as proof. It summarizes earlier reviews by skill.
 responses counts what followed a teaching move. If stuck or error followed it, try a different
 representation. For a matching skill with a fresh difficulty, use try_first to scaffold
@@ -200,11 +203,9 @@ on the first turn, otherwise null. sources = method_links that actually teach th
 including split prerequisites, most relevant first. Include the selected image when present.
 
 Choose ONE next action:
-* For stuck, make the reason itself a useful hint: explain the prerequisite in plain language
-  and work just the first link. Then ask one SMALLER concrete question using active inputs.
-  Put the demonstration entirely in reason. In instruction request ONE observation as a
-  single imperative sentence, without follow-up questions. After repeated difficulty change technique: show a tiny parallel worked example or contrast
-  two states, then return to the SAME problem. Never just rephrase or ask them to explain why.
+* For stuck, reason is immediately visible next to instruction. Demonstrate a prerequisite,
+  then leave ONE observation on the active problem blank. Never ask for something a learner can
+  copy from reason. On repeated difficulty change representation, keeping the original givens.
 * For error, isolate the earliest false assumption. For partial progress build on the part
   demonstrated. For uncertain, test a distinguishing condition. Never endorse a wrong premise.
 * For reasoned, fade help and offer practice on a genuinely new self-contained case testing the
@@ -293,8 +294,8 @@ def adaptive_request(system, data, record, discussion, state):
             **system,
             "content": ADAPTIVE + "\n用简体中文。首次必须选 previous 对应上次笔记编号，有对话才填 null。"
             "学生又卡住时，先查同一环节的 try_first，用这种方式在 reason 里示范起步，"
-            "避开 change_from。对比要列出只差一个条件的两种情况。"
-            "instruction 用一句祈使句让学生动手填一个空，不连问，不把答案填上。",
+            "避开 change_from。对比只改变一个条件，留给学生判断差异的后果。"
+            "instruction 只让学生做一步。两栏合起来读，不能一栏出题、另一栏就写出了答案。",
         }
     else:
         system = {**system, "content": ADAPTIVE}
@@ -308,6 +309,10 @@ def adaptive_request(system, data, record, discussion, state):
     fields["action"]["enum"] = data["available_actions"]
     fields["sources"]["items"] = {"enum": data["method_links"]}
     data["response_schema"] = schema
+    # The model sees exactly the authorized interaction, in reading order.
+    # Keep schema and old recommendations away from the learner's last word.
+    for key in ("learner_record", "dialogue", "current_passages", "learner_question"):
+        data[key] = data.pop(key)
     return system, data
 
 
@@ -678,6 +683,7 @@ def checked_guidance(content, rows, turn, record):
         24,
         25,
         26,
+        27,
         COACHING_VERSION,
     ):
         raise StudyError("TUTOR_PROTOCOL_FAILURE")
