@@ -41,6 +41,7 @@ python3 scripts/demo/round3/launch.py down
 
 - [Paired trials](docs/LIGHT_TUTOR_TRIAL.md#同时使用真实练习模型) require an isolated instance. One account can use single exercises and coaching within a separate call allowance for one course revision. Study has no shared monetary cap with Tutor.
 - The walkthrough uses scripted Tutor responses, fixed exercise content, and deterministic grading. It demonstrates the browser workflow. [Round 3 fixtures](fixtures/demo/round3/) · [Browser checks](frontend/tests/browser/round3Lesson.spec.mjs)
+- [P3.1 Flash comparison](docs/ll2/harness.md) found faster complete model responses on 22 of 24 course questions after simplifying Tutor prompts. Citation gaps and hints that reveal the answer remain open issues.
 - Real-model Tutor and Study Agent quality remains experimental. Evaluation results apply to their recorded courses, candidates, and configurations. [Tutor trial](docs/LIGHT_TUTOR_TRIAL.md) · [Study Agent evaluation](eval/phase-completion/FINAL_AU.md)
 - Long-course generation has not been validated. Open-ended automatic grading remains planned. [Response-informed coaching](docs/ll2/teaching.md) is experimental. [Product scope and evaluation limits](docs/AGENT_PRODUCT_CONTRACT.md)
 
