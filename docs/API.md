@@ -1573,6 +1573,8 @@ rating 严格为 Again/Hard/Good/Easy；客户端不提交时间。重复 key �
 | `GET {base}/frames/{id}?revision=…&at=…` | 重新校验出处，取相应时间的图像。需要登录，地址本身不构成授权。 |
 | `POST {base}/plan` | 在 `plan.action` 中指定 `LIST`、`LIST_HELP`、`FIND`、`GET`、`REMEMBER`、`REMEMBER_SECTION`、`REVIEW`、`CORRECT` 或 `FORGET`。写操作传 `request_key`，修改已有主题还需 `topic_id` 和 `expected_version`。自评取 `Again`、`Hard`、`Good`、`Easy`。 |
 | `POST {session}/guided-turns`、`{session}/reflection-turns`、`{session}/comparison-turns` | 绑定计划版本，分别选择原学习记录、仅最新笔记或对照相邻两份笔记。返回的 `next_action` 指向追问、回放或可编辑练习目标。 |
+| `POST {session}/adaptive-turns` | 连续辅导。仅在计划详情返回 `supports_adaptive` 时可用。若有 `prior_coaching`，另传该记录的 `turn_id` 作为 `previous_turn_id`。服务端按主题版本核对，拒绝过期、缺失或额外的指针。返回的 `observation.assessment` 为 `gap`、`clarify` 或 `transfer`，首次判断另有 `prior_quote`。 |
+| `POST {session}/related-turns` | 按最新笔记补充本课原文，排除原题和作答。 |
 | `POST /api/learning/agenda` | `{"taskIds":[…]}` 请求课程库复习汇总；不返回学生笔记或答案。 |
 
 取计划列表的请求体示例：`{"plan":{"action":"LIST"}}`。除 `LIST` 外的计划操作必须在顶层携带 `revision`。辅导请求还需提供 `client_turn_id`、`text`、`topic_id` 和 `expected_version`。调用方应保留写入时的原始请求键；课程版本变化或记录冲突时重新读取，避免把旧操作写到新的记录上。

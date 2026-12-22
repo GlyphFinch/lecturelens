@@ -1,0 +1,853 @@
+{
+  "A": {
+    "candidate": "7b0d7b27afb148b8574ca5c5a39ca14a2ae791c1",
+    "identity": [
+      "study-content-f5a2476ce8781301 67",
+      "0e2652ad046736c132a0d6d973b6a61960ada21b7dd1d10bb84a412c4fdc0310"
+    ],
+    "sends": 28,
+    "utc": [
+      "2026-12-22T13:35:37.190985+00:00",
+      "2026-12-22T13:37:58.300000+00:00"
+    ],
+    "usage": {
+      "prompt_tokens": 61095,
+      "completion_tokens": 8416,
+      "total_tokens": 69511,
+      "prompt_cache_hit_tokens": 15232,
+      "prompt_cache_miss_tokens": 45863
+    },
+    "items": {
+      "loops": {
+        "prior": {
+          "raw": "0010",
+          "score": "0011",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "adaptive": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "follow": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "exercise": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "first": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "second": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "conditional_statements": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "question"
+        },
+        "control": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        },
+        "follow": {
+          "raw": "1111",
+          "score": "0000",
+          "personal": 0
+        },
+        "exercise": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0
+        },
+        "first": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1
+        },
+        "second": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1
+        }
+      },
+      "file_pointers": {
+        "prior": {
+          "raw": "0101",
+          "score": "0101",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "follow": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "exercise": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "first": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "second": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "dynamic_memory_allocation": {
+        "prior": {
+          "raw": "0011",
+          "score": "0011",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "0001",
+          "score": "0001",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "follow": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      }
+    }
+  },
+  "B": {
+    "candidate": "68e300145bdc61d2da35860943decdf66d8d7c9c",
+    "identity": [
+      "study-content-f5a2476ce8781301 67",
+      "9f9fda0bdffad90d66277d57969404814562e655288547fe5e00cd23927d264c"
+    ],
+    "sends": 37,
+    "utc": [
+      "2026-12-22T13:38:48.562625+00:00",
+      "2026-12-22T13:40:15.465173+00:00"
+    ],
+    "usage": {
+      "prompt_tokens": 87759,
+      "completion_tokens": 8550,
+      "total_tokens": 96309,
+      "prompt_cache_hit_tokens": 18944,
+      "prompt_cache_miss_tokens": 68815
+    },
+    "items": {
+      "javascript": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        },
+        "adaptive": {
+          "raw": "1011",
+          "score": "1011",
+          "personal": 1,
+          "action": "replay"
+        },
+        "follow": {
+          "raw": "1001",
+          "score": "1001",
+          "personal": 0,
+          "action": "replay"
+        },
+        "exercise": {
+          "raw": null,
+          "score": "0000",
+          "personal": 0
+        },
+        "first": {
+          "raw": null,
+          "score": "0000",
+          "personal": 0
+        },
+        "second": {
+          "raw": null,
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "sql": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "exercise": {
+          "raw": "0001",
+          "score": "0000",
+          "personal": 0
+        },
+        "first": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "second": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "data_types": {
+        "prior": {
+          "raw": "0011",
+          "score": "0011",
+          "personal": 0,
+          "action": "question"
+        },
+        "control": {
+          "raw": "0011",
+          "score": "0011",
+          "personal": 0,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "follow": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "defining_custom_types": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "replay"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "follow": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "css": {
+        "prior": {
+          "raw": "1011",
+          "score": "1011",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "follow": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "html": {
+        "prior": {
+          "raw": "0111",
+          "score": "0111",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "0111",
+          "score": "0111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "0011",
+          "score": "0011",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "0111",
+          "score": "0111",
+          "personal": 1,
+          "action": "replay"
+        }
+      }
+    }
+  },
+  "C": {
+    "candidate": "3458f4be82a638e33bfd307aff3aabd773a75c32",
+    "identity": [
+      "study-content-f5a2476ce8781301 67",
+      "784cf1537aac33b0e33ded75968cb71fe39b1554dcbe67f6d70e30cd0e17ef0a"
+    ],
+    "sends": 50,
+    "utc": [
+      "2026-12-22T13:41:22.129537+00:00",
+      "2026-12-22T13:42:58.816880+00:00"
+    ],
+    "usage": {
+      "prompt_tokens": 107923,
+      "completion_tokens": 9736,
+      "total_tokens": 117659,
+      "prompt_cache_hit_tokens": 24064,
+      "prompt_cache_miss_tokens": 83859
+    },
+    "items": {
+      "http": {
+        "prior": {
+          "raw": "0111",
+          "score": "0111",
+          "personal": 1,
+          "action": "question"
+        },
+        "early": {
+          "raw": "0001",
+          "score": "0001",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "0011",
+          "score": "0011",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "0011",
+          "score": "0011",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "0001",
+          "score": "0001",
+          "personal": 1,
+          "action": "replay"
+        },
+        "exercise": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "first": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "second": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "ip": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        },
+        "early": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "replay"
+        },
+        "exercise": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "first": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "second": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "dom": {
+        "prior": {
+          "raw": "1011",
+          "score": "1011",
+          "personal": 0,
+          "action": "question"
+        },
+        "early": {
+          "raw": "1011",
+          "score": "1011",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "1001",
+          "score": "1001",
+          "personal": 0,
+          "action": "replay"
+        }
+      },
+      "tcp": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        },
+        "early": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "replay"
+        }
+      },
+      "flask": {
+        "prior": {
+          "raw": "0111",
+          "score": "0111",
+          "personal": 1,
+          "action": "question"
+        },
+        "early": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "control": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "adaptive": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        },
+        "follow": {
+          "raw": "0000",
+          "score": "0000",
+          "personal": 0
+        }
+      },
+      "ajax": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "question"
+        },
+        "early": {
+          "raw": "0111",
+          "score": "0111",
+          "personal": 0,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        }
+      }
+    }
+  },
+  "D": {
+    "candidate": "3458f4be82a638e33bfd307aff3aabd773a75c32",
+    "identity": [
+      "study-content-f5a2476ce8781301 67",
+      "784cf1537aac33b0e33ded75968cb71fe39b1554dcbe67f6d70e30cd0e17ef0a"
+    ],
+    "sends": 3,
+    "utc": [
+      "2026-12-22T13:43:14.416705+00:00",
+      "2026-12-22T13:43:19.446538+00:00"
+    ],
+    "usage": {
+      "prompt_tokens": 4641,
+      "completion_tokens": 503,
+      "total_tokens": 5144,
+      "prompt_cache_hit_tokens": 1536,
+      "prompt_cache_miss_tokens": 3105
+    },
+    "items": {
+      "prior": "question",
+      "adaptive": "practice",
+      "follow": "replay"
+    }
+  },
+  "E": {
+    "candidate": "3458f4be82a638e33bfd307aff3aabd773a75c32",
+    "identity": [
+      "study-content-f5a2476ce8781301 67",
+      "784cf1537aac33b0e33ded75968cb71fe39b1554dcbe67f6d70e30cd0e17ef0a"
+    ],
+    "sends": 10,
+    "utc": [
+      "2026-12-22T13:43:49.432954+00:00",
+      "2026-12-22T13:44:16.737520+00:00"
+    ],
+    "usage": {
+      "prompt_tokens": 31498,
+      "completion_tokens": 1626,
+      "total_tokens": 33124,
+      "prompt_cache_hit_tokens": 4096,
+      "prompt_cache_miss_tokens": 27402
+    },
+    "items": {
+      "python": {
+        "one": {
+          "one": {
+            "raw": "0101",
+            "score": "0101",
+            "personal": null
+          },
+          "two": {
+            "raw": "0001",
+            "score": "0001",
+            "personal": null
+          },
+          "action": "replay"
+        },
+        "two": {
+          "one": {
+            "raw": "1111",
+            "score": "1111",
+            "personal": null
+          },
+          "two": {
+            "raw": "0001",
+            "score": "0001",
+            "personal": null
+          },
+          "action": "replay"
+        },
+        "control": {
+          "one": {
+            "raw": "1011",
+            "score": "1011",
+            "personal": null
+          },
+          "two": {
+            "raw": "0001",
+            "score": "0001",
+            "personal": null
+          },
+          "action": "question"
+        }
+      },
+      "internet_primer": {
+        "one": {
+          "one": {
+            "raw": "1011",
+            "score": "1011",
+            "personal": null
+          },
+          "two": {
+            "raw": "0000",
+            "score": "0001",
+            "personal": null
+          },
+          "action": "replay"
+        },
+        "two": {
+          "one": {
+            "raw": "0000",
+            "score": "0001",
+            "personal": null
+          },
+          "two": {
+            "raw": "1011",
+            "score": "1011",
+            "personal": null
+          },
+          "action": "question"
+        },
+        "control": {
+          "one": {
+            "raw": "0000",
+            "score": "0001",
+            "personal": null
+          },
+          "two": {
+            "raw": "0000",
+            "score": "0001",
+            "personal": null
+          },
+          "action": "question"
+        }
+      }
+    }
+  },
+  "F": {
+    "candidate": "a317e81bc33791fa98bb7eef87455e7f2b687c7f",
+    "identity": [
+      "study-content-f5a2476ce8781301 67",
+      "5d855883dde8b0ee8ee59b0365908074287d7c27e32a70f25cc89b6ccc9e2c8c"
+    ],
+    "sends": 24,
+    "utc": [
+      "2026-12-22T13:45:26.614495+00:00",
+      "2026-12-22T13:46:26.340575+00:00"
+    ],
+    "usage": {
+      "prompt_tokens": 49824,
+      "completion_tokens": 5151,
+      "total_tokens": 54975,
+      "prompt_cache_hit_tokens": 11648,
+      "prompt_cache_miss_tokens": 38176
+    },
+    "items": {
+      "lecture0": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "replay"
+        }
+      },
+      "lecture1": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1011",
+          "score": "1011",
+          "personal": 0,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "replay"
+        }
+      },
+      "lecture2": {
+        "prior": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "question"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        }
+      },
+      "lecture3": {
+        "prior": {
+          "raw": "1001",
+          "score": "1001",
+          "personal": 0,
+          "action": "replay"
+        },
+        "control": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 0,
+          "action": "practice"
+        },
+        "adaptive": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "practice"
+        },
+        "follow": {
+          "raw": "1111",
+          "score": "1111",
+          "personal": 1,
+          "action": "question"
+        }
+      }
+    }
+  }
+}
