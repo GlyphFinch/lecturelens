@@ -175,6 +175,12 @@ it("resolves a keyword in the reader and replaces even a full selection only on 
   expect(picker.get(".gap-notice button").text()).toContain("换用这 3 段");
   await picker.get(".gap-notice button").trigger("click");
   expect(picker.emitted("update:modelValue")).toEqual([[["a", "b", "z"]]]);
+  await picker.setProps({ modelValue: ["a", "b", "z"] });
+  const details = picker.get("details").element as HTMLDetailsElement;
+  details.open = true;
+  await picker.get(".gap-notice button").trigger("click");
+  expect(details.open).toBe(false);
+  expect(picker.emitted("update:modelValue")).toHaveLength(1);
 });
 it("does not substitute changed middle timestamps or expose proposed IDs", async () => {
   vi.mocked(studyPassage).mockResolvedValueOnce({ revision: 8, sources: [source] })

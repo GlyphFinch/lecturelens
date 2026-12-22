@@ -215,11 +215,11 @@ async function inspectGap(left: Line) {
 }
 
 async function focusNotice(current: number) {
-    await nextTick();
-    if (generation !== current) return;
-    const notice = disclosure.value?.querySelector<HTMLElement>(".gap-notice");
-    notice?.focus({ preventScroll: true });
-    revealLessonItem(notice, "nearest");
+  await nextTick();
+  if (generation !== current) return;
+  const notice = disclosure.value?.querySelector<HTMLElement>(".gap-notice");
+  notice?.focus({ preventScroll: true });
+  revealLessonItem(notice, searchPage.value ? "start" : "nearest");
 }
 
 function replacePage() {
@@ -234,6 +234,14 @@ function addPage() {
   ids.value = [...new Set([...ids.value, ...pageIds.value])];
   status.value = "已加入这组原文，可继续调整。";
   searchPage.value = false;
+}
+
+function finishSelection() {
+  if (!disclosure.value) return;
+  disclosure.value.open = false;
+  const summary = disclosure.value.querySelector("summary");
+  summary?.focus({ preventScroll: true });
+  revealLessonItem(summary);
 }
 
 async function expand() {
@@ -275,6 +283,7 @@ defineExpose({ expand });
           <button v-if="canAddPage" type="button" :disabled="disabled || stale || Boolean(pending)" @click="addPage">
             全选这 {{ pageIds.length }} 段
           </button>
+          <button v-if="!searchPage" type="button" @click="finishSelection">收起原文，返回目标</button>
         </div>
         <div class="source-line" :class="{ selected: ids.includes(line.evidence_id) }">
           <label>
@@ -330,7 +339,7 @@ defineExpose({ expand });
 .source-line input { flex: none; height: 17px; width: 17px; margin: 3px 0 0; accent-color: var(--color-brand); }
 .source-line b { font-variant-numeric: tabular-nums; color: var(--color-brand); }
 .source-line strong { margin-left: 8px; font-weight: 550; font-size: 13px; }
-.source-text { display: block; margin-block: 3px; line-height: 1.55; }
+.source-text { display: block; overflow-wrap: anywhere; margin-block: 3px; line-height: 1.55; }
 .line-actions { display: flex; gap: 4px 12px; flex-wrap: wrap; margin: 0 8px 1px 36px; }
 button { background: none; border: 0; padding: 4px 0; color: var(--color-brand); font: inherit; font-size: 13px; min-height: 32px; cursor: pointer; }
 button:disabled { color: var(--color-ink-soft); cursor: default; }
