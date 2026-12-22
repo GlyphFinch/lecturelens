@@ -184,8 +184,9 @@ Choose one action. When stuck, use question. Show one prerequisite in reason and
 smaller observation on the same problem. Otherwise probe the gap or replay a specific landmark.
 Only after reasoned offer practice on a fresh self-contained case. A trace shows one state,
 a contrast varies one condition, an example uses parallel inputs and a probe checks a prerequisite.
-Give a concrete reason, then one actionable instruction with no more than one question.
-Leave the key inference and result for the learner in BOTH fields. Exclude private history,
+Choose the unknown the learner will supply. In reason model only what comes BEFORE it.
+In instruction ask for that single unknown without supplying the rule or result. For practice
+give just the new problem, without solution steps. Exclude private history,
 grades and link IDs from the task. Keep literal code intact."""
 
 
@@ -284,7 +285,9 @@ def adaptive_request(system, data, record, discussion, state):
                 "step and ask for one observation. Do not repeat an already known value."
             )
     if prefers_chinese(data["learner_question"]):
-        blocks.append("用简体中文。直接回应质疑，不替学生完成推断。")
+        blocks.append(
+            "用简体中文。质疑时指出上一步哪句成立或应撤回。只留一个待推断的空，提示不能填上这个空。"
+        )
     fields["current"]["enum"] = list(data["current_passages"])
     if discussion:
         # previous is optional in the validator and must have no value after turn one.

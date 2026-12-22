@@ -497,3 +497,24 @@ def test_conversation_explains_only_present_observations_and_distinguishes_hint(
     hint = TURN | {"socratic": True}
     question, _ = conversation(lesson_data(TRANSCRIPT, hint, [], None, "transcript"), hint)
     assert "Do not show the correction" in question and "[[missing]]" not in question
+
+
+@pytest.mark.parametrize("header", ["[[e201, e202]]", "[[e201，e202]]", "[[e201]] [[e202]] [[e201]]"])
+def test_grouped_headers_bind_only_current_addresses(header):
+    text = f"{header}\nCheck both."
+    expected = checked_text("[[e201 e202]]\nCheck both.", TRANSCRIPT, TURN)
+    assert checked_text(text, TRANSCRIPT, TURN) == expected
+    with pytest.raises(StudyError):
+        checked_text(text, TRANSCRIPT, TURN, protocol="passages-v10")
+    with pytest.raises(StudyError):
+        checked_text(text.replace("e202", "e102"), TRANSCRIPT, TURN)
+    check = TURN | {"socratic": True}
+    checked_text(text + "?", TRANSCRIPT, check, protocol=CHECK_PROTOCOL)
+    with pytest.raises(StudyError):
+        checked_text(text + "?", TRANSCRIPT, check, protocol="self-check-v2")
+
+
+@pytest.mark.parametrize("header", ["[[e201,]]", "[[e201]] [[missing]]", "[[e201]] [[ ]]", "[[e201,,e202]]"])
+def test_empty_or_mixed_header_groups_are_not_addresses(header):
+    with pytest.raises(StudyError):
+        checked_text(f"{header}\nCheck both.", TRANSCRIPT, TURN)
