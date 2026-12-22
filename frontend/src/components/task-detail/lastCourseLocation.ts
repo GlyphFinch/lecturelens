@@ -1,3 +1,4 @@
+import { clearLessonSession } from "./lessonSession";
 import type { LocationQuery } from "vue-router";
 import { readCourseLocation } from "./courseLocation";
 import type { ContentView } from "./courseLocation";
@@ -67,6 +68,7 @@ export function forgetLastCourseLocation(userId: number | null | undefined, task
 
 /** Called on logout: removes the entries of every user that signed in on this browser. */
 export function clearLastCourseLocations() {
+  clearLessonSession();
   try {
     const keys: string[] = [];
     for (let index = 0; index < window.localStorage.length; index++) {

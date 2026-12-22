@@ -108,6 +108,61 @@ it("keeps the latest pending seek and ignores detached metadata positions", asyn
   wrapper.unmount();
 });
 
+it("listens to one new excerpt at media speed, restores mute, and never replays on restore", async () => {
+  const request = { milliseconds: 2000, listenUntilMs: 3000, pause: true, sequence: 1 };
+  const w = mount(VideoPlaybackCard, { props: {
+    title: "video", playbackUrl: "/media", loading: false, errorMessage: "", lesson: true, seekRequest: request,
+  } });
+  const el = w.get("video");
+  const video = el.element as HTMLVideoElement;
+  const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+  const pause = vi.spyOn(video, "pause").mockImplementation(() => {});
+  Object.defineProperty(video, "readyState", { value: 3 });
+  Object.defineProperty(video, "paused", { configurable: true, value: false });
+  await el.trigger("loadedmetadata");
+  expect(play).not.toHaveBeenCalled();
+  video.muted = true;
+  await w.setProps({ seekRequest: { ...request, sequence: 2 } });
+  expect(play).toHaveBeenCalledOnce();
+  expect(video.muted).toBe(false);
+  pause.mockClear();
+  video.currentTime = 2.999;
+  await el.trigger("timeupdate");
+  expect(pause).not.toHaveBeenCalled();
+  video.currentTime = 3;
+  await el.trigger("timeupdate");
+  expect(pause).toHaveBeenCalledOnce();
+  expect(video.muted).toBe(true);
+  w.vm.stopListening();
+  expect(pause).toHaveBeenCalledOnce();
+  await w.setProps({ seekRequest: { milliseconds: 5000, sequence: 3, pause: true } });
+  expect(play).toHaveBeenCalledOnce();
+  await w.setProps({ seekRequest: { ...request, sequence: 4 } });
+  expect(video.muted).toBe(false);
+  pause.mockClear();
+  w.vm.stopListening();
+  expect(pause).toHaveBeenCalledOnce();
+  expect(video.muted).toBe(true);
+  w.unmount();
+});
+it("a newer navigation or hiding the player withdraws a pending listen before metadata", async () => {
+  const request = { milliseconds: 100, listenUntilMs: 2300, pause: true, sequence: 1 };
+  const w = mount(VideoPlaybackCard, { props: {
+    title: "video", playbackUrl: "/media", loading: false, errorMessage: "", lesson: true,
+  } });
+  const video = w.get("video");
+  const play = vi.spyOn(video.element as HTMLVideoElement, "play").mockResolvedValue(undefined);
+  await w.setProps({ seekRequest: request });
+  await w.setProps({ inactive: true });
+  await w.setProps({ inactive: false });
+  await video.trigger("loadedmetadata");
+  await w.setProps({ seekRequest: { ...request, sequence: 2 } });
+  await w.setProps({ seekRequest: { milliseconds: 1000, pause: true, sequence: 3 } });
+  await video.trigger("canplay");
+  expect(play).not.toHaveBeenCalled();
+  w.unmount();
+});
+
 it("reports manual media seeks without treating playback or programmed seeks as intent", async () => {
   const wrapper = mount(VideoPlaybackCard, { props: { title: "video", description: "", playbackUrl: "/media", loading: false, errorMessage: "" } });
   const video = wrapper.get("video");
@@ -162,4 +217,97 @@ it("keeps explicit playback intent on a visible token refresh and pauses on unmo
   await wrapper.get("video").trigger("loadedmetadata");
   expect(play).toHaveBeenCalledOnce(); expect(pause).not.toHaveBeenCalled();
   wrapper.unmount(); expect(pause).toHaveBeenCalledOnce();
+});
+
+describe("lesson playback preferences", () => {
+  const a = "lecturelens.lesson.v1:[2,\"course\",\"playback\"]";
+  const b = "lecturelens.lesson.v1:[3,\"course\",\"playback\"]";
+  const lesson = (preferenceKey: string) => mount(VideoPlaybackCard, { props: {
+    lesson: true, compact: true, title: "video", playbackUrl: "/course", loading: false, errorMessage: "",
+    subtitleText: "WEBVTT\n\n00:00:00.000 --> 00:00:10.000\nExample\n", preferenceKey,
+  } });
+
+  it("restores explicit preferences after reload without playing audio or persisting a link", async () => {
+    const first = lesson(a);
+    await first.get("select").setValue("1.5");
+    await first.get('[aria-label="静音"]').trigger("click");
+    await first.get('[aria-label="视频字幕"]').trigger("click");
+    first.unmount();
+    const restored = lesson(a);
+    const video = restored.get("video").element;
+    const play = vi.spyOn(video, "play");
+    await restored.get("video").trigger("loadedmetadata");
+    expect([video.playbackRate, video.muted]).toEqual([1.5, true]);
+    expect(restored.get(".video-card__subtitle-overlay").text()).toBe("Example");
+    expect(JSON.parse(sessionStorage.getItem(a)!)).toEqual({ speed: 1.5, muted: true, captions: true });
+    expect(play).not.toHaveBeenCalled();
+    await restored.setProps({ preferenceKey: b });
+    expect([video.playbackRate, video.muted]).toEqual([1, false]);
+    expect(restored.find(".video-card__subtitle-overlay").exists()).toBe(false);
+    expect(sessionStorage.getItem(b)).toBeNull();
+    await restored.setProps({ preferenceKey: a });
+    expect([video.playbackRate, video.muted]).toEqual([1.5, true]);
+    restored.unmount();
+    sessionStorage.removeItem(a);
+  });
+
+  it("ignores unsupported rates and non-boolean settings while allowing controls without storage", async () => {
+    sessionStorage.setItem(b, JSON.stringify({ speed: 10, muted: "false", captions: 1 }));
+    const wrapper = lesson(b);
+    await wrapper.get("video").trigger("loadedmetadata");
+    const video = wrapper.get("video").element;
+    expect([video.playbackRate, video.muted]).toEqual([1, false]);
+    expect(wrapper.get('[aria-label="视频字幕"]').attributes("aria-pressed")).toBe("false");
+    await wrapper.setProps({ preferenceKey: "" });
+    await wrapper.get("select").setValue("0.75");
+    expect(video.playbackRate).toBe(0.75);
+    expect(JSON.parse(sessionStorage.getItem(b)!).speed).toBe(10);
+    wrapper.unmount();
+    sessionStorage.removeItem(b);
+  });
+});
+
+it.each(["course", "vtt"])("uses the reader's millisecond for %s captions after a sub-millisecond seek drift", async source => {
+  const wrapper = mount(VideoPlaybackCard, { props: {
+    title: "video", playbackUrl: "/media", loading: false, errorMessage: "", lesson: true, compact: true,
+    ...(source === "course"
+      ? { captionAt: (seconds: number) => seconds < 8.456 ? "First" : seconds < 10 ? "Second" : "" }
+      : { subtitleText: "WEBVTT\n\n00:00.000 --> 00:08.456\nFirst\n\n00:08.456 --> 00:10.000\nSecond\n" }),
+  } });
+  const video = wrapper.get("video");
+  await wrapper.get('[aria-label="视频字幕"]').trigger("click");
+  for (const [seconds, expected] of [[8.455, "First"], [8.455998, "Second"], [9.999998, ""]] as const) {
+    video.element.currentTime = seconds;
+    await video.trigger("seeked");
+    expect(wrapper.emitted("position")!.at(-1)).toEqual([Math.round(seconds * 1000)]);
+    const overlay = wrapper.find(".video-card__subtitle-overlay");
+    expect(overlay.exists() ? overlay.text() : "").toBe(expected);
+    expect(video.element.currentTime).toBe(seconds);
+  }
+  wrapper.unmount();
+});
+
+it("uses one half-open VTT interval inline, then returns captions to the native fullscreen player", async () => {
+  const wrapper = mount(VideoPlaybackCard, { props: {
+    title: "video", playbackUrl: "/media", loading: false, errorMessage: "", lesson: true, compact: true,
+    subtitleTrackUrl: "/clip.vtt", subtitleText: "WEBVTT\n\n00:00.000 --> 00:05.000\nFirst\n\n00:05.000 --> 00:09.000\nSecond\n",
+  } });
+  const video = wrapper.get("video");
+  const track = { mode: "disabled" };
+  Object.defineProperty(video.element, "textTracks", { value: [track], configurable: true });
+  video.element.currentTime = 5;
+  await video.trigger("loadedmetadata");
+  await wrapper.get('[aria-label="视频字幕"]').trigger("click");
+  expect(track.mode).toBe("hidden");
+  expect(wrapper.get(".video-card__subtitle-overlay").text()).toBe("Second");
+  await video.trigger("webkitbeginfullscreen");
+  expect(track.mode).toBe("showing");
+  expect(wrapper.find(".video-card__subtitle-overlay").exists()).toBe(false);
+  await video.trigger("webkitendfullscreen");
+  expect(track.mode).toBe("hidden");
+  expect(wrapper.get(".video-card__subtitle-overlay").text()).toBe("Second");
+  video.element.currentTime = 9;
+  await video.trigger("seeked");
+  expect(wrapper.find(".video-card__subtitle-overlay").exists()).toBe(false);
+  wrapper.unmount();
 });

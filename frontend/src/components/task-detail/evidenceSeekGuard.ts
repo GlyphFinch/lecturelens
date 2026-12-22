@@ -1,4 +1,26 @@
-export type EvidenceSeekContext = { evidenceId?: string | null; revision?: number | null };
+import type { InjectionKey } from "vue";
+import type { Citation } from "../../api/study";
+
+export type EvidenceSeekContext = {
+  evidenceId?: string | null; revision?: number | null; frameMs?: number;
+  listenUntilMs?: number; speechCutsMs?: number[];
+};
+
+/** Use only after CourseSourceCard has resolved the exact image or excerpt. */
+export function replayContext(citation: Citation, revision?: number): EvidenceSeekContext {
+  const source = { evidenceId: citation.evidence_id, revision };
+  return citation.source_type === "FRAME" ? { ...source, frameMs: citation.start_ms } : source;
+}
+
+// The initial citation lookup happens before the player's revision checks.
+// Both phases must yield to a newer scrub, workspace change or source.
+export const beginSourceReplay: InjectionKey<() => () => boolean> = Symbol("beginSourceReplay");
+
+/** Shared by verified source cards mounted in the lesson player's workspaces. */
+export const listenToSource: InjectionKey<{
+  available: () => boolean;
+  play: (taskId: string, milliseconds: number, context: EvidenceSeekContext) => void;
+}> = Symbol("listenToSource");
 
 /** Recheck the source epoch without changing saved learning state or starting a Run. */
 export function createEvidenceSeekGuard(readRevision: (taskId: string) => Promise<number>, fail: (message: string) => void,
@@ -20,7 +42,9 @@ export function createEvidenceSeekGuard(readRevision: (taskId: string) => Promis
             fail("课程资料已更新，旧证据暂不能定位。请使用更新后的课程重新核对；当前输入和作答仍保留。");
             return;
           }
-          if (prepareSource) {
+          // A signed frame was just read at this revision. A silent frame has
+          // no corresponding transcript to fetch or publish.
+          if (prepareSource && context.frameMs === undefined) {
             const publish = await prepareSource(taskId);
             if (current !== generation) return;
             // Bracket the transcript read; never pair a current citation with an old cached result.

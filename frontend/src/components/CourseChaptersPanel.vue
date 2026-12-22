@@ -92,7 +92,6 @@ function hasUsageNumber(value: number | null): boolean {
 
 <template>
   <section v-if="compact" class="chapter-rail" aria-label="课程章节">
-    <h2>章节</h2>
     <el-skeleton v-if="loading && !hasChapters" :rows="3" animated aria-label="正在加载章节" />
     <p v-if="errorMessage" role="alert">{{ errorMessage }} <button type="button" @click="loadChapters">重试</button></p>
     <p v-if="!loading && !hasChapters && !errorMessage">还没有章节。</p>
@@ -166,10 +165,12 @@ function hasUsageNumber(value: number | null): boolean {
 
 <style scoped>
 .chapter-rail { display: grid; gap: 4px; min-width: 0; }
-.chapter-rail h2 { font-size: 18px; margin: 0 0 6px; }
 .chapter-rail button { appearance: none; border: 0; border-radius: 7px; background: transparent; color: var(--color-ink); cursor: pointer; font: inherit; font-size: 13px; font-weight: 650; padding: 8px; text-align: start; }
+.chapter-rail button { min-height: 46px; padding-inline: 14px; font-size: 15px; overflow-wrap: anywhere; line-height: 1.5; }
+.chapter-rail button:hover { background: var(--color-surface-subtle); }
+.chapter-rail p { margin: 0; font-size: 14px; color: var(--color-ink-soft); }
 .chapter-rail button[aria-current] { background: var(--color-brand-soft); color: var(--color-brand); }
-.chapter-rail time { display: inline-block; min-width: 38px; color: var(--color-ink-soft); font-variant-numeric: tabular-nums; }
+.chapter-rail time { display: inline-block; min-width: 52px; font-size: 13px; color: var(--color-ink-soft); font-variant-numeric: tabular-nums; }
 
 .course-chapters-panel {
   display: grid;

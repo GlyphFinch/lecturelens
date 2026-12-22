@@ -7,9 +7,10 @@ export const MAX_SCOPE_SEGMENTS = 16;
 export interface LearningScope { version: 1; kind: "course" | "segments"; policy: "strict" | "course"; revision: number; evidence_ids: string[] }
 export interface ScopeEvidence { evidenceId: string; revision: number; sourceType: string; startMs: number; endMs: number; normalizedText: string; retrievable: boolean }
 export interface ScopePage { learningScopeVersion: number; revision: number; stale: boolean; items: ScopeEvidence[]; nextCursor: string | null }
-export async function fetchScopeEvidence(taskId: string, after = "", revision?: number): Promise<ScopePage> {
+export async function fetchScopeEvidence(taskId: string, after = "", revision?: number, ids?: string[], signal?: AbortSignal): Promise<ScopePage> {
   const response = await http.get<ApiResponse<ScopePage>>(`/api/tasks/${encodeURIComponent(taskId)}/evidence`, {
-    headers: authHeader(), params: { limit: 200, after, ...(revision === undefined ? {} : { revision }) },
+    headers: authHeader(), signal, params: { limit: 200, after, ...(revision === undefined ? {} : { revision }),
+      ...(ids?.length ? { ids: ids.join(",") } : {}) },
   });
   if (response.data.data.learningScopeVersion !== 1) throw Error("服务端尚不支持结构化学习范围，请使用兼容版本后重试。");
   return response.data.data;

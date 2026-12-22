@@ -48,13 +48,13 @@ onBeforeUnmount(() => generation++);
 <template>
   <section class="scope-picker" :class="{ 'scope-picker--compact': compact }" aria-label="学习范围">
     <details v-if="frozenScope !== undefined" class="frozen-scope" :open="!compact">
-      <summary>当前范围：{{ scopeLabel(frozenScope) }}</summary>
+      <summary>本次记录 · {{ scopeLabel(frozenScope) }}</summary>
       <p v-if="!frozenScope">旧学习记录按整课范围读取。</p>
-      <template v-else><p>课程版本 {{ frozenScope.revision }}；此范围随执行保存，修改下次范围不会改变它。</p><ul v-if="frozenScope.kind === 'segments'"><li v-for="id in frozenScope.evidence_ids" :key="id">{{ label(id) }}</li></ul></template>
+      <template v-else><p>课程版本 {{ frozenScope.revision }}。此范围随记录保存，更改默认范围不会影响它。</p><ul v-if="frozenScope.kind === 'segments'"><li v-for="id in frozenScope.evidence_ids" :key="id">{{ label(id) }}</li></ul></template>
     </details>
     <details class="scope-options" :open="!compact || editing" @toggle="editing = ($event.target as HTMLDetailsElement).open">
-    <summary v-if="compact">默认范围：{{ modelValue ? scopeLabel(modelValue) : '待确认' }} · 更改</summary>
-    <h3>课程问答与练习的默认范围</h3>
+    <summary v-if="compact">默认范围 · {{ modelValue ? scopeLabel(modelValue) : '待确认' }} <span>设置</span></summary>
+    <summary v-else>课程问答与练习的默认范围</summary>
     <p>从字幕或助手回答出题时，只使用确认的出处。更改默认范围不会影响已开始的练习。</p>
     <label><input v-model="kind" type="radio" value="course" @change="publish" />整节课程</label>
     <label><input v-model="kind" type="radio" value="segments" @change="publish" />选择课程片段</label>
@@ -85,7 +85,7 @@ onBeforeUnmount(() => generation++);
 </template>
 <style scoped>
 .scope-picker { margin-block: 14px; padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
-h3 { margin-top: 0; }.scope-picker label { margin-right: 12px; }.scope-picker p { color: var(--color-ink-soft); }
+.scope-picker label { margin-right: 12px; }.scope-picker p { color: var(--color-ink-soft); }
 .scope-items { max-height: 280px; overflow: auto; }.scope-item { display: flex; gap: 8px; padding: 8px 0; align-items: start; }.scope-item label { flex: 1; }
 fieldset { margin-block: 12px; border: 1px solid var(--color-border); }.frozen-scope { margin-top: 12px; }
 summary { cursor: pointer; line-height: 1.6; }.scope-options > summary { color: var(--color-brand); font-weight: 650; }
@@ -94,8 +94,9 @@ summary { cursor: pointer; line-height: 1.6; }.scope-options > summary { color: 
 
 .scope-picker--compact { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 12px; }
 .scope-picker--compact .frozen-scope { margin: 0; }
-.scope-picker--compact summary { font-size: 12px; line-height: 1.5; padding: 4px 0; }
+.scope-picker--compact summary { font-size: 13px; line-height: 1.5; padding: 7px 0; }
 .scope-picker--compact > details[open] { flex-basis: 100%; }
 .scope-picker--compact > p { flex-basis: 100%; margin: 4px 0; }
-.scope-picker--compact .scope-options > summary { font-weight: 500; }
+.scope-picker--compact .scope-options > summary { color: var(--color-ink-soft); }
+.scope-picker--compact .scope-options > summary span { margin-inline-start: 4px; font-weight: 600; color: var(--color-brand-strong); }
 </style>

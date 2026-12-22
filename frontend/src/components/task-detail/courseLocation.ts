@@ -2,7 +2,7 @@ import type { LocationQuery } from "vue-router";
 import { DEFAULT_LEARNING_WORKSPACE, isLearningWorkspace, WORKSPACE_ITEMS } from "./workspace";
 
 export type ContentView = "translated" | "source" | "timeline" | "visual" | "chapters";
-export type SeekRequest = { milliseconds: number; sequence: number; pause?: boolean };
+export type SeekRequest = { milliseconds: number; sequence: number; pause?: boolean; listenUntilMs?: number };
 const textViews: ContentView[] = ["translated", "source", "timeline", "visual", "chapters"];
 // A bounded URL coordinate, independent of signed media URLs or learning data.
 export const MAX_POSITION_MS = 7 * 24 * 60 * 60 * 1000;
