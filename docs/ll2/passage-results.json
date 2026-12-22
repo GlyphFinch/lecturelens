@@ -1,0 +1,252 @@
+{
+  "batch": "LL-P1N-1222",
+  "candidate": "f7f6a80dd25708e46898fbdd381def6ffa0df4c3",
+  "charges": {
+    "batches": {
+      "A": {
+        "confirmed": 48,
+        "usage": {
+          "completion_tokens": 32002,
+          "prompt_cache_hit_tokens": 31104,
+          "prompt_cache_miss_tokens": 36286,
+          "prompt_tokens": 67390,
+          "total_tokens": 99392
+        },
+        "utc": [
+          "2026-12-22T14:13:39.391813+00:00",
+          "2026-12-22T14:16:35.581606+00:00"
+        ]
+      },
+      "B": {
+        "confirmed": 28,
+        "usage": {
+          "completion_tokens": 8781,
+          "prompt_cache_hit_tokens": 16384,
+          "prompt_cache_miss_tokens": 56048,
+          "prompt_tokens": 72432,
+          "total_tokens": 81213
+        },
+        "utc": [
+          "2026-12-22T14:18:21.218492+00:00",
+          "2026-12-22T14:19:24.259609+00:00"
+        ]
+      },
+      "C": {
+        "confirmed": 8,
+        "usage": {
+          "completion_tokens": 10285,
+          "prompt_cache_hit_tokens": 5632,
+          "prompt_cache_miss_tokens": 5865,
+          "prompt_tokens": 11497,
+          "total_tokens": 21782
+        },
+        "utc": [
+          "2026-12-22T14:21:14.808272+00:00",
+          "2026-12-22T14:22:37.673040+00:00"
+        ]
+      },
+      "D": {
+        "confirmed": 17,
+        "usage": {
+          "completion_tokens": 8272,
+          "prompt_cache_hit_tokens": 10240,
+          "prompt_cache_miss_tokens": 24873,
+          "prompt_tokens": 35113,
+          "total_tokens": 43385
+        },
+        "utc": [
+          "2026-12-22T14:23:39.728156+00:00",
+          "2026-12-22T14:24:37.954901+00:00"
+        ]
+      }
+    },
+    "confirmed": 101,
+    "estimated_nano_usd": 108509760,
+    "intents": 102,
+    "unknown": [
+      "lecture8-new-solve_problem"
+    ],
+    "usage": {
+      "completion_tokens": 59340,
+      "prompt_cache_hit_tokens": 63360,
+      "prompt_cache_miss_tokens": 123072,
+      "prompt_tokens": 186432,
+      "total_tokens": 245772
+    }
+  },
+  "chinese": {
+    "candidate": "65e81f0c0a7c612c7e5118a2b5b4e2383c02ecd4",
+    "items_sha256": "930b1db306f13554fc36b523836495c3ed2d72cac9e87e0b3858c25510d9335e",
+    "results": {
+      "sql1": {
+        "first": "1111",
+        "new": "1111",
+        "old": "1111",
+        "second": "1111"
+      },
+      "sql2": {
+        "first": "0000",
+        "new": "0000",
+        "new_stop": "MODEL_TOOL_CONTRACT",
+        "old": "1111",
+        "second": "0000"
+      }
+    },
+    "sources_sha256": "79e63c84a53b6611be99c44241e2be2b38fa80f28090f650d2a425f46833e9d9"
+  },
+  "items_sha256": "d326bd47a78b994e10cb377ac5244ca3b6c448a7607971a7bac92e91fc9f81f8",
+  "live": {
+    "candidate": "20f275d33a430ae7411e95f971f4dd13e4b9fde7",
+    "items_sha256": "cb8b165314435339e9334e14fceefc9823b7db8392068dd8042ffbdcb6c29d1a",
+    "runs": {
+      "first": {
+        "calls": 1,
+        "outcome": "guidance",
+        "status": "succeeded"
+      },
+      "gap": {
+        "calls": 1,
+        "outcome": "insufficient_evidence",
+        "status": "succeeded"
+      },
+      "new": {
+        "calls": 2,
+        "outcome": "practice",
+        "status": "succeeded"
+      },
+      "second": {
+        "calls": 1,
+        "outcome": "guidance",
+        "status": "succeeded"
+      }
+    },
+    "sources_sha256": "0945122a6858f7d109e3f7cb73bdb4c146e018f00c0a435c9dbdf7db9e2295b8"
+  },
+  "results": {
+    "lecture4": {
+      "coaching": {
+        "adaptive": {
+          "action": "practice",
+          "personal": 1,
+          "raw": "1111",
+          "score": "1111"
+        },
+        "control": {
+          "action": "practice",
+          "personal": 1,
+          "raw": "1111",
+          "score": "1111"
+        },
+        "follow": {
+          "action": "question",
+          "personal": 1,
+          "raw": "1011",
+          "score": "1011"
+        },
+        "prior": {
+          "action": "question",
+          "personal": 1,
+          "raw": "1011",
+          "score": "1011"
+        }
+      },
+      "first": "1111",
+      "first_raw": "1110",
+      "gap": "insufficient_evidence",
+      "new": "1111",
+      "old": "0000",
+      "old_stop": "MODEL_TOOL_CONTRACT",
+      "second": "1111"
+    },
+    "lecture5": {
+      "coaching": {
+        "adaptive": {
+          "action": "practice",
+          "personal": 1,
+          "raw": "1111",
+          "score": "1111"
+        },
+        "control": {
+          "action": "practice",
+          "personal": 1,
+          "raw": "1111",
+          "score": "1111"
+        },
+        "follow": {
+          "action": "question",
+          "personal": 0,
+          "raw": "1000",
+          "score": "1001"
+        },
+        "prior": {
+          "action": "question",
+          "personal": 1,
+          "raw": "1111",
+          "score": "1111"
+        }
+      },
+      "first": "1111",
+      "gap": "insufficient_evidence",
+      "new": "1111",
+      "old": "1111",
+      "second": "1111"
+    },
+    "lecture6": {
+      "coaching": {
+        "adaptive": {
+          "action": "practice",
+          "personal": 0,
+          "raw": "1111",
+          "score": "1111"
+        },
+        "control": {
+          "action": "practice",
+          "personal": 0,
+          "raw": "1111",
+          "score": "1111"
+        },
+        "follow": {
+          "personal": 0,
+          "raw": "0000",
+          "score": "0000"
+        },
+        "prior": {
+          "action": "question",
+          "personal": 0,
+          "raw": "1011",
+          "score": "1011"
+        }
+      },
+      "first": "1111",
+      "gap": "insufficient_evidence",
+      "new": "1111",
+      "old": "0000",
+      "old_stop": "SINGLE_EXERCISE_OFF_GOAL",
+      "second": "1111"
+    },
+    "lecture7": {
+      "first": "1001",
+      "gap": "insufficient_evidence",
+      "new": "1111",
+      "old": "1111",
+      "second": "1111"
+    },
+    "lecture8": {
+      "first": "0000",
+      "gap": "insufficient_evidence",
+      "new": "0000",
+      "new_stop": "UNKNOWN",
+      "old": "0000",
+      "old_stop": "SINGLE_EXERCISE_OFF_GOAL",
+      "second": "0000"
+    },
+    "lecture9": {
+      "first": "1111",
+      "gap": "insufficient_evidence",
+      "new": "1111",
+      "old": "1101",
+      "second": "1111"
+    }
+  },
+  "sources_sha256": "6794eaf28c323b2350ce09053d909daffcdcf192fdfb25926cb3928e9a48fd3c"
+}

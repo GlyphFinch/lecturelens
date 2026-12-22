@@ -41,7 +41,7 @@ python3 scripts/demo/round3/launch.py down
 - [Paired trials](docs/LIGHT_TUTOR_TRIAL.md#同时使用真实练习模型) require an isolated instance. One account can use single exercises and coaching within a separate call allowance for one course revision. Study has no shared monetary cap with Tutor.
 - The walkthrough uses scripted Tutor responses, fixed exercise content, and deterministic grading. It demonstrates the browser workflow. [Round 3 fixtures](fixtures/demo/round3/) · [Browser checks](frontend/tests/browser/round3Lesson.spec.mjs)
 - Real-model Tutor and Study Agent quality remains experimental. Evaluation results apply to their recorded courses, candidates, and configurations. [Tutor trial](docs/LIGHT_TUTOR_TRIAL.md) · [Study Agent evaluation](eval/phase-completion/FINAL_AU.md)
-- Long-course generation has not been validated. Open-ended automatic grading and long-term learner memory are planned. [Product scope and evaluation limits](docs/AGENT_PRODUCT_CONTRACT.md)
+- Long-course generation has not been validated. Open-ended automatic grading remains planned. [Opt-in coaching history](docs/ll2/adaptive.md) is experimental. [Product scope and evaluation limits](docs/AGENT_PRODUCT_CONTRACT.md)
 
 ## Earlier Round 3 screenshots
 
@@ -61,7 +61,7 @@ Round 3 本地演示使用自写合成课程《二分查找：每次划掉一半
 
 播放笔记和本机自测保存在浏览器里，清除网站数据会丢失这些记录。共享设备上请勿记录敏感信息。详见[跟课与复习](docs/ll2/web-experience-plan.md)和[存储边界](docs/LEARNING_WORKSPACE.md#state-and-recovery)。
 
-[个人学习环境](docs/ll2/personal-learning.md)使用个人模型连接。学生可以围绕一段原文提问、对照画面、练习再订正，把某次作答加入服务端复习计划，之后选择一版作答或两份笔记接受辅导。[连续辅导](docs/ll2/adaptive.md)还能参考上轮任务与回应，建议回看、追问或迁移。旧误解可能被误读，暂未证实长期学习效果。该模式可能计费，尚未公开部署。真实模型试验中出现过画面读错、换序后图号不符、重复出题。查看[验证范围](docs/ll2/personal-learning.md#验证范围)。
+[个人学习环境](docs/ll2/personal-learning.md)使用个人模型连接。学生可以围绕一段原文提问、对照画面、[核对练习选段](docs/ll2/passage-recovery.md)、练习再订正，把某次作答加入服务端复习计划，之后选择一版作答或两份笔记接受辅导。[连续辅导](docs/ll2/adaptive.md)还能参考上轮任务与回应，建议回看、追问或迁移。旧误解可能被误读，暂未证实长期学习效果。该模式可能计费，尚未公开部署。真实模型试验中出现过画面读错、换序后图号不符、重复出题。查看[验证范围](docs/ll2/personal-learning.md#验证范围)。
 
 ### 一键启动
 
