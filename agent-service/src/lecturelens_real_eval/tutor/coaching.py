@@ -181,16 +181,32 @@ test the same boundary on fresh concrete input, preserving the course method and
 A bare claim of confidence is not a repair. A self-rating is not proof. Verify privately
 that your new case actually exercises the decision. Do not give the answer or endorse errors.
 
-Return UNSUPPORTED alone if the rule is missing. Otherwise use these four fields:
-1. Header as in header_examples. Choose exactly one verb and replace the example address
-with the relevant method_links separated by spaces. Use only links from the current call.
-Speech addresses are the first column, images use frame times. For practice link the rule.
-2. A single ID from current_passages. Select the clause that best shows their reasoning.
-3. One standalone step. Ask ONE question with at most one question mark. Replay points
-to a concrete landmark. Practice gives a complete fresh input without personal details.
-4. A final line with the required prefix then the reason. Compare actual reasoning, name the
-remaining gap or change, explain the check. Never disclose the answer. No second task.
-Do not use field labels. Use the student's language after the protocol tokens."""
+Return a JSON object matching response_schema. If the method is absent use only
+{"outcome":"insufficient_evidence","sources":[]}. For an answer choose:
+assessment: gap only for a specific demonstrated error, clarify for uncertainty or missing
+reasoning, transfer for a demonstrated repair. Never infer an error from uncertainty alone.
+current: one current_passages ID showing the reasoning. previous: one earlier_passages ID
+showing the original issue if supplied; otherwise null.
+sources: relevant method_links only. Speech addresses are the first column; images use
+frame times. Use the exact rule as first link. Link the teaching speech for practice.
+action: question asks ONE thing with at most one question mark. replay points to a concrete
+landmark, only for gap or clarify. practice is for transfer only, a complete fresh input
+without personal details. If still confused after replay, switch to a smaller question.
+instruction: the step itself. Never supply what they must infer.
+reason: compare the actual reasoning and explain why the action helps, no extra task.
+Write instruction and reason in the learner's language. Keep code and operators exact.
+Do not infer what was seen from a request to replay. Do not invent extra course rules."""
+
+
+class AdaptiveStep(Contract):
+    outcome: Literal["answered"]
+    assessment: Literal["gap", "clarify", "transfer"]
+    current: str
+    previous: str | None
+    sources: list[str | Timestamp]
+    action: Literal["question", "replay", "practice"]
+    instruction: str
+    reason: str
 
 
 def current_passages(text):
@@ -200,30 +216,23 @@ def current_passages(text):
 def adaptive_request(system, data, record, discussion, state):
     # Bind the returned clause address to immutable learner text at publication.
     # The old four-line protocol copied it literally, including fragile punctuation.
-    state["adaptive_version"] = 2
+    state["adaptive_version"] = 3
     source = data["learner_question"] if discussion else record["student_reflection"]
     data["current_passages"] = current_passages(source)
-    links = data["method_links"]
-    data["header_examples"] = (
-        [f"[[{verb} {links[0]}]]" for verb in data["available_actions"]] if links else []
-    )
-    if discussion:
-        prefix = "Line 4 starts with the status only, then a space and the rationale."
-    else:
+    if not discussion:
         data["earlier_passages"] = earlier_passages(record["prior_note"]["reflection"])
-        prefix = (
-            "Line 4 starts with status and the matching prior_note passage ID from earlier_passages, "
-            "then the rationale comparing old and new reasoning. Example format: clarify p1 ..."
-        )
         if prior := record.get("prior_coaching"):
             state["previous_step"] = step_digest(prior["challenge"])
-    data["response_instructions"] = (
-        prefix + " Status is gap (specific error remains), clarify (insufficient reasoning), "
-        "or transfer (reason demonstrated; test it in a new situation). "
-        "Use practice only for transfer. Use replay only for gap or clarify. "
-        "正文用学生的语言。不能把历史任务当成学生的作答。第二行只写一个 c 编号，不抄原话。"
-        "第三行最多一个问号。新题要给完整输入。末行说明为什么这样安排。仅说没想清楚属于 clarify。"
-    )
+    elif discussion[-1]["activity"] == "replay":
+        data["available_actions"].remove("replay")
+        state["avoid_replay"] = True
+    schema = AdaptiveStep.model_json_schema()
+    fields = schema["properties"]
+    fields["current"]["enum"] = list(data["current_passages"])
+    fields["previous"]["enum"] = list(data["earlier_passages"]) if not discussion else [None]
+    fields["action"]["enum"] = data["available_actions"]
+    fields["sources"]["items"] = {"enum": data["method_links"]}
+    data["response_schema"] = schema
     return {**system, "content": ADAPTIVE}, data
 
 
@@ -526,6 +535,34 @@ def parse_step(content, field, version, *, check=None, chinese=False, passages=N
     )
 
 
+def adaptive_step(content, state, turn, record):
+    obj = json.loads(content, object_pairs_hook=unique_object)
+    if isinstance(obj, dict) and obj.get("outcome") == "insufficient_evidence":
+        return NoGuidance.model_validate(obj), None
+    decision = AdaptiveStep.model_validate(obj)
+    field = state["focus_field"]
+    first = field == "student_reflection"
+    source = record[field] if first else turn["learner_text"]
+    quote = current_passages(source).get(decision.current)
+    if not quote or first != (decision.previous is not None):
+        raise StudyError("TUTOR_CITATION_MISMATCH")
+    if state.get("avoid_replay") and decision.action == "replay":
+        raise StudyError("TUTOR_PROTOCOL_FAILURE")
+    for text in (decision.instruction, decision.reason):
+        text.encode("utf-8")
+        if "\x00" in text or re.search(r"\[\[(?:question|replay|practice)\b", text):
+            raise StudyError("TUTOR_PROTOCOL_FAILURE")
+    return Guidance(
+        outcome="answered",
+        field=field,
+        quote=quote,
+        observation=decision.reason,
+        next_action=decision.action,
+        instruction=decision.instruction,
+        sources=decision.sources,
+    ), decision
+
+
 def checked_guidance(content, rows, turn, record):
     state = turn["checkpoint"]
     # Recover received replies under their original publication rules. An old
@@ -555,8 +592,11 @@ def checked_guidance(content, rows, turn, record):
         COACHING_VERSION,
     ):
         raise StudyError("TUTOR_PROTOCOL_FAILURE")
+    decision = None
     try:
-        if state["coaching_version"] >= 10:
+        if state.get("adaptive_version") == 3:
+            answer, decision = adaptive_step(content, state, turn, record)
+        elif state["coaching_version"] >= 10:
             check = None
             if (
                 state["coaching_version"] >= 23
@@ -625,7 +665,10 @@ def checked_guidance(content, rows, turn, record):
                 raise StudyError("TUTOR_CITATION_MISMATCH")
     change = {}
     if isinstance(state["guided"], dict) and state["guided"].get("focus") == "adaptive":
-        status, _, reason = answer.observation.partition(" ")
+        if decision:
+            status, reason = decision.assessment, decision.reason
+        else:
+            status, _, reason = answer.observation.partition(" ")
         if status not in {"gap", "clarify", "transfer"}:
             raise StudyError("TUTOR_PROTOCOL_FAILURE")
         if action["kind"] == "practice" and status != "transfer":
@@ -636,7 +679,10 @@ def checked_guidance(content, rows, turn, record):
             raise StudyError("TUTOR_PROTOCOL_FAILURE")
         change["assessment"] = status
         if answer.field == "student_reflection":
-            key, _, reason = reason.partition(" ")
+            if decision:
+                key = decision.previous
+            else:
+                key, _, reason = reason.partition(" ")
             excerpt = earlier_passages(record["prior_note"]["reflection"]).get(key)
             if not excerpt or not plain(excerpt):
                 raise StudyError("TUTOR_CITATION_MISMATCH")

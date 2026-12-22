@@ -63,7 +63,8 @@ class Lecture:
         obj = json.loads(request.content)
         data = json.loads(obj["messages"][1]["content"])
         coach = data["coverage"] == "plan"
-        assert obj["response_format"]["type"] == "text"
+        adaptive = "response_schema" in data
+        assert obj["response_format"]["type"] == ("json_object" if adaptive else "text")
         self.requests.append(data)
         ref, _, _, text = data["speech"][0]
         result = dict(
@@ -72,7 +73,21 @@ class Lecture:
         )
         if self.change:
             self.change(result)
-        if coach and "next_action" in result:
+        if adaptive:
+            status, prior, reason = result["observation"].split(" ", 2)
+            content = json.dumps(
+                dict(
+                    outcome="answered",
+                    assessment=status,
+                    current=result["quote"],
+                    previous=None if data["dialogue"] else prior,
+                    sources=result["sources"],
+                    action=result["next_action"],
+                    instruction=result["instruction"],
+                    reason=reason,
+                )
+            )
+        elif coach and "next_action" in result:
             content = (
                 f"[[{result['next_action']} {' '.join(map(str, result['sources']))}]]\n"
                 f"{result['quote']}\n{result['instruction']}\n{result['observation']}"

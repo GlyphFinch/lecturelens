@@ -1452,3 +1452,43 @@ def test_addressed_coaching_keeps_code_and_resolves_only_current_clauses():
     assert checked_guidance(follow, rows, turn, record)[0]["observation"]["quote"] == "Next step"
     with pytest.raises(StudyError, match="TUTOR_CITATION_MISMATCH"):
         checked_guidance(follow.replace("c1", "c2"), rows, turn, record)
+
+
+def test_adaptive_followup_switches_after_replay_and_retires_only_current_suggestion(lab):
+    store, auth, runtime, _ = lab
+    examples(lab)
+    first = remember(lab, attempt_id="answer1")
+    current = plan(
+        lab,
+        "REVIEW",
+        topic_id=first["topic_id"],
+        expected_version=1,
+        rating="Hard",
+        reflection="I still guess",
+        request_key="next",
+    )
+
+    def step(client, kind, status, instruction):
+        auth.change = lambda result: focused(
+            result,
+            observation=dict(
+                field="student_reflection", quote="c1", text=f"{status} p1 Check the condition."
+            ),
+            next_action=dict(kind=kind, text=instruction),
+        )
+        guided(lab, current, client, focus="adaptive")
+        runtime.execute(store.candidates()[0])
+        return command(lab, "GET")["turns"][-1]
+
+    assert step("start", "replay", "gap", "Listen for the first move.")["status"] == "completed"
+    assert plan(lab, "LIST")["unfinished"]["assessment"] == "gap"
+    assert step("retry", "replay", "clarify", "Listen again.")["status"] == "failed"
+    assert "replay" not in auth.requests[-1]["response_schema"]["properties"]["action"]["enum"]
+    assert (
+        step("respond", "practice", "transfer", "If the direction changes, what moves?")["status"]
+        == "completed"
+    )
+    assert "unfinished" not in plan(lab, "LIST")
+    assert detail(lab, current)["topic"]["last_rating"] == "Hard"
+    assert "I still guess" not in str(auth.requests[-1])
+    assert "I confuse directions" not in str(auth.requests[-1])

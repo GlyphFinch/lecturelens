@@ -359,7 +359,7 @@ class CourseTutor(LightTutorRuntime):
         body, image_bytes = model_input(
             messages,
             images,
-            lesson_text=bool(guided) or protocol in TEXT_PROTOCOLS,
+            lesson_text=(bool(guided) and state.get("adaptive_version") != 3) or protocol in TEXT_PROTOCOLS,
             mark_images=protocol in TEXT_PROTOCOLS and protocol != PREVIOUS,
             method_images=bool(guided),
             layout=state.get("screen_layout", False),
