@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatDurationBetween, parseApiTimestamp } from "./time";
+import { formatDurationBetween, frameClock, parseApiTimestamp } from "./time";
+
+it("distinguishes frame selections within a second and keeps the hour", () => {
+  expect([0, 73000, 73004, 73595, 3600040].map(frameClock))
+    .toEqual(["00:00", "01:13", "01:13.004", "01:13.595", "01:00:00.040"]);
+});
 
 describe("API timestamp helpers", () => {
   it("treats legacy timestamps without an offset as UTC", () => {

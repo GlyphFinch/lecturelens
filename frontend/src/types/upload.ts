@@ -42,6 +42,18 @@ export interface CompleteUploadResponse {
   fileMd5: string;
 }
 
+export interface PendingUpload {
+  uploadId: string;
+  filename: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+export interface PendingUploads {
+  items: PendingUpload[];
+  hasMore: boolean;
+}
+
 export interface SelectedUploadFile {
   file: File;
   extension: string;

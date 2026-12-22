@@ -43,9 +43,9 @@ async function submitRegister() {
   <main class="auth-page">
     <section class="auth-panel" aria-labelledby="register-title">
       <div class="auth-panel__header">
-        <p class="eyebrow">LectureLens</p>
+        <img src="/favicon.svg" width="44" height="44" alt="" />
         <h1 id="register-title">创建账号</h1>
-        <p>账号用于保存上传记录和课程处理结果。</p>
+        <p>上传你的第一堂课，边看视频边提问。</p>
       </div>
 
       <el-alert
@@ -73,7 +73,6 @@ async function submitRegister() {
             show-password
             size="large"
             type="password"
-            @keyup.enter="submitRegister"
           />
         </el-form-item>
         <p class="auth-form__rule">密码至少 8 位，并同时包含字母和数字。</p>
@@ -96,87 +95,4 @@ async function submitRegister() {
   </main>
 </template>
 
-<style scoped>
-.auth-page {
-  display: grid;
-  min-height: calc(100vh - var(--header-height));
-  padding: 52px 24px;
-  place-items: center;
-}
-
-.auth-panel {
-  display: grid;
-  gap: 22px;
-  width: min(100%, 440px);
-  padding: 34px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-low);
-}
-
-.auth-panel__header h1 {
-  margin: 9px 0 0;
-  color: var(--color-ink);
-  font-size: 29px;
-  letter-spacing: -0.03em;
-}
-
-.auth-panel__header > p:last-child {
-  margin: 10px 0 0;
-  color: var(--color-ink-soft);
-  line-height: 1.6;
-}
-
-.auth-form {
-  display: grid;
-  gap: 4px;
-}
-
-.auth-form__rule {
-  margin: -6px 0 8px;
-  color: var(--color-ink-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.auth-form__submit {
-  width: 100%;
-  margin-top: 4px;
-}
-
-.auth-panel__footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding-top: 18px;
-  border-top: 1px solid var(--color-border);
-  color: var(--color-ink-muted);
-  font-size: 14px;
-}
-
-.auth-panel__footer p {
-  margin: 0;
-}
-
-.auth-panel__footer a {
-  color: var(--color-brand-strong);
-  font-weight: 650;
-  text-decoration: none;
-}
-
-@media (max-width: 520px) {
-  .auth-page {
-    align-items: start;
-    padding: 32px 16px;
-  }
-
-  .auth-panel {
-    padding: 24px;
-  }
-
-  .auth-panel__footer {
-    flex-direction: column;
-  }
-}
-</style>
+<style scoped src="../styles/auth.css"></style>

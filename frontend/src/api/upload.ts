@@ -4,6 +4,7 @@ import type {
   CreateUploadSessionRequest,
   CreateUploadSessionResponse,
   MissingChunksResponse,
+  PendingUploads,
   UploadChunkResponse,
 } from "../types/upload";
 import type { AxiosProgressEvent } from "axios";
@@ -53,6 +54,14 @@ export async function getMissingChunks(uploadId: string): Promise<MissingChunksR
   const response = await http.get<ApiResponse<MissingChunksResponse>>(
     `/api/uploads/sessions/${encodeURIComponent(uploadId)}/missing-chunks`,
     { headers: authHeader() },
+  );
+  return unwrap(response.data);
+}
+
+export async function getPendingUploads(page: number, signal: AbortSignal): Promise<PendingUploads> {
+  const response = await http.get<ApiResponse<PendingUploads>>(
+    "/api/uploads/sessions/pending",
+    { headers: authHeader(), params: { page }, signal },
   );
   return unwrap(response.data);
 }

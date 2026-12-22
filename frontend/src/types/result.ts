@@ -7,6 +7,7 @@ export interface ApiResponse<T> {
 }
 
 export interface ResultSubtitleSegment {
+  estimatedTiming?: boolean;
   segmentIndex: number;
   startMillis: number;
   endMillis: number;
@@ -40,6 +41,7 @@ export interface QaItem {
 }
 
 export interface ResultLearningPackage {
+  excerptOnly?: boolean;
   targetLanguage: string;
   title: string;
   summary: string;

@@ -18,6 +18,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   MEDIA_PLAYBACK_FORBIDDEN: "你没有权限操作这个资源",
   UPLOAD_SESSION_NOT_FOUND: "上传任务不存在，请重新选择视频",
   UPLOAD_SESSION_NOT_COMPLETED: "视频还没有上传完成",
+  UPLOAD_ALREADY_PROCESSED: "这份视频已经提交过，请返回我的课程查看。",
   TASK_NOT_FOUND: "分析任务不存在或已被删除",
   TASK_RETRY_NOT_ALLOWED: "当前任务不能重新分析",
   TASK_INVALID_STATUS: "当前任务状态不允许这个操作",

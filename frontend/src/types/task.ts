@@ -85,6 +85,7 @@ export interface TaskListResponse {
 
 export interface CreateAnalysisTaskRequest {
   uploadId: string;
+  firstTaskOnly?: boolean;
   targetLanguage: string;
   sourceLanguage?: "auto" | "en" | "en-us" | "en-gb" | "zh" | "zh-cn" | "zh-tw";
 }

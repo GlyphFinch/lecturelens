@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useRouter } from "vue-router";
+import { Refresh, Search, VideoCamera } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   batchDeleteTasks,
@@ -17,6 +18,8 @@ import SectionPanel from "../components/ui/SectionPanel.vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
 import type { TaskSummaryResponse } from "../types/task";
 import { lastCourseLocationQuery, readLastCourseLocation } from "../components/task-detail/lastCourseLocation";
+import LearningAgenda from "../components/task-detail/LearningAgenda.vue";
+import CourseReviewLinks from "../components/task-detail/CourseReviewLinks.vue";
 import type { LastCourseLocation } from "../components/task-detail/lastCourseLocation";
 import { courseLearnable, courseStageText, workspaceLabel } from "../components/task-detail/workspace";
 import { useAuthStore } from "../stores/auth";
@@ -55,6 +58,7 @@ const failedOpeningTaskId = ref("");
 const retryingTaskId = ref("");
 const errorMessage = ref("");
 const loaded = ref(false);
+const reviewEpoch = ref(0);
 const tasks = ref<TaskSummaryResponse[]>([]);
 const savedLocations = shallowRef(new Map<string, LastCourseLocation>());
 const total = ref(0);
@@ -71,11 +75,15 @@ let latestTaskRequestVersion = 0;
 let activeLoadingRequestVersion = 0;
 let activeRefreshingRequestVersion = 0;
 
+const search = ref("");
+const keyword = computed(() => search.value.trim().toLowerCase());
 const filteredTasks = computed(() => {
-  if (activeGroup.value === "ALL") {
-    return tasks.value;
-  }
-  return tasks.value.filter((task) => getTaskStatusGroup(task.status) === activeGroup.value);
+  return tasks.value.filter(task => {
+    if (activeGroup.value !== "ALL" && getTaskStatusGroup(task.status) !== activeGroup.value) return false;
+    const demo = round3Course.value;
+    const title = demo?.taskId === task.taskId ? demo.title : courseTitle(task);
+    return title.toLowerCase().includes(keyword.value);
+  });
 });
 const courseCards = computed(() => filteredTasks.value.map(task => ({
   task,
@@ -84,9 +92,18 @@ const courseCards = computed(() => filteredTasks.value.map(task => ({
   demo: round3Course.value?.taskId === task.taskId ? round3Course.value : undefined,
 })));
 
+const agendaScope = computed(() => tasks.value
+  .filter(task => courseLearnable(task.status, task.learningReady) && task.taskId !== round3Course.value?.taskId)
+  .map(task => task.taskId));
+const agendaTitles = computed(() => new Map(courseCards.value.map(({ task, title }) => [task.taskId, title])));
+function openPlan(id: string) {
+  const task = filteredTasks.value.find(t => t.taskId === id);
+  if (task && agendaScope.value.includes(id)) void openTask(task, "plan");
+}
+
 const emptyLibrary = computed(() => loaded.value && !errorMessage.value && total.value === 0);
 const featuredCourse = computed(() => {
-  if (page.value !== 1 || batchMode.value || activeGroup.value !== "ALL") return undefined;
+  if (keyword.value || page.value !== 1 || batchMode.value || activeGroup.value !== "ALL") return undefined;
   const resumed = courseCards.value.reduce<(typeof courseCards.value)[number] | undefined>((latest, card) => {
     if (!card.location) return latest;
     return !latest || (card.location.visitedAt ?? 0) > (latest.location?.visitedAt ?? 0) ? card : latest;
@@ -151,7 +168,7 @@ watch(hasRunningTasks, (nextValue) => {
   }
 });
 
-watch(activeGroup, () => {
+watch([activeGroup, keyword], () => {
   selectedTaskIds.value = new Set();
 });
 
@@ -180,6 +197,7 @@ async function loadTasks(options: { silent?: boolean } = {}) {
     if (activeGroup.value !== "ALL" && filterCounts.value[activeGroup.value] === 0) {
       activeGroup.value = "ALL";
     }
+    if (loaded.value && !options.silent) reviewEpoch.value++;
     loaded.value = true;
     reconcileSelection();
   } catch (error) {
@@ -197,6 +215,7 @@ async function loadTasks(options: { silent?: boolean } = {}) {
 
 function changePage(next: number) {
   if (next < 1 || next > pageCount.value || deleting.value || loading.value) return;
+  search.value = "";
   page.value = next;
   selectedTaskIds.value = new Set();
   tasks.value = [];
@@ -341,7 +360,8 @@ function stopAutoRefresh() {
 const lessonClock = (time: number) => formatMillisToClock(time).replace(/^00:/, "");
 
 function lastLocationText(location: LastCourseLocation): string {
-  return `上次停在：${workspaceLabel(location.view)} · 视频 ${formatMillisToClock(location.at)}`;
+  const label = location.view === "tutor" ? "对话" : location.view === "agent" ? "练习" : workspaceLabel(location.view);
+  return `上次停在：${label} · 视频 ${formatMillisToClock(location.at)}`;
 }
 
 function refreshSavedLocations() {
@@ -355,7 +375,7 @@ function refreshSavedLocations() {
   savedLocations.value = locations;
 }
 
-async function openTask(task: TaskSummaryResponse) {
+async function openTask(task: TaskSummaryResponse, review?: "pending" | "mistakes" | "cards" | "check" | "plan") {
   if (openingTaskId.value) return;
   openingTaskId.value = task.taskId;
   failedOpeningTaskId.value = "";
@@ -373,7 +393,10 @@ async function openTask(task: TaskSummaryResponse) {
     const course = round3Course.value;
     const query = location ? lastCourseLocationQuery(location)
       : course?.taskId === task.taskId ? { at: String(course.positionMs) } : undefined;
-    await router.push({ path: `/tasks/${encodeURIComponent(task.taskId)}`, query });
+    await router.push({
+      path: `/tasks/${encodeURIComponent(task.taskId)}`,
+      query: review ? { at: query?.at, view: review === "pending" ? "notes" : review === "cards" ? "flashcards" : review === "plan" ? "plan" : "agent", review } : query,
+    });
   } finally {
     openingTaskId.value = "";
   }
@@ -536,7 +559,6 @@ function formatTime(value: string | null): string {
   <main class="task-list-page page-container">
     <PageHeading
       title="我的课程"
-      description="看课时遇到疑问，就从那一段问起。"
     >
       <template v-if="!emptyLibrary" #actions>
         <RouterLink class="upload-link" to="/upload"><span aria-hidden="true">＋</span> 上传视频</RouterLink>
@@ -551,7 +573,9 @@ function formatTime(value: string | null): string {
           </el-radio-button>
         </el-radio-group>
         <div class="task-list-toolbar__actions">
-          <el-button text :loading="loading || refreshing" :disabled="deleting" @click="loadTasks()">刷新</el-button>
+          <el-input v-if="!emptyLibrary" v-model="search" clearable :disabled="deleting" :prefix-icon="Search"
+            class="library-search" aria-label="搜索本页课程" :placeholder="pageCount > 1 ? '搜索本页课程' : '搜索课程'" />
+          <el-button :icon="Refresh" text :loading="loading || refreshing" :disabled="deleting" @click="loadTasks()">刷新</el-button>
           <el-button v-if="batchMode" :disabled="deleting" @click="exitBatchMode">退出批量管理</el-button>
           <el-dropdown trigger="click" :disabled="deleting" @command="selectLibraryAction">
             <el-button :disabled="deleting">更多操作 <span aria-hidden="true">⌄</span></el-button>
@@ -587,6 +611,11 @@ function formatTime(value: string | null): string {
         type="error"
       />
 
+      <LearningAgenda v-if="!batchMode && !errorMessage && authStore.user?.userId && agendaScope.length"
+        :user-id="authStore.user.userId" :courses="agendaScope" :titles="agendaTitles" :refresh-epoch="reviewEpoch"
+        :disabled="!!openingTaskId || deleting || loading" :partial="pageCount > 1 || !!keyword || activeGroup !== 'ALL'"
+        @open="openPlan" />
+
       <div v-if="loading && tasks.length === 0" role="status">
         <span>正在加载课程…</span>
         <el-skeleton :rows="4" animated aria-hidden="true" />
@@ -595,10 +624,10 @@ function formatTime(value: string | null): string {
         v-else-if="loaded && !errorMessage && filteredTasks.length === 0"
         :class="{ 'library-empty': emptyLibrary }"
         :title="emptyLibrary ? '还没有课程视频' : '当前列表没有符合条件的课程'"
-        :description="emptyLibrary ? '上传第一段课程视频，开始学习。' : '试试查看全部课程。'"
+        :description="emptyLibrary ? '上传第一段课程视频，开始学习。' : keyword ? '试试其他课程名称，或清除筛选条件。' : '试试查看全部课程。'"
       >
         <RouterLink v-if="emptyLibrary" class="upload-link" to="/upload"><span aria-hidden="true">＋</span> 上传视频</RouterLink>
-        <el-button v-else @click="activeGroup = 'ALL'">查看全部课程</el-button>
+        <el-button v-else @click="activeGroup = 'ALL'; search = ''">查看全部课程</el-button>
       </EmptyState>
 
       <div v-else-if="filteredTasks.length" class="task-list">
@@ -629,7 +658,9 @@ function formatTime(value: string | null): string {
           <div class="course-item__summary">
             <div class="course-item__title-row">
               <div>
-                <p v-if="!demo && featuredCourse?.task.taskId === task.taskId" class="course-item__last">{{ location ? '上次学习' : '可以开始学习' }}</p>
+                <p v-if="!demo && location && featuredCourse?.task.taskId === task.taskId" class="course-item__last">
+                  <VideoCamera width="18" aria-hidden="true" /> 上次学习
+                </p>
                 <p v-if="demo" class="demo-course-series">{{ demo.series }}</p>
                 <h2 class="course-item__name" :title="demo?.title || title">{{ demo?.title || title }}</h2>
                 <p v-if="demo">{{ demo.description }}</p>
@@ -657,29 +688,6 @@ function formatTime(value: string | null): string {
             <p v-if="failedOpeningTaskId === task.taskId" class="course-item__failure" role="alert">
               暂时无法确认登录账号，请重试打开课程。
             </p>
-
-            <details v-if="!demo" class="course-item__technical">
-              <summary>材料信息与编号</summary>
-            <dl class="course-item__meta">
-              <div>
-                <dt>课程语言</dt>
-                <dd>{{ task.targetLanguage }}</dd>
-              </div>
-              <div>
-                <dt>创建时间</dt>
-                <dd>{{ formatTime(task.createdAt) }}</dd>
-              </div>
-              <div>
-                <dt>最近更新</dt>
-                <dd>{{ formatTime(task.updatedAt) }}</dd>
-              </div>
-            </dl>
-
-              <div>
-                <code :title="task.taskId">{{ shortenTaskId(task.taskId) }}</code>
-                <button type="button" @click="copyTaskId(task.taskId)">复制编号</button>
-              </div>
-            </details>
           </div>
 
           <div class="course-item__actions">
@@ -696,6 +704,36 @@ function formatTime(value: string | null): string {
               重新处理
             </el-button>
           </div>
+
+          <!-- Keep the primary action stationary while review counts load. -->
+          <div class="course-item__support">
+            <CourseReviewLinks v-if="!batchMode && authStore.user?.userId && courseLearnable(task.status, task.learningReady)"
+              :refresh-epoch="reviewEpoch"
+              :task-id="task.taskId" :user-id="authStore.user.userId" :disabled="!!openingTaskId"
+              :featured="featuredCourse?.task.taskId === task.taskId" @open="openTask(task, $event)" />
+            <details v-if="!demo" class="course-item__technical">
+              <summary>材料信息与编号</summary>
+              <dl class="course-item__meta">
+                <div>
+                  <dt>课程语言</dt>
+                  <dd>{{ task.targetLanguage }}</dd>
+                </div>
+                <div>
+                  <dt>创建时间</dt>
+                  <dd>{{ formatTime(task.createdAt) }}</dd>
+                </div>
+                <div>
+                  <dt>最近更新</dt>
+                  <dd>{{ formatTime(task.updatedAt) }}</dd>
+                </div>
+              </dl>
+
+              <div>
+                <code :title="task.taskId">{{ shortenTaskId(task.taskId) }}</code>
+                <button type="button" @click="copyTaskId(task.taskId)">复制编号</button>
+              </div>
+            </details>
+          </div>
         </article>
       </div>
 
@@ -709,25 +747,45 @@ function formatTime(value: string | null): string {
 </template>
 
 <style scoped>
-.task-list-page { display: grid; gap: 20px; padding-block: 36px 64px; }
-.task-list-page .course-library { display: grid; gap: 16px; border: 0; padding: 0; background: transparent; box-shadow: none; }
+.task-list-page { max-width: 1160px; display: grid; gap: 20px; padding-block: 36px 64px; }
+.task-list-page .course-library { display: grid; min-width: 0; gap: 16px; border: 0; padding: 0; background: transparent; box-shadow: none; }
 .upload-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding-inline: 16px; border-radius: var(--radius-md); background: var(--color-brand); color: white; text-decoration: none; font-weight: 650; }
 .upload-link:hover { background: var(--color-brand-strong); }
 .library-empty { border-radius: var(--radius-lg); border-style: solid; background: var(--color-surface); }
 .task-list-toolbar, .batch-management, .task-list-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.task-list-toolbar { padding-block: 8px; border-block: 1px solid var(--color-border); }
+.task-list-toolbar { padding-block: 0 14px; border-bottom: 1px solid var(--color-border); }
 .task-list-toolbar__filters { display: flex; flex-wrap: wrap; gap: 4px; }
-.task-list-toolbar__filters :deep(.el-radio-button__inner) { border: 1px solid transparent; border-radius: var(--radius-md); padding: 10px 12px; background: transparent; }
-.task-list-toolbar__filters :deep(.is-active .el-radio-button__inner) { border-color: var(--color-border); color: var(--color-brand-strong); background: var(--color-brand-soft); box-shadow: none; }
+.task-list-toolbar .task-list-toolbar__filters :deep(.el-radio-button .el-radio-button__inner) { border: 1px solid transparent; border-radius: var(--radius-md); padding: 10px 12px; background: transparent; }
+.task-list-toolbar .task-list-toolbar__filters :deep(.el-radio-button.is-active .el-radio-button__inner) { border-color: transparent; color: var(--color-brand-strong); background: #e3ecff; font-weight: 670; box-shadow: none; }
 .task-list-toolbar__filters :deep(input:focus-visible + span) { outline: 2px solid var(--color-brand); outline-offset: 2px; }
 .task-list-toolbar__actions, .batch-management__actions, .course-item__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.task-list-toolbar__actions { align-items: center; }
+.library-search { width: 210px; }
+.library-search :deep(.el-input__wrapper) { height: 38px; border-radius: 10px; }
 .task-list-page :deep(.el-button + .el-button) { margin-inline-start: 0; }
 .batch-management { padding: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
 .auto-refresh-note, .task-list-pagination p, .course-item__selection small { margin: 0; color: var(--color-ink-soft); font-size: 13px; }
-.task-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
+.task-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(318px, 100%), 1fr)); gap: 16px; }
 .course-item { display: flex; flex-direction: column; min-width: 0; gap: 16px; padding: 20px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.course-item.is-featured { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; grid-column: 1 / -1; gap: 20px 36px; min-height: 178px; padding: clamp(18px, 3vw, 32px); border-color: var(--color-border-strong); border-inline-start: 5px solid var(--color-brand); background: var(--color-brand-soft); }
-.is-featured .course-item__name { font-size: clamp(22px, 3.2vw, 32px); letter-spacing: -.025em; }
+.course-item { box-shadow: var(--shadow-low); transition: box-shadow .2s, border-color .2s; }
+.course-item:focus-within, .course-item:hover { box-shadow: var(--shadow-float); border-color: var(--color-border-strong); }
+.course-item.is-featured { grid-column: 1 / -1; align-items: start; justify-content: center; gap: 20px; padding: clamp(22px, 3vw, 34px); }
+@media (min-width: 641px) {
+  .course-item.is-featured:not(.is-demo-course) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 24px;
+    row-gap: 14px;
+  }
+  .is-featured .course-item__selection { grid-column: 1 / -1; }
+}
+.is-featured .course-item__last { display: flex; align-items: center; gap: 7px; }
+.course-item__actions .el-button { min-height: 38px; }
+.course-item__actions .el-button--primary { padding-inline: 20px; }
+.course-item:not(.is-featured) .el-button--primary { background: var(--color-brand-soft); border-color: transparent; color: var(--color-brand-strong); box-shadow: none; }
+.course-item:not(.is-featured) .el-button--primary:hover { border-color: currentColor; }
+.is-featured .course-item__name { font-size: clamp(21px, 2.2vw, 26px); letter-spacing: -.025em; }
 .is-featured .course-item__title-row { justify-content: flex-start; }
 .is-featured .course-item__title-row > div { flex: 0 1 auto; }
 .is-featured .course-item__actions { margin-top: 0; }
@@ -749,19 +807,32 @@ function formatTime(value: string | null): string {
 .course-item__technical div { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .course-item__technical dd { margin: 0; }
 .course-item__technical button { border: 0; padding: 4px; background: transparent; color: var(--color-brand-strong); cursor: pointer; }
-.course-item__actions { margin-top: auto; }
+.course-item__support { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-width: 0; }
+.is-featured .course-item__support, .is-demo-course .course-item__support { grid-column: 1 / -1; width: 100%; }
+.course-item__support:not(:has(details, .review-links:not(:empty))) { display: none; }
+.course-item__support .review-links { min-width: 0; }
+.course-item__support .course-item__technical { min-width: 0; }
+.course-item__actions { margin-top: 0; }
+.course-item:not(.is-featured):not(.is-demo-course) .course-item__support { margin-top: auto; }
 .task-list-pagination { justify-content: flex-start; }
 
 @media (max-width: 640px) {
   .task-list-page { padding-top: 24px; gap: 16px; }
   .task-list { grid-template-columns: 1fr; }
   .course-item { padding: 16px; }
-  .course-item.is-featured { grid-template-columns: 1fr; gap: 10px; }
-  .task-list-page :deep(.el-button), .task-list-toolbar__filters :deep(.el-radio-button__inner) { min-height: 44px; }
+  .course-item.is-featured { gap: 12px; padding: 18px; }
+  .course-item.is-featured .course-item__actions, .course-item.is-featured .el-button--primary { width: 100%; }
+  .task-list-page :deep(.page-heading) { flex-direction: row; align-items: center; }
+  .task-list-page :deep(.page-heading__actions) { width: auto; }
+  .task-list-toolbar__actions { width: 100%; gap: 4px; }
+  .library-search { flex: 1; min-width: 105px; }
+  .task-list-toolbar__actions :deep(.el-button) { padding-inline: 8px; }
+  .task-list-page :deep(.el-button), .task-list-toolbar .task-list-toolbar__filters :deep(.el-radio-button .el-radio-button__inner) { min-height: 44px; }
   .course-item__technical summary { display: list-item; padding-block: 12px; }
 }
 
-.course-item.is-demo-course { display: grid; grid-template-columns: minmax(240px, 38%) minmax(0, 1fr); align-items: center; gap: 20px; }
+.course-item.is-demo-course { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(240px, 38%) minmax(0, 1fr); align-items: center; gap: 20px; }
+.is-demo-course .course-item__selection { grid-column: 1 / -1; }
 .course-cover { width: 100%; height: auto; display: block; border-radius: 12px; grid-row: span 2; }
 .demo-course-series { color: var(--color-brand); font-size: 13px; font-weight: 650; }
 @media (max-width: 680px) {

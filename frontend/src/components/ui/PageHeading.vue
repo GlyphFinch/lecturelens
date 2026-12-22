@@ -30,7 +30,7 @@ defineProps<{
 .page-heading h1 {
   margin: 0;
   color: var(--color-ink);
-  font-size: clamp(26px, 3vw, 38px);
+  font-size: clamp(25px, 2.6vw, 32px);
   font-weight: 720;
   letter-spacing: -0.035em;
   line-height: 1.12;

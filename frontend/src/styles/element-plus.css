@@ -1,14 +1,15 @@
 :root {
   --el-color-primary: var(--color-brand);
-  --el-color-primary-light-3: #57917e;
-  --el-color-primary-light-5: #82ac9e;
-  --el-color-primary-light-7: #b7d0c7;
-  --el-color-primary-light-8: #d2e1dc;
+  --el-color-primary-light-3: #2150ce;
+  --el-color-primary-light-5: #83a3f5;
+  --el-color-primary-light-7: #b9ceff;
+  --el-color-primary-light-8: #d3e1ff;
   --el-color-primary-light-9: var(--color-brand-soft);
   --el-color-primary-dark-2: var(--color-brand-strong);
+  --el-text-color-placeholder: var(--color-ink-muted);
   --el-border-radius-base: var(--radius-sm);
   --el-border-color: var(--color-border);
-  --el-border-color-light: #e8ece9;
+  --el-border-color-light: #e9eef7;
   --el-fill-color-light: var(--color-surface-subtle);
   --el-text-color-primary: var(--color-ink);
   --el-text-color-regular: var(--color-ink-soft);
@@ -33,7 +34,7 @@
 }
 
 .el-input__wrapper.is-focus {
-  box-shadow: 0 0 0 2px var(--color-brand) inset;
+  box-shadow: 0 0 0 1px var(--color-brand) inset, var(--focus-ring);
 }
 
 .el-alert {
@@ -41,8 +42,16 @@
   border-radius: var(--radius-sm);
 }
 
+.el-alert.is-light {
+  --el-color-error: var(--color-danger);
+  --el-color-warning: var(--color-warning);
+  --el-color-info: var(--color-ink-soft);
+  --el-color-success: var(--color-success);
+  border-color: color-mix(in srgb, currentColor 24%, transparent);
+}
+
 .el-progress-bar__outer {
-  background: #e7ebe8;
+  background: #e5ebf4;
 }
 
 .el-radio-button__inner {
@@ -54,3 +63,16 @@
     min-height: 42px;
   }
 }
+
+.el-button--primary:not(.is-link, .is-text, .is-plain) {
+  --el-button-disabled-bg-color: #ebeff6;
+  --el-button-disabled-border-color: #d9e0ec;
+  --el-button-disabled-text-color: #52627b;
+  box-shadow: 0 2px 4px #2650a61c;
+}
+.el-input--large .el-input__wrapper { min-height: 46px; }
+.el-form-item__label { font-weight: 560; }
+.el-dropdown__popper, .el-message-box { --el-border-radius-base: var(--radius-md); }
+
+.el-textarea__inner { border-radius: var(--radius-md); padding: 12px 14px; font-size: 16px; line-height: 1.65; }
+.el-textarea__inner:focus { box-shadow: 0 0 0 1px var(--color-brand) inset, var(--focus-ring); }

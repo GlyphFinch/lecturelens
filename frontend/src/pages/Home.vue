@@ -1,84 +1,95 @@
 <script setup lang="ts">
+import { ref } from "vue";
+import { Right, VideoPlay, Reading, ChatDotRound, EditPen } from "@element-plus/icons-vue";
+import LessonPreview from "../components/LessonPreview.vue";
 import { entry } from "../entry";
 
+const preview = ref<InstanceType<typeof LessonPreview>>();
 const github = "https://github.com/a27497/lecturelens";
 const steps = [
-  { title: "跟着字幕看课", text: "切换原文和译文。没跟上时，点字幕旁的时间，回到老师讲解的那一秒。" },
-  { title: "顺着引用找答案", text: "问一句「为什么能排除左半边？」打开回答里的时间标记，对照原话，看看依据是否充分。" },
-  { title: "合上答案再试一次", text: "从出处选择「用这段自测」，写下自己的解释。下次先回想，再打开笔记或回看视频。" },
+  { icon: Reading, title: "跟着双语字幕看课", text: "切换原文和译文，搜索想重听的关键词。点击字幕旁的时间，就能回到老师讲解的那一秒。" },
+  { icon: ChatDotRound, title: "带着问题回看原文", text: "从没听懂的那一段提问。打开回答里的时间标记，对照老师的原话，判断解释是否有依据。" },
+  { icon: EditPen, title: "把难点变成自测题", text: "在出处选择「用这段自测」，写下自己的理解。下次先试着回想，再打开笔记或回看视频。" },
 ];
 </script>
 
 <template>
-  <main class="page-container">
+  <main>
     <section class="hero" aria-labelledby="home-title">
-      <div>
-        <p class="eyebrow">LectureLens　/　视频学习助手</p>
-        <h1 id="home-title">听到没懂的地方，<br /><span>停下来问。</span></h1>
-        <p class="intro">边看课，边提问。沿着回答里的时间标记回到原讲解，再用自己的话把这段课讲清楚。</p>
+      <div class="intro">
+        <h1 id="home-title">边看课，<span>边问 AI<svg viewBox="0 0 240 17" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M1 14Q91 -8 235 8Q245 11 230 11Q113 6 5 17Z" fill="currentColor" />
+        </svg></span></h1>
+        <p>跟着双语字幕看课，随时提问。<span>回看课程出处，用练习检验理解。</span></p>
         <div class="actions">
-          <RouterLink class="primary" :to="entry.to">{{ entry.label }}</RouterLink>
-          <a href="#product">看看怎么学</a>
+          <RouterLink class="primary" :to="entry.to">{{ entry.to === "/register" ? "开始学习" : entry.label }} <Right aria-hidden="true" /></RouterLink>
+          <button type="button" @click="preview?.start()"><VideoPlay aria-hidden="true" /> 播放示例</button>
         </div>
-        <p class="hint" v-if="entry.to === '/tasks'">合成示例课使用预设回答，无需注册或配置模型。</p>
-        <p class="hint" v-else-if="entry.to === '/demo'">公开课使用共享账号，请勿输入个人信息。</p>
-        <p class="hint" v-else>已有账号？<RouterLink to="/login">登录继续学习</RouterLink></p>
+        <small v-if="entry.to === '/tasks'">合成示例课使用预设回答，无需注册或配置模型。</small>
+        <small v-else-if="entry.to === '/demo'">公开课使用共享账号，请勿输入个人信息。</small>
       </div>
-      <figure>
-        <a href="/images/lesson-source.png" target="_blank" rel="noopener noreferrer">
-          <img src="/images/lesson-source.png" width="1440" height="900"
-            alt="放大课程工作区截图。左边是二分查找视频和双语字幕，右边是回答与课程出处。" />
-        </a>
-        <figcaption>二分查找 · 合成示例课　/　01:04 为什么能排除 21？</figcaption>
-      </figure>
+      <LessonPreview ref="preview" />
     </section>
     <section id="product" aria-label="学习方式">
-      <article v-for="(step, index) in steps" :key="step.title">
-        <span class="eyebrow">0{{ index + 1 }}</span>
+      <article v-for="step in steps" :key="step.title">
+        <component :is="step.icon" aria-hidden="true" />
         <h2>{{ step.title }}</h2>
         <p>{{ step.text }}</p>
       </article>
     </section>
     <section id="engineering" aria-labelledby="engineering-title">
       <h2 id="engineering-title">学习助手如何核对出处？</h2>
-      <p>检索服务找到候选片段后，课程服务会复查访问权、资料版本和删除状态。引用能带你找到原文，仍需你判断原文能否支持解释。</p>
-      <p>多步练习由实验性的 Study Agent 执行。它可以补读资料、提交练习并根据复核结果修订。练习与反馈取决于部署配置。个人笔记和自测只保存在此浏览器。</p>
-      <div class="actions">
-        <a :href="github + '/blob/main/docs/ARCHITECTURE.md'">系统架构</a>
-        <a :href="github + '/tree/main/eval/l4-benchmark'">真实模型评测</a>
-        <a :href="github + '/blob/main/HUMAN_ACCEPTANCE_REPORT.md#job-search-freeze'">历史验收记录</a>
+      <div>
+        <p>检索服务找到候选片段后，课程服务会复查访问权、资料版本和删除状态。引用能带你找到原文，仍需你判断原文能否支持解释。</p>
+        <p>互动示例使用预设内容。实际课程中的出题与反馈由实验性的 Study Agent 提供，取决于部署配置。个人笔记和自测只保存在此浏览器。</p>
+        <div class="links">
+          <a :href="github + '/blob/main/docs/ARCHITECTURE.md'">系统架构 ↗</a>
+          <a :href="github + '/tree/main/eval/l4-benchmark'">真实模型评测 ↗</a>
+          <a :href="github + '/blob/main/HUMAN_ACCEPTANCE_REPORT.md#job-search-freeze'">历史验收记录 ↗</a>
+        </div>
       </div>
     </section>
+    <footer>LectureLens <RouterLink to="/login">登录继续学习 →</RouterLink></footer>
   </main>
 </template>
 
 <style scoped>
+main { background: var(--color-surface); }
 section { scroll-margin-top: var(--header-height); }
-.hero { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: 5%; padding-block: clamp(48px, 6vw, 96px); }
-h1 { font-size: clamp(34px, 3.6vw, 54px); line-height: 1.3; letter-spacing: -.04em; margin: 18px 0; }
-h1 span, a { color: var(--color-brand); }
-p { color: var(--color-ink-soft); line-height: 1.8; max-width: 48em; margin: 0; }
-.intro { font-size: 18px; max-width: 24em; }
-.actions { display: flex; gap: 24px; margin-top: 26px; flex-wrap: wrap; align-items: center; }
-a { font-weight: 650; text-underline-offset: 4px; }
-.primary { text-decoration: none; background: var(--color-brand); color: white; padding: 14px 26px; border-radius: var(--radius-md); }
-.primary:hover { background: var(--color-brand-strong); }
-.hint, figcaption { margin-top: 16px; color: var(--color-ink-muted); font-size: 14px; }
-figure { margin: 0; }
-figure a { display: block; }
-img { display: block; width: 100%; height: auto; border-radius: var(--radius-lg); border: 1px solid var(--color-border); box-shadow: 0 12px 40px #28115312; }
-figcaption { text-align: center; }
-#product, #engineering { border-top: 1px solid var(--color-border-strong); padding: 46px 0; }
-#product { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6%; }
-h2 { margin: 8px 0 12px; font-size: 23px; }
-#engineering p + p { margin-top: 10px; }
-@media (max-width: 940px) {
-  .hero, #product { grid-template-columns: 1fr; gap: 32px; }
-  .hero { padding-block: 36px; }
-  h1 { font-size: clamp(30px, 8.9vw, 48px); }
-  .intro { font-size: 16px; }
-  figcaption { font-size: 12px; }
-  #product, #engineering { padding-block: 32px; }
-  .actions { gap: 16px; }
+.hero { background: linear-gradient(white 28%, #f4f7fe 72%, white); }
+.intro { text-align: center; padding: clamp(44px, 4.2vw, 72px) 18px clamp(36px, 3.5vw, 62px); }
+h1 { font-size: clamp(48px, 5.1vw, 82px); line-height: 1.22; font-weight: 800; letter-spacing: -.045em; margin: 0; }
+h1 span { position: relative; color: var(--color-brand); }
+h1 svg { position: absolute; width: 101%; height: .21em; left: 0; bottom: -.14em; color: #69abff; }
+.intro p { font-size: clamp(17px, 1.3vw, 21px); margin: 26px auto 28px; color: #344665; }
+.actions { display: flex; gap: 14px; justify-content: center; }
+.actions > * { display: flex; align-items: center; gap: 9px; border: 1px solid #d9e2ee; border-radius: 13px; color: var(--color-ink); background: #ffffffea; min-height: 50px; padding: 0 24px; font-weight: 620; box-shadow: 0 3px 6px #153f7710; cursor: pointer; }
+.actions svg { width: 20px; height: 20px; }
+.actions .primary { background: var(--color-brand); color: white; border-color: var(--color-brand); box-shadow: 0 5px 14px #1d5afe30; }
+.actions > :hover { transform: translateY(-2px); border-color: #a3bdfb; }
+.actions .primary:hover { background: var(--color-brand-strong); }
+.intro small { display: block; color: var(--color-ink-soft); margin-top: 12px; }
+#product, #engineering, footer { width: min(88%, 1072px); margin: auto; display: grid; gap: 6%; padding-block: 72px; }
+#product { grid-template-columns: repeat(3, 1fr); }
+#product svg { color: var(--color-brand); width: 29px; }
+#engineering { border-top: 1px solid var(--color-border); grid-template-columns: 1fr 2.2fr; }
+h2 { margin: 14px 0 12px; font-size: 22px; }
+#engineering h2 { margin: 0; }
+p { color: var(--color-ink-soft); line-height: 1.8; margin: 0; }
+p + p { margin-top: 10px; }
+a { text-decoration: none; font-weight: 620; color: var(--color-brand); }
+.links { display: flex; gap: 16px; margin-top: 20px; flex-wrap: wrap; font-size: 14px; }
+.links a:hover, footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
+footer { display: flex; justify-content: space-between; border-top: 1px solid var(--color-border); padding-block: 25px; font-weight: 650; }
+@media (max-width: 820px) {
+  #product, #engineering { grid-template-columns: 1fr; gap: 26px; padding-block: 40px; }
+  .intro { padding: 40px 14px 36px; }
+  h1 { font-size: clamp(36px, 10vw, 52px); }
+  .intro p span { display: block; }
+  .intro p { max-width: 21em; text-wrap: balance; margin: 20px auto 24px; font-size: 16px; }
+  .actions > * { padding: 0 15px; font-size: 15px; gap: 6px; min-height: 46px; }
+}
+@media (max-width: 580px) {
+  .intro p { max-width: 17em; }
 }
 </style>

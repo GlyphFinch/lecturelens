@@ -13,11 +13,13 @@ import TermHelp from "../components/common/TermHelp.vue";
 import VideoPlaybackCard from "../components/VideoPlaybackCard.vue";
 import PageHeading from "../components/ui/PageHeading.vue";
 import SectionPanel from "../components/ui/SectionPanel.vue";
+import PendingUploads from "../components/upload/PendingUploads.vue";
 import UploadFilePicker from "../components/upload/UploadFilePicker.vue";
 import UploadProgress from "../components/upload/UploadProgress.vue";
 import { useUploadStore } from "../stores/upload";
+import type { PendingUpload } from "../types/upload";
 import { isAuthExpiredMessage } from "../utils/errorMessage";
-import { formatFileSize } from "../utils/fileSize";
+import { formatFileSize, getFileExtension } from "../utils/fileSize";
 
 const uploadStore = useUploadStore();
 const route = useRoute();
@@ -38,15 +40,17 @@ const embeddedSubtitleStatus = ref<"none" | "loading" | "loaded" | "not_found" |
 const embeddedSubtitleMessage = ref("");
 const embeddedSubtitleRequestVersion = ref(0);
 
+const restored = ref<PendingUpload | null>(null);
 const selectedFile = computed(() => uploadStore.selected?.file ?? null);
-const extensionText = computed(() => uploadStore.selected?.extension || "未选择");
+const filename = computed(() => restored.value?.filename ?? selectedFile.value?.name ?? "");
+const extensionText = computed(() => getFileExtension(filename.value));
 const isUploadDisabled = computed(() => !uploadStore.canStart || uploadStore.isBusy);
 const isResumeDisabled = computed(() => !uploadStore.canResume || uploadStore.isBusy);
 const canPauseUpload = computed(() => uploadStore.phase === "checking" || uploadStore.phase === "uploading");
 const hasSession = computed(() => uploadStore.uploadId.length > 0);
-const completedUploadId = computed(() => uploadStore.completed?.uploadId || uploadStore.uploadId);
-const completedSizeBytes = computed(() => uploadStore.completed?.sizeBytes ?? selectedFile.value?.size ?? 0);
-const canCreateTask = computed(() => uploadStore.phase === "success" && completedUploadId.value.length > 0);
+const completedUploadId = computed(() => restored.value?.uploadId ?? uploadStore.completed?.uploadId ?? uploadStore.uploadId);
+const completedSizeBytes = computed(() => restored.value?.sizeBytes ?? uploadStore.completed?.sizeBytes ?? selectedFile.value?.size ?? 0);
+const canCreateTask = computed(() => (restored.value !== null || uploadStore.phase === "success") && completedUploadId.value.length > 0);
 const uploadStatusText = computed(() => {
   switch (uploadStore.phase) {
     case "empty":
@@ -94,6 +98,7 @@ watch(
       clearEmbeddedSubtitles();
     }
   },
+  { immediate: true },
 );
 
 onBeforeUnmount(() => {
@@ -108,6 +113,7 @@ function selectFile(file: File | null) {
 }
 
 function resetUpload() {
+  restored.value = null;
   createTaskError.value = "";
   clearUploadPlayback();
   uploadStore.reset();
@@ -231,6 +237,7 @@ function refreshUploadPreview() {
 }
 
 async function createTask() {
+  if (createTaskLoading.value || !canCreateTask.value) return;
   const uploadId = completedUploadId.value.trim();
   const language = TARGET_LANGUAGE_VALUE;
   if (!uploadId) {
@@ -245,8 +252,9 @@ async function createTask() {
   createTaskLoading.value = true;
   createTaskError.value = "";
   try {
-    const task = await createAnalysisTask({ uploadId, targetLanguage: language, sourceLanguage: sourceLanguage.value });
-    ElMessage.success("处理任务已创建，正在打开详情。");
+    const task = await createAnalysisTask({ uploadId, targetLanguage: language, sourceLanguage: sourceLanguage.value, firstTaskOnly: true });
+    if (uploadStore.uploadId === uploadId) uploadStore.reset();
+    ElMessage.success("正在打开课程。");
     await router.push(`/tasks/${encodeURIComponent(task.taskId)}`);
     window.scrollTo({ top: 0 });
   } catch (error) {
@@ -275,17 +283,18 @@ async function createTask() {
     <div class="upload-grid" :class="{ 'has-preview': canCreateTask }">
 
     <SectionPanel class="upload-workspace" title="课程文件">
+      <PendingUploads v-if="!selectedFile && !canCreateTask" @resume="restored = $event" />
       <UploadFilePicker v-if="!canCreateTask" :disabled="uploadStore.isBusy" @select="selectFile" />
 
-      <template v-if="selectedFile">
+      <template v-if="filename">
         <div class="selected-file" aria-label="已选择文件">
           <div class="selected-file__main">
-            <span>已选择</span>
-            <strong>{{ selectedFile.name }}</strong>
+            <span>{{ restored ? "已上传" : "已选择" }}</span>
+            <strong>{{ filename }}</strong>
           </div>
           <div class="selected-file__meta">
             <span>{{ extensionText.toUpperCase() }}</span>
-            <span>{{ formatFileSize(selectedFile.size) }}</span>
+            <span>{{ formatFileSize(completedSizeBytes) }}</span>
           </div>
         </div>
 
@@ -297,7 +306,8 @@ async function createTask() {
           type="error"
         />
 
-        <p v-if="uploadStore.phase === 'ready'" class="upload-receipt" role="status">文件类型已通过检查，可以开始上传。</p>
+        <p v-if="restored" class="upload-receipt" role="status">已恢复视频。请确认授课语言，无需重新上传。</p>
+        <p v-else-if="uploadStore.phase === 'ready'" class="upload-receipt" role="status">文件类型已通过检查，可以开始上传。</p>
         <UploadProgress
           v-else-if="uploadStore.selected?.isSupportedExtension"
           :phase="uploadStore.phase"
@@ -339,7 +349,7 @@ async function createTask() {
           <el-button v-if="canPauseUpload" @click="uploadStore.pauseUpload()">暂停</el-button>
           <el-button :disabled="uploadStore.isBusy" text @click="resetUpload">重新选择</el-button>
         </section>
-        <el-button v-else class="replace-upload" text @click="resetUpload">重新选择文件</el-button>
+        <el-button v-else class="replace-upload" :disabled="createTaskLoading" text @click="resetUpload">重新选择文件</el-button>
       </template>
     </SectionPanel>
 
@@ -382,27 +392,31 @@ async function createTask() {
 
       <div class="course-start">
         <div>
-          <strong>处理语言</strong>
+          <strong>课程材料</strong>
           <p>
-            将以{{ TARGET_LANGUAGE_LABEL }}处理 · {{ formatFileSize(completedSizeBytes) }}
+            {{ TARGET_LANGUAGE_LABEL }} · {{ formatFileSize(completedSizeBytes) }}
             <TermHelp term="课程处理" />
           </p>
         </div>
-        <el-select v-model="sourceLanguage" aria-label="原视频语言" style="width: 160px">
-          <el-option label="英文" value="en" />
-          <el-option label="中文" value="zh" />
-          <el-option label="自动检测" value="auto" />
-        </el-select>
+        <label class="source-language">
+          原视频语言
+          <select v-model="sourceLanguage" :disabled="createTaskLoading">
+            <option value="en">英文</option>
+            <option value="zh">中文</option>
+            <option value="auto">自动检测</option>
+          </select>
+        </label>
         <el-button :loading="createTaskLoading" type="primary" size="large" @click="createTask">
           开始处理
         </el-button>
       </div>
     </SectionPanel>
     <aside v-else class="upload-next" aria-labelledby="upload-next-title">
-      <h2 id="upload-next-title">上传后</h2>
+      <h2 id="upload-next-title">从视频到课程</h2>
       <ol>
-        <li>预览原视频并选择原视频语言。</li>
-        <li>开始处理，在课程页查看准备进度。</li>
+        <li><strong>上传视频</strong>选择本地文件，确认后开始上传。</li>
+        <li><strong>确认语言</strong>预览视频，选择老师授课时使用的语言。</li>
+        <li><strong>准备课程</strong>点击「开始处理」，在课程页查看字幕生成进度。</li>
       </ol>
     </aside>
     </div>
@@ -411,6 +425,7 @@ async function createTask() {
 
 <style scoped>
 .upload-page {
+  max-width: 1160px;
   display: grid;
   gap: 24px;
   padding-block: 32px 64px;
@@ -420,9 +435,15 @@ async function createTask() {
 .upload-grid.has-preview { grid-template-columns: minmax(250px, .7fr) minmax(0, 1.3fr); }
 .upload-workspace, .upload-confirmation { min-width: 0; box-shadow: none; }
 .upload-workspace { display: grid; gap: 16px; }
-.upload-next { padding: 20px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.upload-next { padding: 28px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .upload-next h2 { margin: 0; font-size: 18px; }
-.upload-next ol { margin-block: 8px 0; padding-inline-start: 20px; color: var(--color-ink-soft); line-height: 1.65; }
+.upload-next ol { list-style: none; counter-reset: step; margin: 24px 0 0; padding: 0; }
+.upload-next li { position: relative; counter-increment: step; padding: 0 0 24px 48px; color: var(--color-ink-muted); line-height: 1.7; font-size: 14px; }
+.upload-next li:last-child { padding-bottom: 0; }
+.upload-next li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; border-radius: 50%; width: 32px; height: 32px; background: var(--color-brand-soft); color: var(--color-brand); font-weight: 650; }
+.upload-next strong { display: block; color: var(--color-ink); margin-bottom: 4px; font-size: 16px; }
+.upload-workspace :deep(.section-panel__header) { margin: 0; }
+.upload-workspace :deep(.file-picker) { min-height: 330px; }
 .upload-receipt { margin: 0; color: var(--color-success); font-size: 14px; }
 .replace-upload { justify-self: start; }
 @media (max-width: 850px) { .upload-grid, .upload-grid.has-preview { grid-template-columns: 1fr; } }
@@ -499,11 +520,24 @@ async function createTask() {
 
 .course-start {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
   padding-top: 22px;
   border-top: 1px solid var(--color-border);
+}
+
+.source-language { display: grid; gap: 6px; color: var(--color-ink-soft); font-size: 14px; }
+.source-language select {
+  padding: 0 12px;
+  min-height: 42px;
+  min-width: 142px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  font-size: 16px;
 }
 
 .course-start strong {
@@ -524,6 +558,7 @@ async function createTask() {
 
 @media (max-width: 640px) {
   .upload-page {
+  max-width: 1160px;
     padding-block: 24px 52px;
     gap: 16px;
   }
@@ -534,6 +569,7 @@ async function createTask() {
     flex-direction: column;
   }
 
+  .source-language,
   .upload-actions,
   .upload-actions :deep(.el-button),
   .course-start :deep(.el-button) {

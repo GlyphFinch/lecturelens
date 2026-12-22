@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { Close, Menu } from "@element-plus/icons-vue";
+import { Back, Close, Expand, TopRight } from "@element-plus/icons-vue";
 import { useRoute, useRouter } from "vue-router";
 import { round3Course, round3Enabled } from "../../api/round3Demo";
 import { entry } from "../../entry";
@@ -12,6 +12,12 @@ const router = useRouter();
 const appStore = useAppStore();
 const authStore = useAuthStore();
 const mobileOpen = ref(false);
+const menuButton = ref<HTMLButtonElement>();
+function closeMenu() {
+  if (!mobileOpen.value) return;
+  mobileOpen.value = false;
+  menuButton.value?.focus();
+}
 const lessonHeader = computed(() => route.name === "task-detail" && !["classic", "continuous"].includes(String(route.query.layout)));
 const github = "https://github.com/a27497/lecturelens";
 
@@ -40,6 +46,11 @@ watch(
   },
 );
 
+function leaveHeader(event: FocusEvent) {
+  if (event.relatedTarget && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) {
+    mobileOpen.value = false;
+  }
+}
 function logout() {
   authStore.logout();
   void router.push("/");
@@ -47,11 +58,11 @@ function logout() {
 </script>
 
 <template>
-  <header class="app-header" :class="{ 'app-header--lesson': lessonHeader }">
+  <header class="app-header" @keydown.esc="closeMenu" @focusout="leaveHeader" :class="{ 'app-header--lesson': lessonHeader }">
     <div class="app-header__inner">
-      <RouterLink v-if="lessonHeader" class="lesson-header-back" to="/tasks" aria-label="返回课程库">← <span>课程库</span></RouterLink>
+      <RouterLink v-if="lessonHeader" class="lesson-header-back" to="/tasks" aria-label="返回课程库"><Back width="18" aria-hidden="true" /> <span>课程库</span></RouterLink>
       <RouterLink class="app-header__brand" :to="authStore.isAuthenticated ? '/tasks' : '/'" :aria-label="authStore.isAuthenticated ? 'LectureLens 我的课程' : 'LectureLens 首页'">
-        <span class="lesson-logo" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v13"/></svg></span>{{ appStore.appName }}
+        <img class="lesson-logo" src="/favicon.svg" width="36" height="36" alt="" />{{ appStore.appName }}
       </RouterLink>
 
       <span v-if="lessonHeader && round3Course && round3Course.taskId === route.params.taskId" class="lesson-header-series">{{ round3Course.series }}</span>
@@ -60,9 +71,10 @@ function logout() {
           <RouterLink v-for="item in navItems" :key="item.to" :to="item.to">{{ item.label }}</RouterLink>
         </template>
         <template v-else>
-          <a href="/#product">学习方式</a>
-          <a href="/#engineering">工程设计</a>
-          <a :href="github" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <RouterLink to="/#preview">互动示例</RouterLink>
+          <RouterLink to="/#product">学习方式</RouterLink>
+          <RouterLink to="/#engineering">技术原理</RouterLink>
+          <a :href="github" target="_blank" rel="noopener noreferrer">GitHub <TopRight width="14" aria-hidden="true" /></a>
         </template>
       </nav>
 
@@ -81,7 +93,7 @@ function logout() {
       </div>
 
       <button
-        v-if="!lessonHeader" class="app-header__menu-button"
+        v-if="!lessonHeader" ref="menuButton" class="app-header__menu-button"
         type="button"
         :aria-expanded="mobileOpen"
         aria-controls="mobile-navigation"
@@ -90,18 +102,20 @@ function logout() {
       >
         <el-icon :size="20">
           <Close v-if="mobileOpen" />
-          <Menu v-else />
+          <Expand v-else />
         </el-icon>
       </button>
     </div>
 
-    <nav v-if="mobileOpen" id="mobile-navigation" class="app-header__mobile" aria-label="移动端导航">
+    <div v-if="mobileOpen" class="menu-scrim" aria-hidden="true" @click="closeMenu" />
+    <nav v-if="mobileOpen" @click="mobileOpen = false" id="mobile-navigation" class="app-header__mobile" aria-label="移动端导航">
       <template v-if="authStore.isAuthenticated">
         <RouterLink v-for="item in navItems" :key="item.to" :to="item.to">{{ item.label }}</RouterLink>
       </template>
       <template v-else>
-        <a href="/#product">学习方式</a>
-        <a href="/#engineering">工程设计</a>
+        <RouterLink to="/#preview">互动示例</RouterLink>
+        <RouterLink to="/#product">学习方式</RouterLink>
+        <RouterLink to="/#engineering">技术原理</RouterLink>
         <a :href="github" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
       </template>
       <template v-if="authStore.isAuthenticated">
@@ -122,7 +136,7 @@ function logout() {
   z-index: 30;
   top: 0;
   border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: rgb(255 255 255 / 92%);
   backdrop-filter: blur(12px);
 }
 
@@ -130,7 +144,7 @@ function logout() {
   display: grid;
   grid-template-columns: minmax(130px, 1fr) auto minmax(130px, 1fr);
   align-items: center;
-  width: min(calc(100% - 48px), 1360px);
+  width: min(calc(100% - 9vw), var(--content-width));
   height: var(--header-height);
   margin: 0 auto;
 }
@@ -141,9 +155,9 @@ function logout() {
   gap: 8px;
   justify-self: start;
   color: var(--color-ink);
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 760;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.045em;
   text-decoration: none;
 }
 
@@ -151,7 +165,7 @@ function logout() {
 .app-header__account {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 32px;
 }
 
 .app-header__nav a,
@@ -163,18 +177,18 @@ function logout() {
   text-decoration: none;
 }
 
-.app-header__nav a.router-link-active {
+.app-header__nav a.router-link-active:not([href*="#"]) {
   color: var(--color-ink);
   font-weight: 720;
 }
 
 .app-header__account {
   justify-self: end;
-  gap: 14px;
+  gap: 24px;
 }
 
 .app-header__email {
-  max-width: 180px;
+  max-width: 14vw;
   color: var(--color-ink-muted);
   font-size: 13px;
   overflow: hidden;
@@ -192,10 +206,10 @@ function logout() {
 .app-header__register {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
-  padding: 0 15px;
+  min-height: 38px;
+  padding: 0 18px;
   border-radius: var(--radius-sm);
-  background: var(--color-ink);
+  background: var(--color-brand);
   color: #ffffff;
   font-size: 14px;
   font-weight: 650;
@@ -204,11 +218,12 @@ function logout() {
 }
 
 .app-header__menu-button,
+.menu-scrim,
 .app-header__mobile {
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .app-header__inner {
     grid-template-columns: 1fr auto;
     width: min(calc(100% - 32px), 1360px);
@@ -254,7 +269,7 @@ function logout() {
     text-decoration: none;
   }
 
-  .app-header__mobile a.router-link-active {
+  .app-header__mobile a.router-link-active:not([href*="#"]) {
     background: var(--color-brand-soft);
     color: var(--color-brand-strong);
   }
@@ -279,17 +294,28 @@ function logout() {
 
 .app-header--lesson .app-header__inner { display: flex; gap: 26px; width: min(var(--content-width), calc(100% - 96px)); }
 .app-header--lesson .app-header__brand { order: -1; }
-.lesson-logo { display: inline-grid; width: 31px; height: 31px; place-items: center; background: var(--color-brand); color: white; border-radius: 9px; }
 .lesson-header-series { border-inline-start: 1px solid var(--color-border); padding-inline-start: 18px; font-size: 14px; color: var(--color-ink-soft); }
-.lesson-header-back { font-size: 14px; color: var(--color-ink-soft); text-decoration: none; }
+.lesson-header-back { display: inline-flex; justify-content: center; align-items: center; gap: 6px; border-radius: 10px; min-height: 44px; font-size: 14px; color: var(--color-ink-soft); text-decoration: none; }
 .demo-badge { color: var(--color-ink-soft); font-size: 12px; white-space: nowrap; }
-.demo-badge::before { content: '●'; margin-inline-end: 6px; color: #8b70b7; font-size: 9px; vertical-align: 1px; }
+.demo-badge::before { content: '●'; margin-inline-end: 6px; color: var(--color-brand); font-size: 9px; vertical-align: 1px; }
 .app-header--lesson .demo-badge { margin-inline-start: auto; }
 .app-header:not(.app-header--lesson) .app-header__inner:has(.demo-badge) { display: flex; justify-content: space-between; gap: 10px; }
 @media (max-width: 1024px) {
   .app-header--lesson .app-header__inner { height: var(--lesson-mobile-header-height); width: min(720px, calc(100% - 28px)); gap: 12px; }
   .app-header--lesson .app-header__brand { order: 0; font-size: 16px; }
-  .app-header--lesson .lesson-logo { width: 26px; height: 26px; border-radius: 7px; }
+  .app-header--lesson .lesson-logo { width: 29px; height: 29px; }
+  .lesson-header-back { flex: none; width: 44px; margin-inline: -11px -6px; }
+  .lesson-header-back:active { background: var(--color-brand-soft); }
   .lesson-header-back span, .lesson-header-series { display: none; }
+}
+.app-header__nav a { display: inline-flex; align-items: center; gap: 3px; min-height: 40px; }
+.app-header__nav a:hover, .app-header__text-button:hover, .lesson-header-back:hover, .app-header__login:hover { color: var(--color-brand); }
+.app-header__register:hover { background: var(--color-brand-strong); }
+.app-header__mobile { position: absolute; inset: 100% 0 auto; box-shadow: var(--shadow-float); max-height: calc(100dvh - var(--header-height)); overflow: auto; }
+@media (max-width: 900px) {
+  .menu-scrim { display: block; position: absolute; top: 100%; width: 100%; height: calc(100dvh - var(--header-height)); background: #11213b33; }
+  .app-header__menu-button { border: 0; background: transparent; }
+  .app-header__brand { font-size: 19px; }
+  .lesson-logo { width: 31px; height: 31px; }
 }
 </style>

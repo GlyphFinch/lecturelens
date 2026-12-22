@@ -4,6 +4,14 @@ import { useAuthStore } from "../stores/auth";
 
 export const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, from, saved) {
+    if (to.name === "home" && ["#preview", "#product", "#engineering"].includes(to.hash)) {
+      return { el: to.hash, top: document.querySelector("header")?.offsetHeight ?? 0 };
+    }
+    // Playback coordinates and learning tabs manage their own scroll and focus.
+    if (to.path === from.path && to.hash === from.hash) return false;
+    return saved ?? { top: 0 };
+  },
   routes: [
     { path: "/admin/settings/models", name: "admin-models", component: () => import("../views/AdminModelManagementView.vue"), meta: { requiresAuth: true, requiresAdmin: true } },
     { path: "/demo", name: "recruiter-demo", component: () => import("../views/RecruiterDemoView.vue") },

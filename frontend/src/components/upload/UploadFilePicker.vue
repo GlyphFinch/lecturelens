@@ -68,16 +68,16 @@ function handleDrop(event: DragEvent) {
   min-height: 260px;
   padding: 44px 28px;
   place-content: center;
-  border: 1px dashed var(--color-border-strong);
+  border: 1px dashed #9ab4dd;
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
+  background: #f6f9ff;
   text-align: center;
   transition:
     border-color 160ms ease,
     background-color 160ms ease;
 }
 
-.file-picker.is-dragging {
+.file-picker.is-dragging, .file-picker:focus-within {
   border-color: var(--color-brand);
   background: var(--color-brand-soft);
 }
@@ -87,6 +87,11 @@ function handleDrop(event: DragEvent) {
 }
 
 .file-picker__icon {
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+  background: white;
+  box-shadow: var(--shadow-float);
   color: var(--color-brand);
 }
 
@@ -142,12 +147,14 @@ function handleDrop(event: DragEvent) {
   padding: 0 18px;
   border: 1px solid var(--color-brand);
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-brand-strong);
+  background: var(--color-brand);
+  color: white;
   cursor: pointer;
   font-size: 14px;
   font-weight: 680;
 }
+
+.file-picker__button:not(.is-disabled):hover { background: var(--color-brand-strong); }
 
 .file-picker__button:focus-within {
   outline: 2px solid var(--color-brand);

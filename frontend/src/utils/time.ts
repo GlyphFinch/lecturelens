@@ -12,6 +12,13 @@ export function formatMillisToClock(milliseconds: number): string {
   return formatSecondsToClock(milliseconds / 1000);
 }
 
+// Different states of a demonstration can share a single whole second.
+export function frameClock(milliseconds: number): string {
+  const clock = formatMillisToClock(milliseconds).replace(/^00:/, "");
+  const fraction = Math.trunc(milliseconds) % 1000;
+  return fraction ? clock + "." + String(fraction).padStart(3, "0") : clock;
+}
+
 export function formatMillisRange(startMillis: number, endMillis: number): string {
   return `${formatMillisToClock(startMillis)} - ${formatMillisToClock(endMillis)}`;
 }

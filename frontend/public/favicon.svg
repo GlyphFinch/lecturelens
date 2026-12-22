@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="LectureLens">
-  <rect width="64" height="64" rx="14" fill="#173f35"/>
-  <path d="M18 15v29h19v6H12V15z" fill="#f5f0df"/>
-  <circle cx="42" cy="27" r="10" fill="none" stroke="#d6a75c" stroke-width="5"/>
-  <path d="m49 34 8 8" stroke="#d6a75c" stroke-width="5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs><linearGradient id="sky" x2=".8" y2="1"><stop stop-color="#60baff"/><stop offset="1" stop-color="#2554eb"/></linearGradient></defs>
+  <path d="M2 10q0-3 3-2l13 5v23L4 30q-2-1-2-3z" fill="url(#sky)"/>
+  <path d="M21 13 35 7q3-1 3 2v18q0 2-2 3l-15 6z" fill="#2456ec"/>
+  <path d="M11 3 21 7v23l-10-5z" fill="#609fff"/>
+  <path d="M16 13.4q0-1.4 1.3-.7l10.1 6.4q1 .8 0 1.6l-10.1 6.4q-1.3.7-1.3-.7z" fill="white"/>
 </svg>

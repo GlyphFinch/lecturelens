@@ -21,7 +21,7 @@ withDefaults(
   min-height: 26px;
   padding: 0 9px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: 20px;
   background: var(--color-surface-subtle);
   color: var(--color-ink-soft);
   font-size: 12px;
@@ -29,6 +29,9 @@ withDefaults(
   white-space: nowrap;
 }
 
+.status-badge::before {
+  content: ""; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor;
+}
 .status-badge--progress {
   background: var(--color-brand-soft);
   color: var(--color-brand-strong);
