@@ -53,6 +53,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -280,8 +282,20 @@ class TaskResultServiceTest {
         when(aiCallRecordService.listByTask("task_1", 42L)).thenReturn(List.of());
     }
 
-    @Test
-    void ownerCanReadAggregatedResultWithoutSensitiveFields() {
+    @ParameterizedTest
+    @CsvSource({"ESTIMATED,true", "SILENCE_SPLIT,true", "AUDIO_CLIP,true", "ASR,false", "EMBEDDED_SUBTITLE,false",
+        ",true"})
+    void distinguishesReadingEstimatesFromTimedWordsAndEmbeddedCues(String source, boolean estimated) {
+        stubEmptyResultDependencies();
+        when(subtitleSegmentQueryService.listByTaskId("task_1", 42L)).thenReturn(List.of(
+            new SubtitleSegmentView("task_1", 0, 0L, 1000L, "en", "Hello", "asr", time(1), time(2), source)));
+        var result = service.getResult("task_1", "Bearer access-token");
+        assertThat(result.subtitles().getFirst().estimatedTiming()).isEqualTo(estimated);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"mock-llm,false", "course-excerpts,true"})
+    void ownerCanReadAggregatedResultWithoutSensitiveFields(String provider, boolean excerptOnly) {
         when(analysisTaskMapper.selectByIdAndUserId("task_1", 42L)).thenReturn(task("task_1", 42L));
         when(subtitleSegmentQueryService.listByTaskId("task_1", 42L))
             .thenReturn(List.of(new SubtitleSegmentView(
@@ -318,7 +332,7 @@ class TaskResultServiceTest {
                 "[{\"index\":1,\"text\":\"Point\"}]",
                 "[{\"term\":\"API\",\"definition\":\"Interface\",\"translation\":\"接口\"}]",
                 "[{\"question\":\"Q?\",\"answer\":\"A\"}]",
-                "mock-llm",
+                provider,
                 "v1",
                 time(1),
                 time(2)
@@ -369,6 +383,7 @@ class TaskResultServiceTest {
         assertThat(response.subtitles()).extracting("sourceText").containsExactly("hello");
         assertThat(response.translations()).extracting("translatedText").containsExactly("你好");
         assertThat(response.learningPackage()).isNotNull();
+        assertThat(response.learningPackage().excerptOnly()).isEqualTo(excerptOnly);
         assertThat(response.learningPackage().keyPoints()).extracting("text").containsExactly("Point");
         assertThat(response.learningPackage().glossary()).extracting("term").containsExactly("API");
         assertThat(response.learningPackage().qa()).extracting("question").containsExactly("Q?");

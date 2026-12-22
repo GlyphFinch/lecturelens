@@ -102,4 +102,50 @@ class SubtitleTranslationPromptFactoryTest {
         segment.setText(text);
         return segment;
     }
+
+    @Test
+    void readsOnlyImmediateNeighboursWithinSourceBudgetAndKeepsOutputScope() {
+        var rows = List.of(segment(0, "unrelated"), segment(1, "previous"), segment(2, "current"), segment(3, "next"));
+        var batch = List.of(rows.get(2));
+        var scoped = command("en", "zh-CN").withContext(rows, 19);
+        var request = SubtitleTranslationPromptFactory.buildAlignedBatch(scoped, batch, Duration.ofSeconds(30), 4096, 1);
+        assertThat(combinedPrompt(request)).contains("read-only context", "\"before\":\"previous\"", "\"after\":\"next\"")
+            .doesNotContain("unrelated", "\"sourceSegmentIndex\":3");
+        assertThat(request.metadata()).containsEntry("sourceSegmentCount", 1);
+        var tight = command("en", "zh-CN").withContext(rows, 10);
+        assertThat(combinedPrompt(SubtitleTranslationPromptFactory.buildAlignedBatch(
+            tight, batch, Duration.ofSeconds(30), 4096, 1))).doesNotContain("\"before\"", "\"after\"");
+        assertThat(combinedPrompt(SubtitleTranslationPromptFactory.buildV2(
+            command("en", "zh-CN"), batch, Duration.ofSeconds(30), null))).doesNotContain("read-only context");
+    }
+
+    @Test
+    void restoresAnInterruptedPhraseAcrossBatchesWithoutBorrowingUnrelatedRows() {
+        var rows = List.of(segment(0, "We sort the numbers."), segment(1, "This is a."),
+            segment(2, "Useful tool for sorting."), segment(3, "Today we continue."));
+        var scoped = command("en", "zh-CN").withContext(rows, 200);
+        var left = combinedPrompt(SubtitleTranslationPromptFactory.buildAlignedBatch(
+            scoped, List.of(rows.get(1)), Duration.ofSeconds(30), 4096, 1));
+        var right = combinedPrompt(SubtitleTranslationPromptFactory.buildAlignedBatch(
+            scoped, List.of(rows.get(2)), Duration.ofSeconds(30), 4096, 1));
+        assertThat(left).contains("\"after\":\"Useful tool for sorting.\"").doesNotContain("We sort", "Today");
+        assertThat(right).contains("\"before\":\"This is a.\"").doesNotContain("We sort", "Today");
+    }
+
+    @Test
+    void timedSpeechSharesAlternativeClausesOnlyWithinTheSamePassage() {
+        var a = segment(0, "You can scan the list.");
+        var b = segment(1, "Or use an index.");
+        for (var row : List.of(a, b)) row.setTimingSource("ASR");
+        a.setEndMillis(8000L);
+        b.setStartMillis(8050L);
+        java.util.function.Supplier<String> prompt = () -> combinedPrompt(SubtitleTranslationPromptFactory.buildAlignedBatch(
+            command("en", "zh-CN").withContext(List.of(a, b), 100), List.of(b), Duration.ofSeconds(30), 4096, 1));
+        assertThat(prompt.get()).contains("\"before\":\"You can scan the list.\"").doesNotContain("\"sourceSegmentIndex\":0");
+        b.setStartMillis(60000L);
+        assertThat(prompt.get()).doesNotContain("You can scan");
+        b.setStartMillis(8050L);
+        b.setTimingSource("EMBEDDED_SUBTITLE");
+        assertThat(prompt.get()).doesNotContain("You can scan");
+    }
 }

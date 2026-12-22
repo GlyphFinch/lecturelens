@@ -11,6 +11,7 @@ public record ResultLearningPackage(
     String summary,
     List<KeyPointItem> keyPoints,
     List<GlossaryItem> glossary,
-    List<QaItem> qa
+    List<QaItem> qa,
+    boolean excerptOnly
 ) {
 }

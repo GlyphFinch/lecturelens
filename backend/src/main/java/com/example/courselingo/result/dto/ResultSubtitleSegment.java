@@ -5,6 +5,7 @@ public record ResultSubtitleSegment(
     long startMillis,
     long endMillis,
     String language,
-    String sourceText
+    String sourceText,
+    boolean estimatedTiming
 ) {
 }

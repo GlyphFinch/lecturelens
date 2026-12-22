@@ -623,6 +623,66 @@ class SubtitleTranslationServiceTest {
     }
 
     @Test
+    void translatedPunctuationCanSeparateTypedParametersInSpokenCode() {
+        assertChineseTranslationWithProductNameDoesNotRetry(
+            "process, open paren, int count, comma, string names, square brackets,",
+            "process，左括号，int count，逗号，string names，方括号，");
+    }
+
+    @Test
+    void retainedTypedParametersMatchTheCurrentCueEvenWithDifferentSpacing() {
+        assertChineseTranslationWithProductNameDoesNotRetry(
+            "Call calculate(double   pressure, float temperature).",
+            "调用 calculate(double pressure, float temperature)。");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "调用 calculate(double pressure changes)。",
+        "调用 calculate(double otherPressure)。",
+        "调用 calculate(double pressure and temperature)。",
+        "调用 calculate(double pressure)。请 explain the result."
+    })
+    void typedParametersDoNotHideEnglishProseOrForeignDeclarations(String invalid) {
+        translationService = fullTextTranslationService();
+        when(sourceMapper.selectByTaskIdAndUserId("task_1", 42L)).thenReturn(List.of(
+            sourceSegment(0, 0, 3000, "Call calculate(double pressure) and explain the result.")
+        ));
+        when(translationMapper.insert(any(SubtitleTranslationSegment.class))).thenReturn(1);
+        when(fullTextResultMapper.insert(any(TaskFullTextResult.class))).thenReturn(1);
+        fakeLlmProvider.nextContents(alignedJson(invalid), alignedJson("调用计算方法并说明结果。"));
+        translationService.translateTaskSubtitlesWithAiCallRecord(command());
+        assertThat(fakeLlmProvider.requests).hasSize(2);
+        assertThat(fakeLlmProvider.requests.get(1).metadata())
+            .containsEntry("semanticRetryReason", "TARGET_LANGUAGE_MISMATCH");
+    }
+
+    @Test
+    void aNameRetainedFromThisCueDoesNotInvalidateTranslatedProse() {
+        assertChineseTranslationWithProductNameDoesNotRetry(
+            "I'm Frances Morgan. Welcome to ML101.", "我是 Frances Morgan，欢迎来 ML101。");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "这是 Frances Morgan explains ML101.", "请听 Frances Morgan teaches.",
+        "这里是 Francis Martin，ML101。", "这是 Frances Morgan. This is ML101."
+    })
+    void foreignNamesAndUntranslatedPredicatesStillFailLanguageValidation(String invalid) {
+        translationService = fullTextTranslationService();
+        when(sourceMapper.selectByTaskIdAndUserId("task_1", 42L)).thenReturn(List.of(
+            sourceSegment(0, 0, 3000, "Frances Morgan introduces ML101.")
+        ));
+        when(translationMapper.insert(any(SubtitleTranslationSegment.class))).thenReturn(1);
+        when(fullTextResultMapper.insert(any(TaskFullTextResult.class))).thenReturn(1);
+        fakeLlmProvider.nextContents(alignedJson(invalid), alignedJson("这位老师介绍了课程 ML101。"));
+        translationService.translateTaskSubtitlesWithAiCallRecord(command());
+        assertThat(fakeLlmProvider.requests).hasSize(2);
+        assertThat(fakeLlmProvider.requests.get(1).metadata())
+            .containsEntry("semanticRetryReason", "TARGET_LANGUAGE_MISMATCH");
+    }
+
+    @Test
     void multiWordProductNameDoesNotHideFollowingEnglishProse() {
         translationService = fullTextTranslationService();
         when(sourceMapper.selectByTaskIdAndUserId("task_1", 42L)).thenReturn(List.of(
@@ -847,6 +907,24 @@ class SubtitleTranslationServiceTest {
         assertThat(fakeLlmProvider.requests).hasSize(3);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"},,{", "},},{", "},{{", "},]{"})
+    void malformedSegmentArrayDiscardsBrokenOutputAndSplitsOnlyTheAffectedBatch(String separator) {
+        translationService = fullTextTranslationService();
+        when(sourceMapper.selectByTaskIdAndUserId("task_1", 42L)).thenReturn(sourceSegments());
+        when(translationMapper.insert(any(SubtitleTranslationSegment.class))).thenReturn(1);
+        when(fullTextResultMapper.insert(any(TaskFullTextResult.class))).thenReturn(1);
+        fakeLlmProvider.nextContents(
+            alignedJson("损坏一", "损坏二").replace("},{", separator),
+            alignedJson("译零"),
+            alignedJson("译一")
+        );
+        assertThat(translationService.translateTaskSubtitlesWithAiCallRecord(command()).savedCount()).isEqualTo(2);
+        assertThat(fakeLlmProvider.requests).hasSize(3);
+        assertThat(captureInsertedSegments(2)).extracting(SubtitleTranslationSegment::getTranslatedText)
+            .containsExactly("译零", "译一");
+    }
+
     @Test
     void invalidJsonFailsWithoutBlindRetryOrWrites() {
         translationService = fullTextTranslationService();
@@ -948,6 +1026,27 @@ class SubtitleTranslationServiceTest {
             com.example.courselingo.ai.llm.TranslationFailure.Check.CONTENT_JSON_INVALID));
         assertThatThrownBy(() -> translationService.translateTaskSubtitlesWithAiCallRecord(command()))
             .isInstanceOf(com.example.courselingo.ai.llm.LlmStageException.class);
+        assertThat(fakeLlmProvider.requests).hasSize(1);
+        verify(translationMapper, never()).deleteByTaskIdUserIdAndTargetLanguage(any(), any(), any());
+        verify(translationMapper, never()).insert(any(SubtitleTranslationSegment.class));
+        verify(fullTextResultMapper, never()).insert(any(TaskFullTextResult.class));
+    }
+
+    @Test
+    void zeroSplitDepthStopsAfterTheFirstInvalidBatchWithoutReplacingTranslations() {
+        SubtitleTranslationProperties properties = new SubtitleTranslationProperties();
+        properties.getFullText().setEnabled(true);
+        properties.getFullText().setSemanticMaxAttempts(1);
+        properties.getFullText().setSingleSegmentMaxDepth(0);
+        properties.getFullText().setBatchMaxSegments(2);
+        translationService = fullTextTranslationService(properties);
+        when(sourceMapper.selectByTaskIdAndUserId("task_1", 42L)).thenReturn(List.of(
+            sourceSegment(0, 0, 2000, "Explain this command."),
+            sourceSegment(1, 2000, 4000, "Give one example.")
+        ));
+        fakeLlmProvider.nextContents(alignedJson("Explain this command.", "举一个例子。"));
+        assertThatThrownBy(() -> translationService.translateTaskSubtitlesWithAiCallRecord(command()))
+            .isInstanceOf(BusinessException.class);
         assertThat(fakeLlmProvider.requests).hasSize(1);
         verify(translationMapper, never()).deleteByTaskIdUserIdAndTargetLanguage(any(), any(), any());
         verify(translationMapper, never()).insert(any(SubtitleTranslationSegment.class));

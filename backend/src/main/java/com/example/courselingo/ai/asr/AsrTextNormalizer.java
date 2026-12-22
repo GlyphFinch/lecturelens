@@ -80,9 +80,9 @@ public final class AsrTextNormalizer {
         String previous = "";
         for (TranscribedSegment segment : segments == null ? List.<TranscribedSegment>of() : segments) {
             String current = normalize(segment.text(), language);
-            // A repeated phrase in non-overlapping embedded cues may start a new sentence.
-            if (segment.timingSource() != TranscriptTimingSource.EMBEDDED_SUBTITLE
-                || (!result.isEmpty() && result.getLast().endMillis() > segment.startMillis())) {
+            // The speaker can repeat a phrase in adjacent sentences. Only overlapping audio
+            // intervals provide a reason to remove a repeated prefix.
+            if (!result.isEmpty() && result.getLast().endMillis() > segment.startMillis()) {
                 current = removeBoundaryOverlap(previous, current);
             }
             if (current.isBlank()) {

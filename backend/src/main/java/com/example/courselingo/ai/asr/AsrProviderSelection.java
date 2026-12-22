@@ -14,8 +14,14 @@ public final class AsrProviderSelection {
     public static String selected(Environment environment) {
         String explicit = environment.getProperty(PREFIX + "provider", "").strip();
         if (!explicit.isEmpty()) {
-            if (!List.of("bailian", "siliconflow", "mock", "none").contains(explicit)) {
+            if (!List.of("bailian", "siliconflow", "mock", "embedded", "none").contains(explicit)) {
                 throw new IllegalStateException("Unknown ASR provider selection");
+            }
+            if (explicit.equals("embedded")
+                    && (environment.getProperty("courselingo.ai.system-models.enabled", Boolean.class, false)
+                    || !"EMBEDDED_SUBTITLE_FIRST".equalsIgnoreCase(
+                        environment.getProperty(PREFIX + "transcript.strategy", "EMBEDDED_SUBTITLE_FIRST")))) {
+                throw new IllegalStateException("Embedded-only mode requires EMBEDDED_SUBTITLE_FIRST and no system ASR routing");
             }
             return explicit;
         }
@@ -43,4 +49,5 @@ public final class AsrProviderSelection {
     static final class Bailian extends Selected { Bailian() { super("bailian"); } }
     static final class SiliconFlow extends Selected { SiliconFlow() { super("siliconflow"); } }
     static final class Mock extends Selected { Mock() { super("mock"); } }
+    static final class Embedded extends Selected { Embedded() { super("embedded"); } }
 }

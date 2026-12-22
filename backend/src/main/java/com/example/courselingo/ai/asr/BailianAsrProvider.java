@@ -46,14 +46,14 @@ public final class BailianAsrProvider implements SpeechToTextProvider {
     public SpeechToTextResult transcribe(SpeechToTextRequest request) {
         SpeechToTextRequestValidator.validate(request);
         URI endpoint = validateSettings();
-        byte[] body = body(request);
+        AudioPayload payload = body(request);
         long started = System.nanoTime();
         BailianAsrTransport.Response response;
         try {
             // A request may shorten the provider timeout to the task's remaining persisted budget.
             Duration timeout=properties.getRequestTimeout();
             if(request.timeout()!=null && request.timeout().compareTo(timeout)<0)timeout=request.timeout();
-            response = transport.send(endpoint, properties.getApiKey(), body, timeout);
+            response = transport.send(endpoint, properties.getApiKey(), payload.bytes(), timeout);
         } catch (AsrCallFailure safe) {
             throw safe;
         } catch (AsrProviderException exception) {
@@ -69,13 +69,14 @@ public final class BailianAsrProvider implements SpeechToTextProvider {
             throw new AsrProviderException("Bailian ASR request failed with HTTP " + status,
                 status == 408 || status == 429 || (status >= 500 && status <= 599), status,response.retryAfterMillis());
         }
-        String text = responseText(response.body());
-        // Non-streaming output.text is cumulative; sentence can describe only the last sentence.
-        // Let the existing measured-chunk timing fallback handle the full transcript.
-        return new SpeechToTextResult(providerName(), request.language(), text,
-            text.isBlank() ? List.of() : List.of(new TranscribedSegment(0, 0, 0, text)),
+        JsonNode output = parseOutput(response.body());
+        String text = responseText(output);
+        var timed = BailianWordTimings.cues(output.path("sentence"), text, payload.durationMillis());
+        List<TranscribedSegment> segments = timed.isEmpty() && !text.isBlank()
+            ? List.of(new TranscribedSegment(0, 0, 0, text)) : timed;
+        return new SpeechToTextResult(providerName(), request.language(), text, segments,
             Duration.ofNanos(System.nanoTime() - started), 0L,
-            Map.of("segmentTimingSource", "provider_not_available",
+            Map.of("segmentTimingSource", timed.isEmpty() ? "provider_not_available" : "provider_words",
                 "providerLanguageHintSupported", true));
     }
 
@@ -129,7 +130,9 @@ public final class BailianAsrProvider implements SpeechToTextProvider {
         }
     }
 
-    private byte[] body(SpeechToTextRequest request) {
+    private record AudioPayload(byte[] bytes, long durationMillis) {}
+
+    private AudioPayload body(SpeechToTextRequest request) {
         try {
             long size = Files.size(request.audioFile());
             if (size <= 0 || size > properties.getMaxAudioFileSize().toBytes()
@@ -166,26 +169,30 @@ public final class BailianAsrProvider implements SpeechToTextProvider {
             if (audioBytes.length != size) { throw invalid("audio file changed during upload"); }
             messages.add(Map.of("role", "user", "content", List.of(Map.of("type", "input_audio",
                 "input_audio", Map.of("data", "data:audio/wav;base64," + Base64.getEncoder().encodeToString(audioBytes))))));
-            return mapper.writeValueAsBytes(Map.of("model", properties.getModel(),
+            byte[] bytes = mapper.writeValueAsBytes(Map.of("model", properties.getModel(),
                 "input", Map.of("messages", messages), "parameters", parameters));
+            return new AudioPayload(bytes, Math.round(1000.0 * audio.getFrameLength() / frameRate));
         } catch (IOException | UnsupportedAudioFileException exception) {
             throw new AsrProviderException("Bailian ASR audio or request cannot be read", false);
         }
     }
 
-    private String responseText(String body) {
+    private JsonNode parseOutput(String body) {
         try {
             JsonNode root = mapper.readTree(body);
             if (root == null || !root.isObject() || root.hasNonNull("code")) { throw invalidResponse(); }
-            JsonNode output = root.path("output");
-            JsonNode text = output.path("text");
-            if (text.isMissingNode()) { text = output.path("output").path("sentence").path("text"); }
-            if (text.isMissingNode()) { text = output.path("sentence").path("text"); }
-            if (!text.isTextual()) { throw invalidResponse(); }
-            return text.textValue().strip();
+            return root.path("output");
         } catch (IOException | IllegalArgumentException exception) {
             throw invalidResponse();
         }
+    }
+
+    private static String responseText(JsonNode output) {
+        JsonNode text = output.path("text");
+        if (text.isMissingNode()) { text = output.path("output").path("sentence").path("text"); }
+        if (text.isMissingNode()) { text = output.path("sentence").path("text"); }
+        if (!text.isTextual()) { throw invalidResponse(); }
+        return text.textValue().strip();
     }
 
     private static AsrProviderException invalidResponse() {

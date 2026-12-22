@@ -13,8 +13,14 @@ public record CreateAnalysisTaskRequest(
     String targetLanguage,
 
     @Size(max = 32, message = "sourceLanguage length cannot exceed 32")
-    String sourceLanguage
+    String sourceLanguage,
+
+    boolean firstTaskOnly
 ) {
+    public CreateAnalysisTaskRequest(String uploadId, String targetLanguage, String sourceLanguage) {
+        this(uploadId, targetLanguage, sourceLanguage, false);
+    }
+
     public CreateAnalysisTaskRequest(String uploadId, String targetLanguage) {
         this(uploadId, targetLanguage, "auto");
     }

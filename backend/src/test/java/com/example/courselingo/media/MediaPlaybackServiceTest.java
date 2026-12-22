@@ -125,6 +125,9 @@ class MediaPlaybackServiceTest {
 
         assertThat(response.playbackUrl()).startsWith("/api/media/uploads/up_abc123/stream?token=");
         assertThat(response.playbackUrl()).doesNotContain("task_abc123");
+        assertThat(service.ownedTaskSource("task_abc123",42L)).isRegularFile();
+        assertThatThrownBy(() -> service.ownedTaskSource("task_abc123",43L)).isInstanceOf(BusinessException.class)
+            .extracting("errorCode").isEqualTo(ErrorCode.TASK_NOT_FOUND);
     }
 
     @Test

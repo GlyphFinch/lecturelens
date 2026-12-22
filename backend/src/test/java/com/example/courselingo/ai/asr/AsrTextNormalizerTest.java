@@ -57,6 +57,17 @@ class AsrTextNormalizerTest {
     }
 
     @Test
+    void adjacentTimedSpeechMayRepeatAWholePhrase() {
+        for (var source : TranscriptTimingSource.values()) {
+            var rows = List.of(
+                new TranscribedSegment(0, 0, 2000, "Start with an empty array.", source, null),
+                new TranscribedSegment(1, 2000, 4000, "Empty array.", source, null)
+            );
+            assertThat(AsrTextNormalizer.normalizeAndDeduplicate(rows, "en")).isEqualTo(rows);
+        }
+    }
+
+    @Test
     void consecutiveSubtitleCuesKeepRepeatedSubjects() {
         var original = List.of(
             new TranscribedSegment(0, 0, 2000, "Now consider a base case.", TranscriptTimingSource.EMBEDDED_SUBTITLE, null),

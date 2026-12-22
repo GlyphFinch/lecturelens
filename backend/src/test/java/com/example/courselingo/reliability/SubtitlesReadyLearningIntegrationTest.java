@@ -1,6 +1,7 @@
 package com.example.courselingo.reliability;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -91,6 +92,51 @@ class SubtitlesReadyLearningIntegrationTest {
             jdbc.update("INSERT INTO subtitle_segment VALUES (1,'task',42,0,0,1000,'bread recipe','en')");
             jdbc.update("INSERT INTO subtitle_segment VALUES (2,'task',42,1,1000,2000,'knead the dough','en')");
         });
+    }
+
+    @Test void previewOfAnInstantStillWorksWithoutMakingItAPlayableRange() {
+        tx.executeWithoutResult(status -> {
+            fence.sourceChanging("task", 42L);
+            jdbc.update("INSERT INTO video_keyframe_analysis VALUES (11,'task',42,3,520,'single frame','en','SUCCEEDED')");
+        });
+        var still = evidence.current("task",42L).stream()
+            .filter(row -> "single frame".equals(row.rawText())).findFirst().orElseThrow();
+        assertThat(still.endMs()).isEqualTo(still.startMs());
+        assertThat(evidence.references("task",42L,still.revision(),java.util.List.of(still.evidenceId())).items())
+            .containsExactly(still);
+    }
+
+    @Test void oneSourceLookupPairsOnlyUniqueOriginalsInTheCurrentOwnedSnapshot() {
+        var old = evidence.ensureSnapshot("task",42L);
+        tx.executeWithoutResult(status -> {
+            fence.sourceChanging("task", 42L);
+            jdbc.update("INSERT INTO subtitle_translation_segment VALUES (11,'task',42,0,0,1000,'面包食谱','zh-CN')");
+            jdbc.update("INSERT INTO subtitle_translation_segment VALUES (12,'task',42,1,1000,2000,'揉面团','zh-CN')");
+        });
+        long revision = evidence.ensureSnapshot("task",42L);
+        var originals = evidence.current("task",42L).stream().filter(row -> row.sourceType().equals("SUBTITLE"))
+            .map(CourseEvidence::evidenceId).toList();
+        var first = java.util.List.of(originals.getFirst());
+        var page = evidence.references("task",42L,revision,first);
+        assertThat(page.nextCursor()).isNull();
+        assertThat(page.items()).extracting(CourseEvidence::normalizedText).containsExactly("bread recipe","面包食谱");
+        assertThat(evidence.references("task",42L,revision,originals).items())
+            .extracting(CourseEvidence::evidenceId).containsExactlyElementsOf(originals);
+        assertThat(evidence.references("task",42L,old,first).stale()).isTrue();
+        assertThat(evidence.references("task",42L,old,first).items()).isEmpty();
+        assertThatThrownBy(() -> evidence.references("task",13L,revision,first))
+            .isInstanceOf(com.example.courselingo.common.exception.BusinessException.class);
+        assertThatThrownBy(() -> evidence.references("task",42L,revision,java.util.List.of("missing")))
+            .isInstanceOf(com.example.courselingo.common.exception.BusinessException.class);
+        tx.executeWithoutResult(status -> {
+            fence.sourceChanging("task", 42L);
+            jdbc.update("INSERT INTO subtitle_translation_segment VALUES (13,'task',42,2,0,1000,'另一份译文','zh-CN')");
+        });
+        long newer = evidence.ensureSnapshot("task",42L);
+        var original = evidence.current("task",42L).stream()
+            .filter(row -> "bread recipe".equals(row.normalizedText())).findFirst().orElseThrow();
+        assertThat(evidence.references("task",42L,newer,java.util.List.of(original.evidenceId())).items())
+            .containsExactly(original);
     }
 
     @Test void libraryAndDetailExposeTheSameReadinessForOwnedVisibleCourses() throws Exception {

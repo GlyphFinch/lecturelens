@@ -27,7 +27,6 @@ public class TaskQueryServiceImpl implements TaskQueryService {
 
     private static final int DEFAULT_PAGE = 1;
     private static final int DEFAULT_PAGE_SIZE = 20;
-    private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_ERROR_MESSAGE_LENGTH = 512;
     private static final Pattern WINDOWS_PATH_PATTERN =
         Pattern.compile("(?i)[a-z]:[\\\\/][^\\s,;]+");

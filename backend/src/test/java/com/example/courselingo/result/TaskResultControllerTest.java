@@ -114,9 +114,9 @@ class TaskResultControllerTest {
             "hello",
             List.of("hello"),
             "你好",
-            List.of(new ResultSubtitleSegment(0, 0L, 3000L, "en", "hello")),
+            List.of(new ResultSubtitleSegment(0, 0L, 3000L, "en", "hello", false)),
             List.of(new ResultTranslationSegment(0, 0L, 3000L, "en", "zh-CN", "你好")),
-            new ResultLearningPackage("zh-CN", "Lesson", "Summary", List.of(), List.of(), List.of()),
+            new ResultLearningPackage("zh-CN", "Lesson", "Summary", List.of(), List.of(), List.of(), false),
             List.of(new ResultArtifactFile(
                 "JSON",
                 "zh-CN",

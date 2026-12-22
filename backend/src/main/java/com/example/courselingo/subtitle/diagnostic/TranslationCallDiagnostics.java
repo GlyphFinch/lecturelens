@@ -85,7 +85,7 @@ public class TranslationCallDiagnostics {
         if (COUNTS.contains(known)) return "SEGMENT_COUNT";
         if (Set.of("TARGET_LANGUAGE_MISMATCH", "UNTRANSLATED_TEXT").contains(known)) return "LANGUAGE";
         if ("OUTPUT_TRUNCATED".equals(known)) return "LENGTH";
-        if (Set.of("EMPTY_RESPONSE", "INCOMPLETE_JSON", "JSON_PARSE_ERROR").contains(known)) return "PARSE";
+        if (Set.of("EMPTY_RESPONSE", "INCOMPLETE_JSON", "JSON_PARSE_ERROR", "MALFORMED_SEGMENT_ARRAY").contains(known)) return "PARSE";
         return "UNKNOWN";
     }
 
@@ -94,7 +94,7 @@ public class TranslationCallDiagnostics {
         String first = message.split(" ", 2)[0];
         return SCHEMA.contains(first) || COUNTS.contains(first)
             || Set.of("TARGET_LANGUAGE_MISMATCH", "UNTRANSLATED_TEXT", "OUTPUT_TRUNCATED",
-                      "EMPTY_RESPONSE", "INCOMPLETE_JSON", "JSON_PARSE_ERROR").contains(first) ? first : "UNKNOWN";
+                      "EMPTY_RESPONSE", "INCOMPLETE_JSON", "JSON_PARSE_ERROR", "MALFORMED_SEGMENT_ARRAY").contains(first) ? first : "UNKNOWN";
     }
 
     static String redact(String body, String credential) {

@@ -44,7 +44,8 @@ public class SubtitleSegmentQueryServiceImpl implements SubtitleSegmentQueryServ
             segment.getText(),
             segment.getProvider(),
             segment.getCreatedAt(),
-            segment.getUpdatedAt()
+            segment.getUpdatedAt(),
+            segment.getTimingSource()
         );
     }
 

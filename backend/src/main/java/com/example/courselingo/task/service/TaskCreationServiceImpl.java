@@ -142,7 +142,7 @@ public class TaskCreationServiceImpl implements TaskCreationService {
     }
 
     @Override
-    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.transaction.annotation.Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public CreateAnalysisTaskResponse create(CreateAnalysisTaskRequest request, String authorizationHeader) {
         String uploadId = normalizeUploadId(request);
         String targetLanguage = normalizeTargetLanguage(request);
@@ -153,12 +153,28 @@ public class TaskCreationServiceImpl implements TaskCreationService {
             throw new BusinessException(ErrorCode.TASK_RUNNER_EXECUTION_FAILED,
                 "Task submission requires the pipeline, message queue and database migrations");
         }
-        UploadSession uploadSession = uploadSessionMapper.selectByIdAndUserId(uploadId, currentUser.userId());
+        // Two confirmation tabs can race. Read the committed winner after acquiring
+        // the upload lock even if authentication already read from the database.
+        UploadSession uploadSession = request.firstTaskOnly()
+            ? uploadSessionMapper.lockForFirstTask(uploadId, currentUser.userId())
+            : uploadSessionMapper.selectByIdAndUserId(uploadId, currentUser.userId());
         if (uploadSession == null) {
             throw new BusinessException(ErrorCode.UPLOAD_SESSION_NOT_FOUND);
         }
         if (!TASK_CREATABLE_UPLOAD_STATUSES.contains(uploadSession.getStatus())) {
             throw new BusinessException(ErrorCode.UPLOAD_SESSION_STATUS_INVALID);
+        }
+
+        if (request.firstTaskOnly()) {
+            var existing = analysisTaskMapper.latestForUploadIncludingDeleted(uploadId, currentUser.userId());
+            if (existing != null) {
+                if (existing.getDeletedAt() != null
+                    || !targetLanguage.equals(existing.getTargetLanguage())
+                    || !sourceLanguage.equals(existing.getSourceLanguage())) {
+                    throw new BusinessException(ErrorCode.UPLOAD_ALREADY_PROCESSED);
+                }
+                return new CreateAnalysisTaskResponse(existing.getId(), uploadId, existing.getStatus(), targetLanguage);
+            }
         }
 
         AnalysisRateLimitResult rateLimit = rateLimitService.checkAndConsume(currentUser.userId());

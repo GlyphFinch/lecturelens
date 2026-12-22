@@ -102,6 +102,27 @@ class AdaptiveVideoMediaIntegrationTest {
         assertThat(batch.failedCount()).isZero();
         assertThat(batch.samples()).allSatisfy(sample -> assertThat(sample.imagePath()).isNotEmptyFile());
         assertThat(Files.exists(scanWorkspace.resolve("scene-metadata.log"))).isFalse();
+
+        var timing = VideoFrameSampleRequest.Timing.ON_SCREEN;
+        var screen = List.of(
+            new VideoFrameSampleRequest(1_999, tempDir.resolve("before.jpg"), timing),
+            new VideoFrameSampleRequest(2_000, tempDir.resolve("cut.jpg"), timing),
+            new VideoFrameSampleRequest(3_999, tempDir.resolve("last.jpg"), timing)
+        );
+        var sampler = new FfmpegVideoFrameBatchSampler(properties, executor);
+        assertThat(sampler.sample(video, screen, 480, Duration.ofSeconds(10)).succeededCount()).isEqualTo(3);
+        for (var request : screen) {
+            BufferedImage displayed = ImageIO.read(request.outputImage().toFile());
+            var pixel = new java.awt.Color(displayed.getRGB(100, 100));
+            if (request.timestampMillis() < 2_000) {
+                assertThat(pixel.getRed()).isGreaterThan(245);
+            } else {
+                assertThat(pixel.getBlue()).isGreaterThan(245);
+            }
+        }
+        var preview = new VideoFrameSampleRequest(1_999, tempDir.resolve("replayed.jpg"), timing);
+        sampler.sample(video, List.of(preview), 480, Duration.ofSeconds(10));
+        assertThat(Files.mismatch(screen.getFirst().outputImage(), preview.outputImage())).isEqualTo(-1L);
     }
 
     @Test

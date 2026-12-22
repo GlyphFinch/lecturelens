@@ -9,6 +9,9 @@ public record TranscribedSegment(
     String timingReason
 ) {
 
+    // A reading cue should be short enough to replay without losing the surrounding explanation.
+    public static final long READING_WINDOW_MS = 10_000;
+
     public TranscribedSegment(int index,long startMillis,long endMillis,String text) {
         this(index,startMillis,endMillis,text,TranscriptTimingSource.ESTIMATED,null);
     }

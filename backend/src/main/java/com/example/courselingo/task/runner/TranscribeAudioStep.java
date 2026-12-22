@@ -389,11 +389,12 @@ final class TranscribeAudioStep implements PipelineAnalysisTaskStep {
         );
         Path chunkDirectory = workspace.asrChunksOutputDirectory(context);
         try {
-            List<AudioChunk> chunks = audioChunker.split(
+            List<AudioChunk> chunks = audioChunker.splitMeasured(
                 audioFile,
                 chunkDirectory,
                 chunkingProperties.getChunkDuration(),
-                chunkingProperties.getMaxChunks()
+                chunkingProperties.getMaxChunks(),
+                authoritativeAudioDurationMillis
             );
             ChunkSizeStats chunkSizeStats = validateChunks(chunks, authoritativeAudioDurationMillis, adapter.maxAudioFileSizeBytes());
             LOGGER.info(
@@ -875,12 +876,7 @@ final class TranscribeAudioStep implements PipelineAnalysisTaskStep {
                         timelineClampedSegmentCount++;
                     }
                 }
-                segments.add(new TranscribedSegment(
-                    segments.size(),
-                    range.startMillis(),
-                    range.endMillis(),
-                    segment.text(),segment.timingSource(),segment.timingReason()
-                ));
+                appendSegment(segments, segment, range, result, chunk.pauses());
             }
         }
         segments = new ArrayList<>(AsrTextNormalizer.normalizeAndDeduplicate(segments, context.sourceLanguage()));
@@ -953,6 +949,17 @@ final class TranscribeAudioStep implements PipelineAnalysisTaskStep {
         return new SegmentTimeRange(startMillis, Math.max(startMillis + 1L, endMillis));
     }
 
+    private static void appendSegment(List<TranscribedSegment> target, TranscribedSegment segment,
+                                      SegmentTimeRange range, SpeechToTextResult result,
+                                      List<com.example.courselingo.media.SilenceAudioChunkPlanner.Silence> pauses) {
+        if (!hasValidSegmentTime(segment) && "provider_not_available".equals(result.metadata().get("segmentTimingSource"))) {
+            EstimatedSpeechCues.append(target, range.startMillis(), range.endMillis(), segment.text(), pauses);
+            return;
+        }
+        target.add(new TranscribedSegment(target.size(), range.startMillis(), range.endMillis(),
+            segment.text(), segment.timingSource(), segment.timingReason()));
+    }
+
     private SpeechToTextResult clampSingleResult(
         PipelineAnalysisTaskStepContext context,
         SpeechToTextResult result,
@@ -982,12 +989,7 @@ final class TranscribeAudioStep implements PipelineAnalysisTaskStep {
                 && (range.startMillis() != segment.startMillis() || range.endMillis() != segment.endMillis())) {
                 clamped++;
             }
-            bounded.add(new TranscribedSegment(
-                bounded.size(),
-                range.startMillis(),
-                range.endMillis(),
-                segment.text(), segment.timingSource(), segment.timingReason()
-            ));
+            appendSegment(bounded, segment, range, result, List.of());
         }
         if (bounded.isEmpty()) {
             throw new BusinessException(ErrorCode.AI_PROVIDER_FAILED, "ASR produced no valid timeline segments");

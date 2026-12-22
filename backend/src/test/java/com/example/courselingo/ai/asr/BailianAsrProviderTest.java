@@ -66,6 +66,44 @@ class BailianAsrProviderTest {
         assertThat(result.toString()).doesNotContain(FAKE_KEY, "Authorization", "data:audio");
     }
 
+    private static final String TIMED = """
+        {"output":{"text":"First task. Task two.","sentence":{"sentence_end":true,
+        "text":"First task. Task two.","words":[
+         {"text":"First","fixed":true,"begin_time":340,"end_time":6100},
+         {"text":" task","punctuation":".","fixed":true,"begin_time":6100,"end_time":8200},
+         {"text":" ","fixed":true,"begin_time":8200,"end_time":8500},
+         {"text":"Task","fixed":true,"begin_time":8510,"end_time":12500},
+         {"text":" two","punctuation":".","fixed":true,"begin_time":12500,"end_time":17700}
+        ]}}}
+        """;
+
+    @Test
+    void fullCumulativeTextUsesActualWordOffsetsAndRetainsSilence() throws Exception {
+        var result = provider(200, TIMED).transcribe(request(18));
+        assertThat(result.metadata()).containsEntry("segmentTimingSource", "provider_words");
+        assertThat(result.segments()).containsExactly(
+            new TranscribedSegment(0, 340, 8200, "First task.", TranscriptTimingSource.ASR, null),
+            new TranscribedSegment(1, 8510, 17700, "Task two.", TranscriptTimingSource.ASR, null));
+    }
+
+    @Test
+    void incompleteUnstableOrOutOfRangeWordsKeepTheEntireTranscriptForEstimation() throws Exception {
+        var input = request(18);
+        for (var bad : java.util.List.of(
+            TIMED.replace("First task. Task two.", "Intro. First task. Task two."),
+            TIMED.replace("fixed", "unstable"),
+            TIMED.replace("sentence_end", "pending"),
+            TIMED.replace("8510", "8100"), TIMED.replace("17700", "12500"),
+            TIMED.replace("8510", "8510.5"), TIMED.replace("8510", "null"),
+            TIMED.replace("340", "-20"), TIMED.replace("12500", "19500"),
+            TIMED.replace(" task", " different").replace("First different.", "First task."))) {
+            var result = provider(200, bad).transcribe(input);
+            assertThat(result.metadata()).containsEntry("segmentTimingSource", "provider_not_available");
+            assertThat(result.segments()).containsExactly(new TranscribedSegment(0, 0, 0, result.fullText()));
+            assertThat(result.fullText()).endsWith("First task. Task two.");
+        }
+    }
+
     @Test
     void optionalHintsAreOmittedByDefaultAndAutoOmitsLanguage() throws Exception {
         var properties = properties();

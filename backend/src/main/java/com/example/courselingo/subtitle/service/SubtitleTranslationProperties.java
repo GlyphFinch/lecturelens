@@ -170,7 +170,8 @@ public class SubtitleTranslationProperties {
         }
 
         public void setSingleSegmentMaxDepth(int singleSegmentMaxDepth) {
-            this.singleSegmentMaxDepth = singleSegmentMaxDepth > 0
+            // A zero budget disables child requests, including multi-cue splits.
+            this.singleSegmentMaxDepth = singleSegmentMaxDepth >= 0
                 ? singleSegmentMaxDepth
                 : DEFAULT_SINGLE_SEGMENT_MAX_DEPTH;
         }

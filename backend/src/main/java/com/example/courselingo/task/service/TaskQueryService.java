@@ -6,6 +6,8 @@ import com.example.courselingo.task.dto.TaskListResponse;
 
 public interface TaskQueryService {
 
+    int MAX_PAGE_SIZE = 100;
+
     TaskListResponse list(TaskListQuery query, String authorizationHeader);
 
     TaskDetailResponse detail(String taskId, String authorizationHeader);

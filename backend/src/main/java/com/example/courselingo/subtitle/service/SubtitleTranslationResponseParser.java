@@ -3,6 +3,7 @@ package com.example.courselingo.subtitle.service;
 import com.example.courselingo.common.error.ErrorCode;
 import com.example.courselingo.common.exception.BusinessException;
 import com.example.courselingo.subtitle.domain.SubtitleSegment;
+import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -32,7 +33,7 @@ public class SubtitleTranslationResponseParser {
             throw validationFailure("EMPTY_RESPONSE Translation response is invalid");
         }
         SourceIndexes sourceIndexes = sourceIndexes(sourceSegments);
-        JsonNode segmentsNode = readSegments(content);
+        JsonNode segmentsNode = readSegments(content, sourceSegments.size());
         if (!segmentsNode.isArray() || segmentsNode.isEmpty()) {
             throw validationFailure("UNEXPECTED_SCHEMA Translation response segments are invalid");
         }
@@ -80,7 +81,8 @@ public class SubtitleTranslationResponseParser {
                     "MISSING_TEXT",
                     "BLANK_TEXT",
                     "NON_STRING_TEXT",
-                    "INCOMPLETE_JSON"
+                    "INCOMPLETE_JSON",
+                    "MALFORMED_SEGMENT_ARRAY"
                 )) {
                     if (message.startsWith(reason + " ")) {
                         return BatchOutputFailure.retryable(reason);
@@ -93,7 +95,7 @@ public class SubtitleTranslationResponseParser {
         return BatchOutputFailure.none();
     }
 
-    private JsonNode readSegments(String content) {
+    private JsonNode readSegments(String content, int batchSize) {
         try {
             JsonNode root = readBusinessJson(content);
             JsonNode segments = root.get("segments");
@@ -102,8 +104,34 @@ public class SubtitleTranslationResponseParser {
             }
             return segments;
         } catch (IOException ex) {
+            if (batchSize > 1 && startedSegmentArray(content)) {
+                throw validationFailure("MALFORMED_SEGMENT_ARRAY Translation array is incomplete or invalid");
+            }
             String reason = isLikelyIncompleteJson(content) ? "INCOMPLETE_JSON" : "JSON_PARSE_ERROR";
             throw validationFailure(reason + " Translation response JSON is invalid");
+        }
+    }
+
+    // A syntax error after at least one well-formed segment is a batch
+    // failure. Only a smaller source batch can be attempted. None of this
+    // response is published, and arbitrary malformed JSON stays terminal.
+    private boolean startedSegmentArray(String content) {
+        try (var parser = objectMapper.createParser(cleanJsonContent(content))) {
+            if (parser.nextToken() != JsonToken.START_OBJECT || !"segments".equals(parser.nextFieldName())
+                || parser.nextToken() != JsonToken.START_ARRAY || parser.nextToken() != JsonToken.START_OBJECT)
+                return false;
+            JsonNode first = objectMapper.readTree(parser);
+            readIndex(first);
+            readText(first);
+            // An unexpected token here is itself a broken array. A complete
+            // response with unrelated trailing data does not qualify.
+            try {
+                return parser.nextToken() == JsonToken.START_OBJECT;
+            } catch (IOException brokenArray) {
+                return true;
+            }
+        } catch (IOException | BusinessException invalid) {
+            return false;
         }
     }
 

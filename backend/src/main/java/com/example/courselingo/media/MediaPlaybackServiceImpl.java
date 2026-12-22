@@ -66,16 +66,26 @@ public class MediaPlaybackServiceImpl implements MediaPlaybackService {
     public PlaybackTokenResponse requestTaskPlaybackToken(String authorizationHeader, String taskId) {
         String normalizedTaskId = validateTaskId(taskId);
         CurrentUserResponse currentUser = currentUserService.currentUser(authorizationHeader);
-        AnalysisTask task = analysisTaskMapper.selectByIdAndUserId(normalizedTaskId, currentUser.userId());
+        UploadSession upload = playableUpload(normalizedTaskId, currentUser.userId());
+        return issueResponse(upload.getUserId(), upload.getId());
+    }
+
+    @Override
+    public Path ownedTaskSource(String taskId, long ownerId) {
+        return sourcePath(playableUpload(validateTaskId(taskId), ownerId));
+    }
+
+    private UploadSession playableUpload(String taskId, long ownerId) {
+        AnalysisTask task = analysisTaskMapper.selectByIdAndUserId(taskId, ownerId);
         if (task == null) {
             throw new BusinessException(ErrorCode.TASK_NOT_FOUND);
         }
-        UploadSession upload = uploadSessionMapper.selectByIdAndUserId(task.getUploadId(), currentUser.userId());
+        UploadSession upload = uploadSessionMapper.selectByIdAndUserId(task.getUploadId(), ownerId);
         if (upload == null) {
             throw new BusinessException(ErrorCode.MEDIA_SOURCE_NOT_FOUND);
         }
         ensurePlayable(upload);
-        return issueResponse(upload.getUserId(), upload.getId());
+        return upload;
     }
 
     @Override

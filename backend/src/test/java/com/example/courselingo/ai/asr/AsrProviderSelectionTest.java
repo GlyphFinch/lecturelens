@@ -1,6 +1,7 @@
 package com.example.courselingo.ai.asr;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.courselingo.task.runner.AsrChunkingProperties;
 import java.time.Duration;
@@ -15,10 +16,11 @@ import org.springframework.core.io.ClassPathResource;
 
 class AsrProviderSelectionTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner().withUserConfiguration(
-        BailianAsrConfiguration.class, SiliconFlowAsrConfiguration.class, MockAsrConfiguration.class, ChunkConfig.class);
+        BailianAsrConfiguration.class, SiliconFlowAsrConfiguration.class, MockAsrConfiguration.class,
+        EmbeddedOnlyProvider.class, ChunkConfig.class);
 
     @ParameterizedTest
-    @ValueSource(strings = {"bailian", "siliconflow", "mock"})
+    @ValueSource(strings = {"bailian", "siliconflow", "mock", "embedded"})
     void explicitSelectionOverridesLegacyFlagsWithoutAmbiguousBean(String name) {
         runner.withPropertyValues("courselingo.ai.asr.provider=" + name,
             "courselingo.ai.asr.silicon-flow.enabled=true", "courselingo.ai.asr.mock.enabled=true",
@@ -45,6 +47,18 @@ class AsrProviderSelectionTest {
         runner.withPropertyValues("courselingo.ai.asr.provider=unknown")
             .run(context -> assertThat(context).hasFailed());
         runner.withPropertyValues("courselingo.ai.asr.bailian.enabled=true", "courselingo.ai.asr.silicon-flow.enabled=true")
+            .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void embeddedOnlyRejectsEvenAnExplicitCallWithoutSendingOrSplittingAudio() {
+        var embedded = runner.withPropertyValues("courselingo.ai.asr.provider=embedded");
+        embedded.run(context -> {
+            var provider = context.getBean(SpeechToTextProvider.class);
+            assertThatThrownBy(() -> provider.forExecution(null)).hasMessageContaining("transcription is disabled");
+            assertThatThrownBy(() -> provider.transcribe(null)).hasMessageContaining("transcription is disabled");
+        });
+        embedded.withPropertyValues("courselingo.ai.asr.transcript.strategy=ASR_ONLY")
             .run(context -> assertThat(context).hasFailed());
     }
 

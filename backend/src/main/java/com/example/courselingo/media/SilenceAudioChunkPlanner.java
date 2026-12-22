@@ -37,13 +37,17 @@ public class SilenceAudioChunkPlanner {
             AudioClipMergePolicy merge) {
         properties.validate();
         if(duration<=0 || !Files.isRegularFile(audio)) throw failure("Invalid audio for silence planning");
-        var command=List.of(properties.executable(),"-hide_banner","-nostdin","-i",audio.toAbsolutePath().toString(),
-            "-af","silencedetect=noise="+policy.noiseDb()+"dB:d="+seconds(policy.pauseMillis()),"-f","null","-");
-        var result=execute(command,true);
-        if(result.stderr().contains("[OUTPUT_TRUNCATED]")) throw failure("Silence observations exceeded capture limit");
-        var silences=parse(result.stderr(),duration);
+        var silences=detect(audio,duration,policy.noiseDb(),policy.pauseMillis());
         var original = partition(duration,silences,directory,policy,Math.min(providerMaxBytes,policy.maxClipBytes()));
         return applyMerge(original,directory,policy,merge);
+    }
+
+    List<Silence> detect(Path audio, long duration, int noiseDb, long pauseMillis) {
+        var command = List.of(properties.executable(), "-hide_banner", "-nostdin", "-i", audio.toAbsolutePath().toString(),
+            "-af", "silencedetect=noise=" + noiseDb + "dB:d=" + seconds(pauseMillis), "-f", "null", "-");
+        var result = execute(command, true);
+        if (result.stderr().contains("[OUTPUT_TRUNCATED]")) throw failure("Silence observations exceeded capture limit");
+        return parse(result.stderr(), duration);
     }
 
     static Plan applyMerge(Plan original,Path directory,SilenceSegmentationPolicy audio,AudioClipMergePolicy options) {

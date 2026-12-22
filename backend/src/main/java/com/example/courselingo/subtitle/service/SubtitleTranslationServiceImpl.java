@@ -452,7 +452,7 @@ public class SubtitleTranslationServiceImpl implements SubtitleTranslationServic
         long deadlineNanos = System.nanoTime() + properties.getFullText().getTotalTimeout().toNanos();
         return generateAlignedTranslationsConcurrently(
             llmProvider,
-            command,
+            command.withContext(sourceSegments, properties.getFullText().getBatchMaxInputChars()),
             sourceSegments,
             batches,
             deadlineNanos
@@ -848,11 +848,6 @@ public class SubtitleTranslationServiceImpl implements SubtitleTranslationServic
         List<SubtitleSegment> sourceSegments,
         List<GeneratedSubtitleTranslation> generated
     ) {
-        String sourceText = sourceSegments.stream()
-            .map(SubtitleSegment::getText)
-            .map(text -> text == null ? "" : text.strip())
-            .reduce("", (left, right) -> left.isBlank() ? right : left + "\n" + right)
-            .strip();
         String translatedText = generated.stream()
             .map(GeneratedSubtitleTranslation::translatedText)
             .map(text -> text == null ? "" : text.strip())
@@ -866,24 +861,30 @@ public class SubtitleTranslationServiceImpl implements SubtitleTranslationServic
         boolean validateChinese = isChineseLanguage(command.targetLanguage())
             && !isChineseLanguage(command.sourceLanguage());
         if (languagesDiffer) {
+            var sourceProse = new java.util.StringJoiner("\n");
+            var translatedProse = new java.util.StringJoiner("\n");
             for (GeneratedSubtitleTranslation translation : generated) {
+                CueProse prose = cueProse(translation, validateChinese);
+                String segmentSource = prose.source();
+                String segmentTranslation = prose.translated();
+                sourceProse.add(segmentSource);
+                translatedProse.add(segmentTranslation);
                 if (isTechnicalTermPair(translation)) {
                     continue;
                 }
-                String segmentSource = translation.sourceSegment().getText();
-                String segmentTranslation = translation.translatedText();
                 if (isTooSimilarToSource(segmentSource, segmentTranslation)) {
                     return SemanticValidation.failed(UNTRANSLATED_TEXT, metrics);
                 }
                 if (validateChinese
                     && semanticMetrics(segmentTranslation).cjkRatio() < CHINESE_MIXED_TEXT_MIN_RATIO
-                    && containsCompleteEnglishProse(segmentTranslation)) {
+                    && containsCompleteEnglishProse(segmentSource, segmentTranslation)) {
                     return SemanticValidation.failed(TARGET_LANGUAGE_MISMATCH, metrics);
                 }
             }
-            if (isTooSimilarToSource(sourceText, translatedText)) {
+            if (isTooSimilarToSource(sourceProse.toString(), translatedProse.toString())) {
                 return SemanticValidation.failed(UNTRANSLATED_TEXT, metrics);
             }
+            translatedText = translatedProse.toString();
         }
         if (validateChinese && !hasEnoughChineseText(translatedText)) {
             return SemanticValidation.failed(TARGET_LANGUAGE_MISMATCH, metrics);
@@ -969,18 +970,77 @@ public class SubtitleTranslationServiceImpl implements SubtitleTranslationServic
         return token.matches("[A-Za-z_$][A-Za-z0-9_$]*(?:[._+#/:-][A-Za-z0-9_$]+)+");
     }
 
-    private static boolean containsCompleteEnglishProse(String value) {
+    private static final java.util.regex.Pattern NAME_PHRASE = java.util.regex.Pattern.compile(
+        "(?<![A-Za-z0-9])\\p{Lu}\\p{Ll}++(?:\\h++\\p{Lu}\\p{Ll}++)++(?![A-Za-z0-9])");
+
+    // A translated introduction can contain more Latin letters than Chinese characters.
+    // Exclude only intact multi-word names present in this same cue, and still check the
+    // surrounding prose (including a single untranslated verb after a name).
+    private static String removeRetainedNames(String source, String value) {
+        if (!value.chars().anyMatch(SubtitleTranslationServiceImpl::isCjk)) return value;
+        var names = NAME_PHRASE.matcher(source).results()
+            .map(java.util.regex.MatchResult::group)
+            .filter(name -> java.util.Arrays.stream(name.toLowerCase(Locale.ROOT).split("\\h+"))
+                .noneMatch(ENGLISH_PROSE_MARKERS::contains))
+            .collect(java.util.stream.Collectors.toSet());
+        if (names.isEmpty()) return value;
+        return NAME_PHRASE.matcher(value).replaceAll(match -> names.contains(match.group()) ? " " : match.group());
+    }
+
+    private record CueProse(String source, String translated) {}
+
+    private static final String TYPED_PARAMETER =
+        "(?:int|float|double|long|short|bool|boolean|char|string|String) [a-zA-Z_$][a-zA-Z0-9_$]*+";
+    private static final java.util.regex.Pattern SIGNATURE = java.util.regex.Pattern.compile(
+        "\\(" + TYPED_PARAMETER + "(?:, ?" + TYPED_PARAMETER + ")*+\\)");
+    private static final java.util.regex.Pattern SPOKEN_PARAMETER =
+        java.util.regex.Pattern.compile(", *+(" + TYPED_PARAMETER + ")(?=,|$)");
+
+    // Only a complete signature present verbatim in the same cue can dominate
+    // the similarity check. Keep the function name and all surrounding prose.
+    private static CueProse cueProse(GeneratedSubtitleTranslation cue, boolean validateChinese) {
+        String source = cue.sourceSegment().getText();
+        String value = cue.translatedText();
+        if (!validateChinese || !source.contains("(") || !value.contains("(")
+            || value.chars().noneMatch(SubtitleTranslationServiceImpl::isCjk)) {
+            return new CueProse(source, value);
+        }
+        source = source.replaceAll("\\h+", " ");
+        value = value.replaceAll("\\h+", " ");
+        var matcher = SIGNATURE.matcher(source);
+        while (matcher.find()) {
+            String signature = matcher.group();
+            if (value.contains(signature)) {
+                source = source.replace(signature, " ");
+                value = value.replace(signature, " ");
+            }
+        }
+        return new CueProse(source, value);
+    }
+
+    private static boolean containsCompleteEnglishProse(String source, String value) {
         if (value == null || value.isBlank()) {
             return false;
         }
-        String valueWithoutTechnicalPhrases = removeEstablishedMultiWordTechnicalPhrases(value);
+        String valueWithoutTechnicalPhrases = removeEstablishedMultiWordTechnicalPhrases(removeRetainedNames(source, value));
         boolean establishedTechnicalPhraseRemoved = !valueWithoutTechnicalPhrases.equals(value);
+        // A lecturer can dictate a signature. Match the entire type and identifier
+        // in this cue only; never exempt a surrounding English clause.
+        Set<String> parameters = Set.of();
+        if (value.chars().anyMatch(SubtitleTranslationServiceImpl::isCjk) && source.contains("open paren")) {
+            parameters = SPOKEN_PARAMETER.matcher(source.replaceAll("\\h+", " ")).results()
+                .map(match -> match.group(1))
+                .collect(java.util.stream.Collectors.toSet());
+        }
         java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
             "@?[A-Za-z][A-Za-z0-9._+#/:'-]*(?:\\(\\))?"
                 + "(?:\\s+@?[A-Za-z][A-Za-z0-9._+#/:'-]*(?:\\(\\))?)*"
         ).matcher(valueWithoutTechnicalPhrases);
         while (matcher.find()) {
             String[] words = matcher.group().strip().split("\\s+");
+            if (words.length == 2 && parameters.contains(String.join(" ", words))) {
+                continue;
+            }
             int nonTechnicalWords = 0;
             boolean containsProseMarker = false;
             for (String word : words) {
@@ -1367,6 +1427,18 @@ public class SubtitleTranslationServiceImpl implements SubtitleTranslationServic
         }
         if (isTechnicalTermOnlyBatch(sourceSegments, generated)) {
             return;
+        }
+        if (isChineseLanguage(command.targetLanguage()) && !isChineseLanguage(command.sourceLanguage())
+            && translatedText.contains("(")) {
+            var source = new java.util.StringJoiner("\n");
+            var translation = new java.util.StringJoiner("\n");
+            generated.stream().sorted(Comparator.comparing(cue -> cue.sourceSegment().getSegmentIndex()))
+                .map(cue -> cueProse(cue, true)).forEach(prose -> {
+                    source.add(prose.source());
+                    translation.add(prose.translated());
+                });
+            sourceFullText = source.toString();
+            translatedText = translation.toString();
         }
         if (!command.sourceLanguage().equalsIgnoreCase(command.targetLanguage())
             && isTooSimilarToSource(sourceFullText, translatedText)) {

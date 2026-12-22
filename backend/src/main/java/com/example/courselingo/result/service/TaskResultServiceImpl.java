@@ -321,7 +321,9 @@ public class TaskResultServiceImpl implements TaskResultService {
             view.startMillis(),
             view.endMillis(),
             view.language(),
-            view.text()
+            view.text(),
+            // A silence or clip boundary bounds the audio, not an individual utterance.
+            !"ASR".equals(view.timingSource()) && !"EMBEDDED_SUBTITLE".equals(view.timingSource())
         );
     }
 
@@ -343,7 +345,8 @@ public class TaskResultServiceImpl implements TaskResultService {
             view.summary(),
             parseList(view.keyPointsJson(), KEY_POINTS_TYPE),
             parseList(view.glossaryJson(), GLOSSARY_TYPE),
-            parseList(view.qaJson(), QA_TYPE)
+            parseList(view.qaJson(), QA_TYPE),
+            LearningPackageView.EXCERPT_PROVIDER.equals(view.provider())
         );
     }
 

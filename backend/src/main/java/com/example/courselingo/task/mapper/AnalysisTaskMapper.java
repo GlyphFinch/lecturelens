@@ -13,6 +13,14 @@ import org.apache.ibatis.annotations.Mapper;
 @Mapper
 public interface AnalysisTaskMapper extends BaseMapper<AnalysisTask> {
 
+    default AnalysisTask latestForUploadIncludingDeleted(String uploadId, Long userId) {
+        return selectOne(Wrappers.<AnalysisTask>lambdaQuery()
+            .eq(AnalysisTask::getUploadId, uploadId)
+            .eq(AnalysisTask::getUserId, userId)
+            .orderByDesc(AnalysisTask::getCreatedAt, AnalysisTask::getId)
+            .last("LIMIT 1"));
+    }
+
     default AnalysisTask selectByIdAndUserId(String id, Long userId) {
         return selectOne(Wrappers.<AnalysisTask>lambdaQuery()
             .eq(AnalysisTask::getId, id)
