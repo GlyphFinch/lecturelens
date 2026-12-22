@@ -31,7 +31,8 @@ it("saves a scoped real answer and restores the version after remount", async ()
 });
 
 it("retries an unconfirmed save with the same key and preserves input", async () => {
-  vi.mocked(studyCommand).mockRejectedValue(new Error("offline"));
+  vi.mocked(studyCommand).mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ attempts: [], attempt_receipt: null }).mockResolvedValueOnce({ attempt: saved });
   const wrapper = render();
   await wrapper.find("textarea").setValue("my answer");
   await wrapper.find("button").trigger("click"); await flushPromises();
@@ -43,7 +44,7 @@ it("retries an unconfirmed save with the same key and preserves input", async ()
 });
 
 it("recovers a committed answer after a lost response without an extra save", async () => {
-  vi.mocked(studyCommand).mockRejectedValueOnce(new Error("lost response")).mockResolvedValueOnce({ attempts: [saved] });
+  vi.mocked(studyCommand).mockRejectedValueOnce(new Error("lost response")).mockResolvedValueOnce({ attempts: [saved], attempt_receipt: saved });
   const wrapper = render();
   await wrapper.find("textarea").setValue("my answer");
   await wrapper.find("button").trigger("click"); await flushPromises();
@@ -54,7 +55,7 @@ it("recovers a committed answer after a lost response without an extra save", as
 });
 
 it("keeps local edits on conflict and requires another explicit save against the newer version", async () => {
-  vi.mocked(studyCommand).mockRejectedValueOnce(new Error("conflict")).mockResolvedValueOnce({ attempts: [{ ...saved, answer_text: "another tab" }] }).mockResolvedValue({ attempt: { ...saved, version: 2, answer_text: "local edit" } });
+  vi.mocked(studyCommand).mockRejectedValueOnce(new Error("conflict")).mockResolvedValueOnce({ attempt_receipt: null, attempts: [{ ...saved, answer_text: "another tab" }] }).mockResolvedValue({ attempt: { ...saved, version: 2, answer_text: "local edit" } });
   const wrapper = render();
   await wrapper.find("textarea").setValue("local edit");
   await wrapper.find("button").trigger("click"); await flushPromises();
@@ -88,4 +89,26 @@ it("loads paginated history without replacing a draft", async () => {
   expect(vi.mocked(studyCommand).mock.calls[1]![1]).toMatchObject({ operation: "ATTEMPT_HISTORY", before_version: 1 });
   expect(wrapper.find("textarea").element.value).toBe("draft");
   wrapper.unmount();
+});
+
+it("checks the outstanding write before allowing a revised draft to use a new key", async () => {
+  vi.mocked(studyCommand).mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ attempts: [], attempt_receipt: null })
+    .mockResolvedValueOnce({ attempt: { ...saved, answer_text: "revised" } });
+  const form = render();
+  await form.get("textarea").setValue("original");
+  await form.get("button").trigger("click"); await flushPromises();
+  await form.get("textarea").setValue("revised");
+  expect(form.get("button").attributes("disabled")).toBeDefined();
+  await form.findAll("button").find(b => b.text() === "核对提交状态")!.trigger("click");
+  await flushPromises();
+  expect(form.get("button").attributes("disabled")).toBeUndefined();
+  expect(form.get("textarea").element.value).toBe("revised");
+  await form.get("button").trigger("click"); await flushPromises();
+  const commands = vi.mocked(studyCommand).mock.calls.map(([, command]) => command);
+  expect(commands.map(c => c.operation)).toEqual(["SAVE_ATTEMPT", "ATTEMPT_HISTORY", "ATTEMPT_HISTORY", "SAVE_ATTEMPT"]);
+  expect(commands[2]!.request_key).toBe(commands[0]!.request_key);
+  expect(commands[3]!.request_key).not.toBe(commands[0]!.request_key);
+  expect(form.text()).toContain("已保存第 1 版");
+  form.unmount();
 });

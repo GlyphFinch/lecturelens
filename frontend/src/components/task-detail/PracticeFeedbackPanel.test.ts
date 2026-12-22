@@ -17,6 +17,33 @@ const stubs = {
 beforeEach(() => { vi.resetAllMocks(); vi.useFakeTimers(); });
 afterEach(() => vi.useRealTimers());
 
+it("renders model code as code and preserves the learner's exact quotation", async () => {
+  const row = structuredClone(feedback);
+  Object.assign(row.content.observations![0]!, {
+    learner_quote: "`unchanged`", observation: "Check `student`.", next_step: "What does `students[key]` return?",
+  });
+  const wrapper = mount(PracticeFeedbackPanel, { props: { ...props, single: true, initial: { ...initial, feedback: row } }, global: { stubs } });
+  expect(wrapper.get(".learner-quote").text()).toBe("`unchanged`");
+  expect(wrapper.get(".observation-text code").text()).toBe("student");
+  expect(wrapper.get(".next-step code").text()).toBe("students[key]");
+  expect(wrapper.text()).not.toContain("这一步想再练");
+  wrapper.unmount();
+});
+
+it.each(["stopping condition", "invented"])("keeps a method quotation behind the evidence control and only marks matched text (%s)", quote => {
+  const selected = structuredClone(feedback);
+  selected.content.observations![0]!.method_quote = quote;
+  const wrapper = mount(PracticeFeedbackPanel, {
+    props: { ...props, single: true, initial: { ...initial, feedback: selected } }, global: { stubs },
+  });
+  const evidence = wrapper.get(".feedback-observation details");
+  expect(evidence.attributes("open")).toBeUndefined();
+  expect(evidence.findAll("mark").map(m => m.text())).toEqual(quote === "invented" ? [] : [quote]);
+  expect(evidence.get("blockquote").text()).toBe("A stopping condition is required.");
+  expect(wrapper.text()).not.toContain("invented");
+  wrapper.unmount();
+});
+
 it("opens every supporting passage of a compound feedback observation", async () => {
   const multiple = structuredClone(feedback);
   multiple.content.observations![0]!.evidence_ids = ["e1", "e2"];
@@ -192,4 +219,28 @@ it("a late poll cannot restore running status after cancellation", async () => {
   finish({ run }); await flushPromises();
   expect(wrapper.text()).toContain("反馈已取消"); await vi.advanceTimersByTimeAsync(5000);
   expect(studyCommand).toHaveBeenCalledTimes(2); wrapper.unmount();
+});
+
+it("only reads after an uncertain check and skips a receipt for another saved attempt", async () => {
+  let key: string | undefined;
+  let reads = 0;
+  vi.mocked(studyCommand).mockImplementation(async (_task, command) => {
+    if (command.operation === "START_FEEDBACK") {
+      key = command.request_key;
+      throw new Error("lost response");
+    }
+    return { feedback_runs: [{ ...initial, request_key: key, attempt_id: ++reads === 1 ? "other" : attempt.attempt_id }] };
+  });
+  const wrapper = mount(PracticeFeedbackPanel, { props: { ...props, single: true }, global: { stubs } });
+  const button = (label: string) => wrapper.findAll("button").find(b => b.text() === label);
+  await button("检查我的思路")!.trigger("click");
+  await flushPromises();
+  expect(key).toBeTruthy();
+  expect(wrapper.find(".learner-quote").exists()).toBe(false);
+  expect(button("检查我的思路")).toBeUndefined();
+  await button("核对反馈记录")!.trigger("click");
+  await flushPromises();
+  expect(wrapper.get(".learner-quote").text()).toBe(attempt.answer_text);
+  expect(vi.mocked(studyCommand).mock.calls.map(([, command]) => command.operation)).toEqual(["START_FEEDBACK", "READ", "READ"]);
+  wrapper.unmount();
 });

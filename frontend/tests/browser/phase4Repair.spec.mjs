@@ -41,6 +41,44 @@ const screenshot = (page, testInfo, name) => page.screenshot({
   mask: [page.getByText(email, { exact: true })], maskColor: '#fffdf8',
 });
 
+for (const due of [0, 4]) {
+  test(`the learning button stays under the pointer while review counts arrive (${due} due)`, async ({ page }) => {
+    let release;
+    const gate = new Promise(done => { release = done; });
+    const task = { taskId: 'synthetic', courseName: '一次只看一个关键步骤', status: 'SUCCEEDED', targetLanguage: 'zh-CN' };
+    await page.route('**/api/tasks?*', route => route.fulfill({
+      json: { code: '0', data: { items: [task], total: 1, page: 1, pageSize: 100 } },
+    }));
+    await page.route('**/api/tasks/synthetic/study/review-summary', async route => {
+      await gate;
+      await route.fulfill({ json: { code: '0', data: { revision: 1, wrong_count: due, due_count: due } } });
+    });
+    await signIn(page, '/tasks');
+    const waiting = page.getByText('正在读取复习进度…');
+    const enter = page.getByRole('button', { name: '进入学习', exact: true });
+    let before;
+    try {
+      await expect(waiting).toBeVisible();
+      await enter.scrollIntoViewIfNeeded();
+      before = await enter.boundingBox();
+      await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+      await page.mouse.down();
+      // Hold the press through any transition. A fast response otherwise
+      // samples only the first frame of a moving hit target.
+      await enter.evaluate(async button => {
+        await Promise.allSettled(button.getAnimations().map(animation => animation.finished));
+      });
+    } finally { release(); }
+    await expect(waiting).toHaveCount(0);
+    if (due) await expect(page.getByRole('button', { name: /到期闪卡/ })).toBeVisible();
+    const after = await enter.boundingBox();
+    await page.mouse.up();
+    expect(after.y).toBeCloseTo(before.y, 0);
+    expect(after.x).toBeCloseTo(before.x, 0);
+    await expect(page).toHaveURL(url => url.pathname === course);
+  });
+}
+
 async function tutorFixture(page, citationStart = rows[0].startMillis) {
   const citation = {
     evidence_id: 'course:synthetic:subtitle:1:r1', start_ms: citationStart, end_ms: rows[0].endMillis,
@@ -294,7 +332,8 @@ test('upload receipt names progress and Study waits for the course readiness eve
 test('the standard home leads to a usable account entry without demo credentials', async ({ page }) => {
   await page.goto(fixture.origin);
   await expect(page.locator('h1')).toBeVisible();
-  await page.locator('.hero img').evaluate(image => image.decode());
+  await expect(page.getByRole('group', { name: '二分查找动画' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '播放示例' })).toBeEnabled();
   if (process.env.LECTURELENS_SCREENSHOT_DIR) {
     await page.screenshot({ path: process.env.LECTURELENS_SCREENSHOT_DIR + '/home-' + page.viewportSize().width + '.png' });
   }
@@ -454,4 +493,62 @@ test('searching a translation prepares only the checked original lines while the
   expect(starts[0]).toMatchObject({ goal: '练习判断舍弃哪一半', practice_format: 'single',
     learning_scope: { version: 1, revision: 1, policy: 'strict', kind: 'segments', evidence_ids: ['line-1000', 'line-999'] } });
   expect(JSON.stringify(starts[0])).not.toContain('Discard');
+});
+
+test('after insufficient evidence a learner can review the original and deliberately add one neighbor', async ({ page }, testInfo) => {
+  const { citation } = await tutorFixture(page);
+  const next = { evidence_id: 'next-original', start_ms: rows[1].startMillis, end_ms: rows[1].endMillis, text: rows[1].sourceText };
+  const starts = [];
+  let reads = 0;
+  const reply = (route, data) => route.fulfill({ json: { code: '0', data } });
+  await page.route('**/study/passage?*', route => {
+    reads++;
+    return reply(route, { revision: 1, sources: [citation, next] });
+  });
+  await page.route('**/study/*command', async route => {
+    const command = route.request().postDataJSON();
+    if (command.operation === 'LIST') return reply(route, { sessions: [], mode: 'mock' });
+    if (command.operation === 'CREATE_SESSION') return reply(route, { session_id: 'test-selection', revision: 1 });
+    if (command.operation !== 'START') return route.fallback();
+    starts.push(command);
+    return reply(route, {
+      run: { ...command, run_id: 'practice-' + starts.length, status: 'succeeded', model_mode: 'mock' },
+      artifact: { kind: 'insufficient_evidence', title: '课程证据不足', questions: [], citations: [],
+        explanation: '请补充讲解关键步骤的原文。', revision: 1, artifact_id: 'insufficient' },
+    });
+  });
+  await signIn(page, course + '?view=tutor');
+  await page.getByRole('button', { name: '做一道练习', exact: true }).click();
+  const submit = page.getByRole('button', { name: '出一道题', exact: true });
+  const goal = page.getByRole('textbox', { name: '学习目标' });
+  await expect(goal).toHaveValue('为什么 low 大于 high 时循环就停止？');
+  await goal.fill('练习判断检索边界');
+  await submit.click();
+  const adjust = page.getByRole('button', { name: '调整练习范围' });
+  await expect(adjust).toBeVisible();
+  await expect(page.getByText(/课程证据不足/)).toHaveCount(1);
+  expect(starts[0].learning_scope.evidence_ids).toEqual([citation.evidence_id]);
+  expect(reads).toBe(0);
+  await screenshot(page, testInfo, 'insufficient-recovery');
+  await adjust.click();
+  await expect(page.locator('.practice-sources summary')).toBeFocused();
+  await expect(page.locator('.practice-sources summary')).toBeInViewport();
+  await expect(page.locator('.source-line .source-text')).toHaveText(longPassage);
+  await page.getByRole('button', { name: /查看 00:00 的相邻原文/ }).click();
+  const box = page.getByRole('checkbox', { name: /Trace the example/ });
+  await expect(box).toBeFocused();
+  await expect(box).toBeInViewport();
+  await expect(box).not.toBeChecked();
+  expect(reads).toBe(1);
+  await box.check();
+  await expect(page.locator('.practice-sources summary')).toContainText('仅用这 2 段原文出题');
+  await expect(goal).toHaveValue('练习判断检索边界');
+  await screenshot(page, testInfo, 'neighbor-selected');
+  expect(starts).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
+  await submit.click();
+  await expect.poll(() => starts.length).toBe(2);
+  expect(starts[1].learning_scope).toEqual({ version: 1, kind: 'segments', policy: 'strict', revision: 1,
+    evidence_ids: [citation.evidence_id, next.evidence_id].sort() });
+  expect(JSON.stringify(starts[1])).not.toContain(next.text);
 });

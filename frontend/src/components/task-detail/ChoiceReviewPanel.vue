@@ -1,13 +1,22 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { revealLessonItem } from "./lessonScroll";
+import MistakeCardButton from './MistakeCardButton.vue';
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { choiceReview, type ChoiceReview, type ChoiceReviewItem } from '../../api/study';
 import { mayHaveLostCourseAccess } from '../../api/courseAccess';
 import { formatMillisRange } from '../../utils/time';
 import type { EvidenceSeekContext } from './evidenceSeekGuard';
 
-const props = defineProps<{ taskId: string; revision: number; refreshKey: number }>();
-const emit = defineEmits<{ open: [item: ChoiceReviewItem]; seek: [milliseconds: number, context: EvidenceSeekContext]; accessFailure: [] }>();
+const props = defineProps<{ startOpen?: boolean; taskId: string; revision: number; refreshKey: number }>();
+const emit = defineEmits<{ cards: []; open: [item: ChoiceReviewItem]; seek: [milliseconds: number, context: EvidenceSeekContext]; accessFailure: [] }>();
 const expanded = ref(false);
+const panel = ref<HTMLElement>();
+onMounted(() => {
+  if (!props.startOpen) return;
+  toggle();
+  panel.value?.focus({ preventScroll: true });
+  revealLessonItem(panel.value);
+});
 const data = ref<ChoiceReview | null>(null);
 const loading = ref(false);
 const error = ref('');
@@ -42,7 +51,7 @@ function optionText(item: ChoiceReviewItem, id?: string) {
 }
 </script>
 <template>
-  <section class="choice-review" aria-label="答错待回看">
+  <section ref="panel" tabindex="-1" class="choice-review" :class="{ collapsed: !expanded }" aria-label="答错待回看">
     <el-button :aria-expanded="expanded" @click="toggle">{{ expanded ? '收起答错待回看' : '答错待回看' }}</el-button>
     <template v-if="expanded">
       <p>本课程当前版本 · 跨学习会话回看，每题仅统计最新已提交版本。</p>
@@ -59,6 +68,8 @@ function optionText(item: ChoiceReviewItem, id?: string) {
           <p>已保存第 {{ item.attempt.version }} 版 · 选择：{{ item.attempt.selected_option_id }}. {{ optionText(item, item.attempt.selected_option_id) }}</p>
           <p>程序判分：错误 · 正确选项：{{ item.attempt.choice_result?.correct_option_id }}. {{ optionText(item, item.attempt.choice_result?.correct_option_id) }}</p>
           <el-button @click="emit('open', item)">打开原题与作答</el-button>
+          <MistakeCardButton :task-id="taskId" :run-id="item.run_id" :session-id="item.session_id"
+            :attempt="item.attempt" @cards="emit('cards')" @access-failure="emit('accessFailure')" />
           <div v-for="citation in item.attempt.choice_result?.citations" :key="citation.evidence_id">
             <blockquote>{{ citation.text }}</blockquote>
             <el-button @click="emit('seek', citation.start_ms, { evidenceId: citation.evidence_id, revision })">{{ formatMillisRange(citation.start_ms, citation.end_ms) }} · 回看课程原文</el-button>
@@ -72,9 +83,11 @@ function optionText(item: ChoiceReviewItem, id?: string) {
   </section>
 </template>
 <style scoped>
-.choice-review { margin: 16px 0; padding: 14px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.choice-review.collapsed { margin: 12px 0 0; padding: 0; border: none; }
+.choice-review.collapsed .el-button { width: 100%; min-height: 44px; justify-content: start; border-radius: var(--radius-md); }
+.choice-review { scroll-margin-top: var(--lesson-sticky-height, 90px); margin: 16px 0; padding: 14px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
 p,li,blockquote { line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
-.boundary { color: var(--color-text-secondary); font-size: 13px; }
+.boundary { color: var(--color-ink-soft); font-size: 13px; }
 .review-item { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--color-border); }
 h3 { font-size: 15px; } blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--color-border); }
 .review-pages { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }

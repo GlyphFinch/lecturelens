@@ -7,11 +7,12 @@ import CoursePreparationStatus from "./CoursePreparationStatus.vue";
 import { formatWorkspaceTime } from "./workspace";
 
 type SubtitleStatus = "none" | "loading" | "loaded" | "not_found" | "unsupported" | "failed";
-type VideoPlaybackExpose = { seekTo: (seconds: number) => void };
+type VideoPlaybackExpose = Pick<InstanceType<typeof VideoPlaybackCard>, "seekTo" | "stopListening">;
 
 const props = defineProps<{
   compact?: boolean;
   lesson?: boolean;
+  preferenceKey?: string;
   inactive?: boolean;
   seekRequest?: SeekRequest;
   task: TaskEventPayload | null;
@@ -25,6 +26,7 @@ const props = defineProps<{
   playbackExpiresAt: string;
   subtitleTrackUrl: string;
   subtitleText: string;
+  captionAt?: (seconds: number) => string;
   subtitleLanguage: string;
   subtitleStatus: SubtitleStatus;
   subtitleMessage: string;
@@ -38,7 +40,7 @@ function seekTo(seconds: number) {
   playbackRef.value?.seekTo(seconds);
 }
 
-defineExpose({ seekTo });
+defineExpose({ seekTo, stopListening: () => playbackRef.value?.stopListening() });
 </script>
 
 <template>
@@ -60,6 +62,8 @@ defineExpose({ seekTo });
       subtitle-label="原视频字幕"
       :subtitle-track-url="subtitleTrackUrl"
       :subtitle-text="subtitleText"
+      :caption-at="captionAt"
+      :preference-key="preferenceKey"
       :subtitle-language="subtitleLanguage"
       :subtitle-status="subtitleStatus"
       :subtitle-message="subtitleMessage"

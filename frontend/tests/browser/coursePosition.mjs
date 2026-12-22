@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 
 const { values: args } = parseArgs({ options: {
   dist: { type: 'string' }, media: { type: 'string' }, long: { type: 'string' },
-  only: { type: 'string' }, chromium: { type: 'string' }, output: { type: 'string' }, baseline: { type: 'boolean' }, review: { type: 'boolean' }, models: { type: 'boolean' }, classic: { type: 'boolean' }, continuous: { type: 'boolean' },
+  lesson: { type: 'boolean' }, only: { type: 'string' }, chromium: { type: 'string' }, output: { type: 'string' }, baseline: { type: 'boolean' }, review: { type: 'boolean' }, models: { type: 'boolean' }, classic: { type: 'boolean' }, continuous: { type: 'boolean' },
 } });
 if (!args.dist || !args.media || !args.long || !args.output) throw Error('Require --dist, --media, --long, --output (see docs/COURSE_POSITION.md)');
 const dist = resolve(args.dist), output = resolve(args.output);
@@ -32,15 +32,18 @@ if (args.models) learning.run = { ...learning.run, model_mode: 'real', model_cal
 } };
 let sourceRevision = 1, verificationDelay = 0, verificationFailure = false, verificationReads = 0;
 function result(id) {
-  const subtitles = id === 'empty' ? [] : id === 'long' ? Array.from({ length: 10000 }, (_, i) => ({ segmentIndex: i, startMillis: i * 350, endMillis: (i + 1) * 350, language: 'en', sourceText: `Long original passage ${i}` })) : [
+  const subtitles = id === 'empty' ? [] : id.startsWith('long') ? Array.from({ length: 10000 }, (_, i) => ({ segmentIndex: i, startMillis: i * 350, endMillis: (i + 1) * 350, language: 'en', sourceText: `Long original passage ${i}` })) : [
     { segmentIndex: 1, startMillis: 0, endMillis: 1200, language: 'en', sourceText: 'First original passage' },
     { segmentIndex: 7, startMillis: 2000, endMillis: 3000, language: 'en', sourceText: sourceRevision === 1 ? citation.text : "REVISED unrelated original" },
     { segmentIndex: 8, startMillis: 2500, endMillis: 2800, language: 'en', sourceText: 'Nested original passage' },
     { segmentIndex: 9, startMillis: 5000, endMillis: 10000, language: 'en', sourceText: 'Final original passage' },
     { segmentIndex: 10, startMillis: 11000, endMillis: 11000, language: 'en', sourceText: 'Empty interval' },
   ];
+  const translations = id === 'long-dual' ? subtitles.map(({ segmentIndex, startMillis, endMillis }) => ({
+    segmentIndex, startMillis, endMillis, translatedText: `第 ${segmentIndex} 句。` + '比较两侧当前的元素，再移动选中的指针。'.repeat(segmentIndex % 5),
+  })) : [];
   return { taskId: id, sourceFullText: 'Whole original text', sourceParagraphs: [], translatedFullText: 'Full translation without segment alignment', translationStatus: 'SUCCEEDED', translationErrorSummary: null,
-    subtitles, translations: [], learningPackage: null, keyframes: [], videoSegments: [], artifacts: [], aiCallRecords: [] };
+    subtitles, translations, learningPackage: null, keyframes: [], videoSegments: [], artifacts: [], aiCallRecords: [] };
 }
 const envelope = data => JSON.stringify({ code: '0', message: 'ok', data });
 let tokenDelay = 0, corrupt = false;
@@ -54,7 +57,7 @@ const server = createServer(async (req, res) => {
       if (path.endsWith('/events')) { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end(`event: snapshot\ndata: ${JSON.stringify(task(id))}\n\n`); return; }
       if (path.endsWith('/playback-token')) {
         if (tokenDelay) await new Promise(r => setTimeout(r, tokenDelay));
-        data = { playbackUrl: corrupt ? '/broken.mp4' : id === 'long' ? '/long.mp4' : '/short.mp4', expiresAt: '2099-01-01T00:00:00Z' };
+        data = { playbackUrl: corrupt ? '/broken.mp4' : id.startsWith('long') ? '/long.mp4' : '/short.mp4', expiresAt: '2099-01-01T00:00:00Z' };
       } else if (path.endsWith('/embedded-subtitles')) data = { status: 'NOT_FOUND', selectedStreamIndex: null, tracks: [] };
       else if (path.endsWith('/model-usage')) {
         modelReads++;
@@ -67,6 +70,7 @@ const server = createServer(async (req, res) => {
           calls: [{ recordId: '456', stage: 'SUBTITLE_TRANSLATION', provider: 'fixture', model: 'observed-model-a', status: 'SUCCEEDED', totalTokens: null, startedAt: '2026-10-01' }] };
       }
       else if (path.endsWith('/results')) data = result(id);
+      else if (path.endsWith('/chapters') && req.method === 'GET') data = [];
       else if (path.endsWith('/evidence')) data = { learningScopeVersion: 1, revision: sourceRevision, stale: false, nextCursor: null,
         items: result(id).subtitles.slice(0, 200).map(row => ({ evidenceId: row.segmentIndex === 7 ? citation.evidence_id : `course:fixture:subtitle:${row.segmentIndex}:r${sourceRevision}`, revision: sourceRevision, sourceType: 'SUBTITLE', startMs: row.startMillis, endMs: row.endMillis, normalizedText: row.sourceText, retrievable: row.endMillis > row.startMillis })) };
       else if (path.endsWith('/study/status')) data = { enabled: id !== 'empty', revision: sourceRevision };
@@ -87,7 +91,8 @@ const server = createServer(async (req, res) => {
       } else if (path.endsWith('/qa/history')) data = { items: [], nextCursor: null };
       else if ((path.endsWith('/qa') || path.endsWith('/qa/scoped'))) data = { answer: 'Fixture Tutor answer', evidence: [{ sourceType: 'SUBTITLE', sourceId: '7', evidenceId: sourceRevision === 1 ? citation.evidence_id : 'canonical-r2', revision: sourceRevision, startTimeMillis: 2000, endTimeMillis: 3000, timeText: '00:00:02 - 00:00:03', snippet: sourceRevision === 1 ? citation.text : 'REVISED unrelated original', translatedSnippet: '', confidence: 1 }], usage: null };
       else if (path === '/api/public/runtime-configuration') data = { demoMode: false };
-      else if (path === '/api/me') data = { id: 1, email: 'fixture@example.invalid', role: 'USER' };
+      else if (path.endsWith('/tutor/sessions') && req.method === 'GET') data = { sessions: [], revision: sourceRevision };
+      else if (path === '/api/me') data = { userId: 1, id: 1, email: 'fixture@example.invalid', role: 'USER' };
       else if (/^\/api\/tasks\/[^/]+$/.test(path)) data = task(id);
       else { errors.push(`Unhandled fixture ${path}`); res.writeHead(404); res.end(); return; }
       res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(envelope(data)); return;
@@ -101,10 +106,10 @@ const server = createServer(async (req, res) => {
       res.writeHead(range ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) });
       createReadStream(media, { start, end }).pipe(res); return;
     }
-    const file = path.startsWith('/assets/') ? resolve(dist, '.' + path) : resolve(dist, 'index.html');
+    const file = (path === '/favicon.svg' || path.startsWith('/assets/') || path.startsWith('/images/')) ? resolve(dist, '.' + path) : resolve(dist, 'index.html');
     if (!file.startsWith(dist + '/')) { res.writeHead(403); res.end(); return; }
     const content = await readFile(file);
-    res.writeHead(200, { 'Content-Type': ({ '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' })[extname(file)] || 'application/octet-stream' }); res.end(content);
+    res.writeHead(200, { 'Content-Type': ({ '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.webp': 'image/webp' })[extname(file)] || 'application/octet-stream' }); res.end(content);
   } catch (error) { errors.push(String(error)); res.writeHead(500); res.end(); }
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -114,16 +119,24 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
 page.on('pageerror', error => errors.push(String(error)));
 await page.addInitScript(() => localStorage.setItem('courselingo.accessToken', 'isolated-fixture-token'));
-if (args.classic) await page.addInitScript(() => {
-  const url = new URL(location.href);
-  if (url.pathname.startsWith('/tasks/')) { url.searchParams.set('layout', 'classic'); history.replaceState({}, '', url); }
-});
+// The timeline assertions below target the original or continuous workspace.
+// Explicitly retain the selected layout through both full and SPA navigations.
+const compatibility = args.continuous ? 'continuous' : 'classic';
+const taskUrl = path => {
+  const url = new URL(path, origin);
+  url.searchParams.set('layout', compatibility);
+  return url.href;
+};
+const switchTask = path => page.evaluate(url => {
+  history.pushState({}, '', url);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}, taskUrl(path));
 const video = page.locator('video');
 const current = page.locator('.timeline-row[aria-current=true]');
 const nav = label => ({ click: async () => {
   const menu = page.getByRole('navigation', { name: '课程内容导航' });
   const button = menu.getByRole('button', {
-    name: label === '学习助手' ? /^(学习助手|解释与练习)$/ : label === '课程内容' ? /^(课程内容|课程材料)$/ : label,
+    name: label === '学习助手' ? /^(?:返回\s*)?(学习助手|解释与练习)(?:\s*↗)?$/ : label === '课程内容' ? /^(课程内容|课程材料)$/ : label,
     exact: true, includeHidden: true,
   });
   if (!(await button.isVisible())) await menu.locator('.workspace-more > summary').click();
@@ -155,9 +168,110 @@ async function refreshCourse() {
 }
 async function seek(seconds) { await video.evaluate((v, t) => { v.currentTime = t; }, seconds); await expect.poll(() => video.evaluate(v => v.seeking)).toBe(false); }
 try {
+  if (args.lesson || !(args.classic || args.continuous || args.models || args.review || args.baseline)) {
+    const list = page.locator('.lesson-transcript__list');
+    const active = list.locator('article[data-current=true]');
+    const search = page.getByLabel('搜索字幕', { exact: true });
+    const visibleLine = () => active.evaluate(el => {
+      const row = el.getBoundingClientRect(), box = el.parentElement.getBoundingClientRect();
+      return row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+    });
+    await check('lesson supports nested cues, gaps, paused seek and search', async () => {
+      await page.goto(origin + '/tasks/short?view=content&at=2500');
+      await expect(active).toContainText('Nested original passage');
+      await seek(2.8);
+      await expect(active).toContainText('Second original passage');
+      await seek(1.5);
+      await expect(active).toHaveCount(0);
+      await page.getByRole('button', { name: '回看 00:05', exact: true }).click();
+      await expect.poll(() => video.evaluate(v => v.currentTime)).toBe(5);
+      await expect(video).toHaveJSProperty('paused', true);
+      await search.fill('First');
+      await expect(list.locator('article')).toHaveCount(1);
+      await page.getByRole('button', { name: '清除筛选并定位' }).click();
+      await expect(active).toContainText('Final original passage');
+    });
+    await check('lesson follows, searches and resumes among 10,000 cues on decoded 65-minute video', async () => {
+      const start = Date.now();
+      await page.goto(origin + '/tasks/long?view=content&at=3000000');
+      await expect.poll(() => video.evaluate(v => v.duration), { timeout: 15000 }).toBe(3900);
+      await expect(active).toContainText('Long original passage 8571');
+      await expect.poll(visibleLine).toBe(true);
+      const ready = Date.now();
+      const mounted = await list.locator('article').count();
+      expect(mounted).toBeLessThanOrEqual(Math.ceil(page.viewportSize().height / 44) * 5);
+      await list.hover();
+      await page.mouse.wheel(0, -500);
+      const resume = page.getByRole('button', { name: '回到当前句' });
+      await expect(resume).toBeVisible();
+      const before = await list.evaluate(el => el.scrollTop);
+      await seek(3200);
+      expect(Math.abs(await list.evaluate(el => el.scrollTop) - before)).toBeLessThan(4);
+      const returning = Date.now();
+      await resume.click();
+      await expect(active).toContainText('Long original passage 9142');
+      await expect.poll(visibleLine).toBe(true);
+      const returned = Date.now();
+      await search.fill('passage 9999');
+      await expect(list.locator('article')).toHaveCount(1);
+      await expect(list).toContainText('Long original passage 9999');
+      const found = Date.now();
+      await search.clear();
+      await expect.poll(visibleLine).toBe(true);
+      console.log(JSON.stringify({ mounted, readyMs: ready - start, resumeMs: returned - returning,
+        searchMs: found - returned, clearMs: Date.now() - found }));
+      await video.evaluate(v => v.play());
+      await expect.poll(() => video.evaluate(v => v.currentTime)).toBeGreaterThan(3200.5);
+      await video.evaluate(v => v.pause());
+      await page.screenshot({ path: `${output}/long-lesson.png` });
+    });
+    await check('manual reading survives reflow, bilingual search, reload and keyboard jumps', async () => {
+      const topLine = () => list.evaluate(el => {
+        const top = el.getBoundingClientRect().top;
+        const row = [...el.children].find(row => row.getBoundingClientRect().bottom > top + 1);
+        return row && row.getBoundingClientRect().top <= top + 1 ? Number(row.ariaPosInSet) : null;
+      });
+      const language = name => page.locator('.language').getByRole('button', { name, exact: true });
+      const settled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await page.goto(origin + '/tasks/long-dual?view=content&at=3000000');
+      await expect(active).toContainText('第 8571 句');
+      await expect.poll(visibleLine).toBe(true);
+      await list.press('ArrowUp');
+      await expect(page.getByRole('button', { name: '回到当前句' })).toBeVisible();
+      await list.evaluate(el => { el.scrollTop = el.scrollHeight * 0.46; });
+      await settled();
+      const middle = await topLine();
+      expect(middle).toBeGreaterThan(4000);
+      expect(middle).toBeLessThan(5000);
+      await language('双语').click();
+      await settled();
+      expect(await topLine()).toBe(middle);
+      await search.fill('第 9999 句');
+      await expect(list.locator('mark')).toHaveText('第 9999 句');
+      await search.clear();
+      await expect.poll(topLine).toBe(middle);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await settled();
+      await expect.poll(topLine).toBe(middle);
+      await page.reload();
+      await expect(language('双语')).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(topLine).toBe(middle);
+      await seek(350);
+      expect(await topLine()).toBe(middle);
+      await list.press('End');
+      await expect(list.locator('article[aria-posinset="10000"]')).toBeInViewport();
+      await list.press('Home');
+      await expect.poll(topLine).toBe(1);
+      await page.getByRole('button', { name: '回到当前句' }).click();
+      await expect(active).toContainText('Long original passage 1000');
+      await expect.poll(visibleLine).toBe(true);
+      await page.screenshot({ path: `${output}/long-bilingual-mobile.png` });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    });
+  }
   if (args.models) {
     await check('owner card separates current, adopted pipeline, exact QA and unknown usage without probes', async () => {
-      await page.goto(`${origin}/tasks/short?view=agent`);
+      await page.goto(taskUrl('/tasks/short?view=agent'));
       await expect(page.getByText('Fixture practice', { exact: true })).toBeVisible();
       expect(modelReads).toBe(0);
       const recovery = page.locator('.workspace-recovery');
@@ -199,7 +313,7 @@ try {
       const reads = modelReads;
       await page.getByRole('button', { name: '刷新模型使用记录', exact: true }).click();
       await expect.poll(() => modelReads).toBe(reads + 1);
-      await page.evaluate(() => { history.pushState({}, '', '/tasks/other?view=agent'); window.dispatchEvent(new PopStateEvent('popstate')); });
+      await switchTask('/tasks/other?view=agent');
       await expect(page.getByText('Fixture practice', { exact: true })).toBeVisible();
       await new Promise(r => setTimeout(r, 1100));
       await expect(page.getByText('historical-model-a', { exact: false })).toHaveCount(0);
@@ -239,7 +353,7 @@ try {
       await page.getByRole('region', { name: 'Agent Trace' }).screenshot({ path: `${output}/model-evidence-legacy.png` });
     });
   } else if (args.baseline) {
-    await page.goto(`${origin}/tasks/short?view=content&text=timeline&at=2500`);
+    await page.goto(taskUrl('/tasks/short?view=content&text=timeline&at=2500'));
     await expect(video).toHaveJSProperty('readyState', 4);
     const initial = { restoredVideoSeconds: await video.evaluate(v => v.currentTime), workspace: await page.locator('.workspace-nav [aria-current=page]').textContent() };
     await nav('课程内容').click(); await page.getByRole('button', { name: '时间轴', exact: true }).click();
@@ -255,7 +369,7 @@ try {
     await page.screenshot({ path: `${output}/baseline.png`, fullPage: true });
   } else if (args.review) {
     await check('native progress drag supersedes pending Evidence navigation', async () => {
-      await page.goto(`${origin}/tasks/short?view=qa&at=6000`);
+      await page.goto(taskUrl('/tasks/short?view=qa&at=6000'));
       await page.getByPlaceholder('输入与当前课程有关的问题').fill('Native seek race');
       await page.getByRole('button', { name: '提问', exact: true }).click();
       await expect(page.getByText('Fixture Tutor answer', { exact: true })).toBeVisible();
@@ -285,7 +399,7 @@ try {
     });
 
     await check('native video seek supersedes pending Evidence navigation', async () => {
-      await page.goto(`${origin}/tasks/short?view=qa&at=6000`);
+      await page.goto(taskUrl('/tasks/short?view=qa&at=6000'));
       await page.getByPlaceholder('输入与当前课程有关的问题').fill('Native seek race');
       await page.getByRole('button', { name: '提问', exact: true }).click();
       await expect(page.getByText('Fixture Tutor answer', { exact: true })).toBeVisible();
@@ -308,7 +422,7 @@ try {
     });
     await check('rapid seeks and rapid workspace/history navigation keep the last intent', async () => {
       tokenDelay = 500;
-      await page.goto(`${origin}/tasks/short?view=content&text=timeline&at=1000`);
+      await page.goto(taskUrl('/tasks/short?view=content&text=timeline&at=1000'));
       await expect(page.locator('.timeline-row')).toHaveCount(5);
       await page.evaluate(() => { const b = document.querySelectorAll('.timeline-row button'); for (const i of [3, 0, 2, 1, 3]) b[i].click(); });
       await expect.poll(() => video.evaluate(v => v.currentTime)).toBe(5);
@@ -321,7 +435,7 @@ try {
       tokenDelay = 0;
     });
     await check('stale Tutor evidence does not open changed original or discard follow-up input', async () => {
-      await page.goto(`${origin}/tasks/short?view=qa&at=7000`);
+      await page.goto(taskUrl('/tasks/short?view=qa&at=7000'));
       const input = page.getByPlaceholder('输入与当前课程有关的问题');
       await input.fill('Question for revision one'); await page.getByRole('button', { name: '提问', exact: true }).click();
       await expect(page.getByText('Fixture Tutor answer', { exact: true })).toBeVisible();
@@ -337,7 +451,7 @@ try {
     });
     await check('stale explanation and feedback retain the frozen session revision and answer draft', async () => {
       sourceRevision = 1;
-      await page.goto(`${origin}/tasks/short?view=agent&at=7000`);
+      await page.goto(taskUrl('/tasks/short?view=agent&at=7000'));
       const answer = page.getByRole('textbox', { name: '第 1 题作答' });
       await expect(answer).toHaveValue('Saved answer'); await answer.fill('Unsaved answer revision');
       sourceRevision = 2;
@@ -350,7 +464,7 @@ try {
     });
     await check('late verification cannot override a newer transcript seek or another course', async () => {
       sourceRevision = 1;
-      await page.goto(`${origin}/tasks/short?view=qa&at=7000`);
+      await page.goto(taskUrl('/tasks/short?view=qa&at=7000'));
       await page.getByPlaceholder('输入与当前课程有关的问题').fill('Question'); await page.getByRole('button', { name: '提问', exact: true }).click();
       await expect(page.getByText('Fixture Tutor answer', { exact: true })).toBeVisible();
       verificationDelay = 600;
@@ -358,14 +472,14 @@ try {
       await page.getByRole('button', { name: '时间轴', exact: true }).click(); await page.locator('[data-segment="9"] button').click();
       await new Promise(r => setTimeout(r, 800)); expect(await video.evaluate(v => v.currentTime)).toBe(5);
       await nav('课程问答').click(); await page.locator('.evidence-item button').click();
-      await page.evaluate(() => { history.pushState({}, '', '/tasks/other?view=content&text=timeline&at=8000'); dispatchEvent(new PopStateEvent('popstate')); });
+      await switchTask('/tasks/other?view=content&text=timeline&at=8000');
       await expect.poll(() => video.evaluate(v => v.currentTime)).toBe(8);
       await new Promise(r => setTimeout(r, 800)); expect(await video.evaluate(v => v.currentTime)).toBe(8);
       verificationDelay = 0;
     });
     await check('refresh invalidates a revision response already in flight', async () => {
       sourceRevision = 1;
-      await page.goto(`${origin}/tasks/short?view=qa&at=7000`);
+      await page.goto(taskUrl('/tasks/short?view=qa&at=7000'));
       await page.getByPlaceholder('输入与当前课程有关的问题').fill('Question'); await page.getByRole('button', { name: '提问', exact: true }).click();
       await expect(page.getByText('Fixture Tutor answer', { exact: true })).toBeVisible();
       const reads = verificationReads; verificationDelay = 600;
@@ -377,7 +491,7 @@ try {
     });
     await check('a new revision citation refreshes an older cached transcript before showing it', async () => {
       sourceRevision = 1;
-      await page.goto(`${origin}/tasks/short?view=qa&at=7000`);
+      await page.goto(taskUrl('/tasks/short?view=qa&at=7000'));
       await expect.poll(() => video.evaluate(v => v.currentTime)).toBe(7);
       sourceRevision = 2;
       await page.getByPlaceholder('输入与当前课程有关的问题').fill('Question about revised source'); await page.getByRole('button', { name: '提问', exact: true }).click();
@@ -387,7 +501,7 @@ try {
     });
     await check('unavailable verification fails closed and a retry can resume evidence review', async () => {
       sourceRevision = 1;
-      await page.goto(`${origin}/tasks/short?view=qa&at=7000`);
+      await page.goto(taskUrl('/tasks/short?view=qa&at=7000'));
       await page.getByPlaceholder('输入与当前课程有关的问题').fill('Question'); await page.getByRole('button', { name: '提问', exact: true }).click();
       await expect(page.getByText('Fixture Tutor answer', { exact: true })).toBeVisible(); verificationFailure = true;
       await page.locator('.evidence-item button').click(); await expect(page.getByText(/无法核实课程证据/)).toBeVisible();
@@ -395,10 +509,10 @@ try {
       await page.locator('.evidence-item button').click(); await expect(current).toHaveAttribute('data-segment', '7');
       await expect.poll(() => video.evaluate(v => v.currentTime)).toBe(2);
     });
-  } else {
+  } else if (!args.lesson) {
     await check('delayed metadata restores URL position paused; overlap and gap boundaries', async () => {
       tokenDelay = 450;
-      await page.goto(`${origin}/tasks/short?view=content&text=timeline&at=2500`);
+      await page.goto(taskUrl('/tasks/short?view=content&text=timeline&at=2500'));
       await expect.poll(() => video.evaluate(v => v.currentTime)).toBe(2.5);
       await expect(video).toHaveJSProperty('paused', true);
       await expect(current).toHaveAttribute('data-segment', '8');
@@ -499,16 +613,16 @@ try {
     await check('course switch clears cached drafts; stale delayed media cannot cross courses', async () => {
       // Use the SPA router through native history/popstate to retain the same mounted page.
       tokenDelay = 700;
-      await page.evaluate(() => { history.pushState({}, '', '/tasks/other?view=agent'); window.dispatchEvent(new PopStateEvent('popstate')); });
+      await switchTask('/tasks/other?view=agent');
       await page.locator('.new-study-goal > summary').click();
       await expect(page.getByRole('textbox', { name: '学习目标', exact: true })).toHaveValue('Restored learning question');
-      await page.evaluate(() => { history.pushState({}, '', '/tasks/empty?view=content&text=timeline'); window.dispatchEvent(new PopStateEvent('popstate')); });
+      await switchTask('/tasks/empty?view=content&text=timeline');
       await expect(page.getByText('本课程没有可定位的字幕片段', { exact: true })).toBeVisible();
       await expect.poll(() => video.evaluate(v => v.currentTime)).toBe(0);
       tokenDelay = 0;
     });
     await check('real 65-minute media and 10,000 intervals support manual reading and resumption', async () => {
-      await page.goto(`${origin}/tasks/long?view=content&text=timeline&at=3000000`);
+      await page.goto(taskUrl('/tasks/long?view=content&text=timeline&at=3000000'));
       // Loading and rendering 10,000 fixture intervals can outlast the default 5s assertion under concurrent DB tests.
       await expect.poll(() => video.evaluate(v => v.duration), { timeout: 15000 }).toBe(3900);
       await expect.poll(() => video.evaluate(v => v.currentTime)).toBe(3000);
@@ -529,7 +643,7 @@ try {
     });
     if (args.continuous) await check('390px hidden reader stops following and viewport resize resumes it', async () => {
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(`${origin}/tasks/long?view=content&text=timeline&at=1000`);
+      await page.goto(taskUrl('/tasks/long?view=content&text=timeline&at=1000'));
       await expect.poll(() => video.evaluate(v => v.duration), { timeout: 15000 }).toBe(3900);
       const list = page.locator('.timeline-list');
       await nav('学习助手').click();
@@ -551,7 +665,7 @@ try {
     await check('390px layout and codec error retain readable course content', async () => {
       await page.setViewportSize({ width: 390, height: 844 });
       corrupt = true;
-      await page.goto(`${origin}/tasks/short?view=content&text=timeline&at=2000`);
+      await page.goto(taskUrl('/tasks/short?view=content&text=timeline&at=2000'));
       await expect(page.getByText('浏览器不支持该视频编码或格式。', { exact: true })).toBeVisible();
       await expect(current).toHaveAttribute('data-segment', '7');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -565,6 +679,10 @@ try {
   expect(forbidden).toEqual([]); expect(errors).toEqual([]);
   console.log(JSON.stringify({ browser: browser.version(), checks, commands, errors, forbidden, media: 'real decoded synthetic H.264; fixture business APIs; no provider calls' }));
 } catch (error) {
+  const wide = await page.evaluate(() => [...document.querySelectorAll('main *')].filter(el =>
+    el.getBoundingClientRect().right > innerWidth + 1).slice(0, 12).map(el =>
+    [el.tagName, el.getAttribute('class'), Math.round(el.getBoundingClientRect().width)]));
+  if (wide.length) console.error('Viewport overflow', JSON.stringify(wide));
   await page.screenshot({ path: `${output}/failure.png`, fullPage: true });
   console.error(JSON.stringify({ checks, errors, forbidden, url: page.url() }));
   throw error;

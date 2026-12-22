@@ -3,12 +3,14 @@ import { computed, ref } from "vue";
 import type { CourseWorkspace } from "./workspace";
 import { LEARNING_MODES, WORKSPACE_ITEMS as items, workspaceLabel } from "./workspace";
 
-const props = defineProps<{ active: CourseWorkspace; compact?: boolean; materials?: boolean; resumeWorkspace?: CourseWorkspace }>();
+const props = defineProps<{ plan?: boolean; lessonTools?: boolean; active: CourseWorkspace; compact?: boolean; materials?: boolean; resumeWorkspace?: CourseWorkspace }>();
 const emit = defineEmits<{ change: [workspace: CourseWorkspace]; resume: [] }>();
 const menu = ref<HTMLDetailsElement | null>(null);
 const resume = computed(() => props.materials && props.active === "content" ? props.resumeWorkspace : undefined);
 const primaryModes: readonly CourseWorkspace[] = LEARNING_MODES;
-const primary = computed(() => props.compact ? primaryModes.filter(value => value !== resume.value) : items.map(item => item.value));
+const primary = computed(() => (props.lessonTools
+  ? items.map(item => item.value).filter(value => !primaryModes.includes(value) && value !== "content")
+  : props.compact ? primaryModes.filter(value => value !== resume.value) : items.map(item => item.value)).filter(v => v !== "plan" || props.plan));
 const extras = computed(() => items.map(item => item.value).filter(value =>
   !primaryModes.includes(value) && value !== resume.value && (!props.materials || value !== "content")));
 

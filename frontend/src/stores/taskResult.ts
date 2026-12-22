@@ -35,12 +35,12 @@ export const useTaskResultStore = defineStore("taskResult", {
   },
 
   actions: {
-    async load(taskId: string) {
+    async load(taskId: string, options?: { keepVisible: boolean }) {
       const normalizedTaskId = taskId.trim();
       this.requestVersion += 1;
       const currentVersion = this.requestVersion;
+      if (!options?.keepVisible || normalizedTaskId !== this.taskId) this.result = null;
       this.taskId = normalizedTaskId;
-      this.result = null;
       this.errorMessage = "";
 
       if (!normalizedTaskId) {
@@ -54,6 +54,7 @@ export const useTaskResultStore = defineStore("taskResult", {
         if (this.isStale(currentVersion)) {
           return;
         }
+        if (result && result.taskId !== normalizedTaskId) throw new Error("Course source mismatch");
         this.result = result;
       } catch (error) {
         if (this.isStale(currentVersion)) {
@@ -78,7 +79,10 @@ export const useTaskResultStore = defineStore("taskResult", {
       const currentVersion = this.requestVersion;
       try {
         const result = await fetchTaskResult(normalizedTaskId);
-        if (!this.isStale(currentVersion) && result) this.result = result;
+        if (!this.isStale(currentVersion) && result?.taskId === normalizedTaskId) {
+          this.result = result;
+          this.errorMessage = "";
+        }
       } catch {
         // The next stage change or completion reloads again.
       }

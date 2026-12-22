@@ -27,10 +27,10 @@ const Agent = defineComponent({
 });
 const Reader = defineComponent({ props: ["visible", "view", "referenceMs"], emits: ["seek"], setup(props, { expose }) { expose({ currentView: () => props.view ?? "translated" }); return { text: ref("") }; }, template: `<div class="mock-reader"><input v-model="text" aria-label="原文筛选" /><button @click="$emit('seek', 4000)">普通时间轴定位</button></div>` });
 const stubs = {
-  CourseAgentPanel: Agent, CourseContentPanel: Reader, CourseVideoAside: { name: "CourseVideoAside", props: ["inactive"], template: `<div>视频</div>` },
+  CourseAgentPanel: Agent, CourseContentPanel: Reader, CourseVideoAside: { name: "CourseVideoAside", props: ["inactive", "seekRequest"], template: `<div>视频</div>` },
   CourseScopePicker: { props: ["frozenScope"], emits: ["update:modelValue"], template: `<div class="mock-scope"><span>{{ JSON.stringify(frozenScope) }}</span><button @click="$emit('update:modelValue', { version: 1, kind: 'course', policy: 'strict', revision: 2, evidence_ids: [] })">重新选择范围</button></div>` },
   CourseModelUsagePanel: true, CourseQaPanel: true, CourseStudyPanel: true, CourseFilesPanel: true, CourseTechnicalPanel: true, CourseOverviewPanel: true,
-  "el-button": { template: `<button><slot /></button>` }, "el-tag": { template: `<span><slot /></span>` }, "el-alert": { props: ["title"], template: `<p role="alert">{{ title }}</p>` }, "el-skeleton": true, "el-empty": true,
+  "el-button": { template: `<button><slot /></button>` }, "el-tag": { template: `<span><slot /></span>` }, "el-alert": { props: ["title"], template: `<p role="alert">{{ title }}</p>` }, "el-skeleton": true, "el-empty": true, "el-progress": true, CourseChaptersPanel: true,
 };
 const result = (taskId: string) => ({ taskId, subtitles: [], translations: [], artifacts: [], keyframes: [], videoSegments: [], aiCallRecords: [] });
 beforeEach(() => {
@@ -53,6 +53,87 @@ async function open(path = "/tasks/one?view=agent&at=1000") {
   const wrapper = mount(TaskDetailView, { attachTo: document.body, global: { plugins: [createPinia(), router], stubs } });
   await flushPromises(); return { wrapper, router };
 }
+it("preserves the opening preview but honors navigation back to exactly zero", async () => {
+  const { wrapper, router } = await open("/tasks/one?view=tutor");
+  const player = () => wrapper.getComponent({ name: "CourseVideoAside" }).props("seekRequest");
+  expect(player()).toBeUndefined();
+  await router.push("/tasks/one?layout=continuous&view=tutor&at=8000");
+  await flushPromises();
+  expect(player()).toMatchObject({ milliseconds: 8000 });
+  await router.push("/tasks/one?layout=continuous&view=tutor&at=0");
+  await flushPromises();
+  expect(player()).toMatchObject({ milliseconds: 0 });
+  wrapper.unmount();
+});
+it("only plays an excerpt whose two endpoints still match one current original", async () => {
+  vi.mocked(fetchTaskResult).mockResolvedValue({ ...result("one"), subtitles: [
+    { segmentIndex: 0, startMillis: 4000, endMillis: 6400, language: "en", sourceText: "Original" },
+  ] } as never);
+  const { wrapper } = await open("/tasks/one?view=agent&layout=follow");
+  const player = () => wrapper.getComponent({ name: "CourseVideoAside" }).props("seekRequest");
+  const agent = wrapper.getComponent(Agent);
+  const source = { evidenceId: "line", revision: 1, listenUntilMs: 6400 };
+  agent.vm.$emit("seek", 4000, source);
+  await flushPromises();
+  const request = player();
+  expect(request).toMatchObject({ milliseconds: 4000, listenUntilMs: 6400, pause: true });
+  for (const change of [{ listenUntilMs: 6500 }, { frameMs: 4000 }, { revision: 2 }]) {
+    agent.vm.$emit("seek", 4000, { ...source, ...change });
+    await flushPromises();
+    expect(player()).toBe(request);
+  }
+  wrapper.unmount();
+});
+it("rechecks every boundary of a continuous listen against current subtitles", async () => {
+  const subtitles = ([[4000, 5400], [5400, 7900], [7900, 8800]] as const).map(([startMillis, endMillis], segmentIndex) => ({
+    startMillis, endMillis, segmentIndex, language: "en", sourceText: "Segment " + segmentIndex,
+  }));
+  vi.mocked(fetchTaskResult).mockResolvedValue({ ...result("one"), subtitles } as never);
+  const { wrapper } = await open("/tasks/one?view=agent&layout=follow");
+  const player = () => wrapper.getComponent({ name: "CourseVideoAside" }).props("seekRequest");
+  const agent = wrapper.getComponent(Agent);
+  const source = { evidenceId: "first", revision: 1, listenUntilMs: 8800, speechCutsMs: [5400, 7900] };
+  agent.vm.$emit("seek", 4000, source);
+  await flushPromises();
+  const initial = player();
+  expect(initial).toMatchObject({ milliseconds: 4000, listenUntilMs: 8800, pause: true });
+  for (const speechCutsMs of [undefined, [], [5400], [5400, 7899], [7900, 5400]]) {
+    agent.vm.$emit("seek", 4000, { ...source, speechCutsMs });
+    await flushPromises();
+    expect(player()).toBe(initial);
+  }
+  vi.mocked(fetchTaskResult).mockResolvedValue({ ...result("one"), subtitles: [subtitles[0], subtitles[2]] } as never);
+  agent.vm.$emit("seek", 4000, source);
+  await flushPromises();
+  expect(player()).toBe(initial);
+  wrapper.unmount();
+});
+
+it("replays an exact verified image during silence and still rejects missing or stale sources", async () => {
+  const { wrapper } = await open("/tasks/one?view=agent&layout=follow");
+  const player = () => wrapper.getComponent({ name: "CourseVideoAside" }).props("seekRequest");
+  const agent = wrapper.getComponent(Agent);
+  const source = { evidenceId: "silent", revision: 1 };
+  const frame = { ...source, frameMs: 61400 };
+  vi.mocked(fetchTaskResult).mockClear();
+  agent.vm.$emit("seek", 61400, frame);
+  await flushPromises();
+  expect(player()).toMatchObject({ milliseconds: 61400, pause: true });
+  expect(fetchTaskResult).not.toHaveBeenCalled();
+  agent.vm.$emit("seek", 61000, frame);
+  await flushPromises();
+  expect(wrapper.text()).toContain("暂时无法回看");
+  agent.vm.$emit("seek", 61000, source);
+  await flushPromises();
+  expect(fetchTaskResult).toHaveBeenCalledOnce();
+  expect(wrapper.text()).toContain("暂时无法回看");
+  vi.mocked(getEvidenceIndexStatus).mockResolvedValue({ revision: 2 } as never);
+  agent.vm.$emit("seek", 0, { ...frame, frameMs: 0 });
+  await flushPromises();
+  expect(wrapper.text()).toContain("课程资料已更新");
+  expect(player()).toMatchObject({ milliseconds: 61400 });
+  wrapper.unmount();
+});
 it("passes course detail readiness to Study until the first live task event", async () => {
   vi.mocked(fetchTaskDetail).mockImplementation(async taskId => ({ taskId, status: "RUNNING", learningReady: false } as never));
   let publish!: () => void;
@@ -282,5 +363,41 @@ it("a wide-screen timeline seek during source review keeps the visible player an
   expect(router.currentRoute.value.query.view).toBe('agent');
   expect(wrapper.findComponent({ name: "CourseVideoAside" }).props("inactive")).toBe(false);
   expect(wrapper.find('.evidence-reading__return').exists()).toBe(true);
+  wrapper.unmount();
+});
+
+it.each([true, false])("reveals the source even if translation fails before learning opens (received stage event %s)", async receiveStage => {
+  let failed = false;
+  let publish!: (terminal: boolean) => void;
+  const update = (terminal: boolean) => ({
+    taskId: "one", courseName: "归并排序", learningReady: false, status: terminal ? "FAILED" : "RUNNING",
+    currentStage: terminal ? "TRANSLATE" : "TRANSLATE_SUBTITLES", progressPercent: 60,
+  });
+  vi.mocked(fetchTaskDetail).mockImplementation(async () => ({ ...update(failed), currentStage: failed ? "TRANSLATE" : "ASR" } as never));
+  vi.mocked(connectTaskEvents).mockImplementation(async options => {
+    publish = terminal => {
+      failed = terminal;
+      options.onMessage({ event: terminal ? "failed" : "progress", data: update(terminal) } as never);
+    };
+  });
+  vi.mocked(fetchTaskResult).mockResolvedValueOnce(result("one") as never).mockResolvedValue({
+    ...result("one"), subtitles: [{ segmentIndex: 0, startMillis: 1000, endMillis: 8000, language: "en", sourceText: "Merge the two halves." }],
+  } as never);
+  const { wrapper } = await open("/tasks/one?view=agent&layout=lesson");
+  expect(wrapper.findAll("h1")).toHaveLength(1);
+  expect(wrapper.text()).toContain("正在准备字幕");
+  if (receiveStage) {
+    publish(false); await flushPromises();
+    expect(wrapper.text()).toContain("Merge the two halves.");
+    expect(wrapper.find(".line-tools").exists()).toBe(false);
+    expect(wrapper.getComponent(Agent).props().learningReady).toBe(false);
+  }
+  publish(true); await flushPromises();
+  expect(wrapper.findAll("h1")).toHaveLength(1);
+  expect(wrapper.text()).toContain("原文字幕可回看");
+  expect(wrapper.text()).toContain("Merge the two halves.");
+  expect(wrapper.text()).toContain("重新处理");
+  expect(wrapper.find(".line-tools").exists()).toBe(false);
+  expect(wrapper.getComponent(Agent).props().learningReady).toBe(false);
   wrapper.unmount();
 });

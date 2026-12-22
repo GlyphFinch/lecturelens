@@ -2,6 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, expect, it, vi } from "vitest";
 import CourseAgentPanel from "./CourseAgentPanel.vue";
 import PracticeFeedbackPanel from "./PracticeFeedbackPanel.vue";
+import { MAX_SCOPE_SEGMENTS } from "../../api/learningScope";
 import { getEvidenceIndexStatus } from "../../api/qa";
 import { studyCommand, studyEvents, studyStatus } from "../../api/study";
 import type { StudyArtifact, StudyRun, StudyEvent } from "../../api/study";
@@ -659,7 +660,7 @@ it('opens a review question from a Session outside the recent LIST with current 
   } finally { wrapper.unmount(); }
 });
 
-it.each(["MODEL_TOOL_CONTRACT", "QUALITY_REPAIR_EXHAUSTED"])("edits a goal after %s without restarting the run", async errorCode => {
+it.each(["MODEL_TOOL_CONTRACT", "MODEL_OUTPUT_TRUNCATED", "QUALITY_REPAIR_EXHAUSTED", "EVIDENCE_SCOPE_MISMATCH"])("edits a goal after %s without restarting the run", async errorCode => {
   vi.mocked(studyCommand).mockImplementation(async (_task, command) => {
     if (command.operation === "CREATE_SESSION") return { session_id: "session" };
     if (command.operation === "START") return { run: { ...run, status: "failed", error_code: errorCode } };
@@ -671,6 +672,7 @@ it.each(["MODEL_TOOL_CONTRACT", "QUALITY_REPAIR_EXHAUSTED"])("edits a goal after
   await wrapper.findAll("button").find(button => button.text() === "解释并出题")!.trigger("click");
   await flushPromises();
   expect(wrapper.text()).toContain("没有发布练习");
+  if (errorCode === "EVIDENCE_SCOPE_MISMATCH") expect(wrapper.text()).toContain("核实引用");
   const focus = vi.spyOn(wrapper.get("textarea").element, "focus");
   await wrapper.findAll("button").find(button => button.text() === "编辑学习目标")!.trigger("click");
   expect(wrapper.get(".new-study-goal").element.hasAttribute("open")).toBe(true);
@@ -685,6 +687,34 @@ const fromAnswer = {
   sources: ["e2", "e1", "e2"].map(evidence_id => ({ evidence_id, start_ms: 1000, end_ms: 2000 })),
 };
 const whole = { version: 1, kind: "course", revision: 1, policy: "strict", evidence_ids: [] as string[] } as const;
+
+it("brings the complete draft into view and lets the learner inspect a coaching goal before starting", async () => {
+  const panel = mount(CourseAgentPanel, { props: { taskId: "task", lesson: true, learningScope: whole }, global: { stubs } });
+  await flushPromises();
+  const scroll = vi.fn();
+  const editor = panel.get<HTMLDetailsElement>(".new-study-goal").element;
+  editor.scrollIntoView = scroll;
+  panel.vm.preparePractice({ ...fromAnswer, origin: "coach" });
+  await flushPromises();
+  expect(editor.open).toBe(true);
+  expect(scroll).toHaveBeenCalledWith({ block: "start" });
+  expect(panel.get(".tutor-basis").text()).toContain("来自这次辅导");
+  const field = panel.get<HTMLTextAreaElement>('textarea[aria-label="学习目标"]');
+  expect(field.element.value).toBe(fromAnswer.question);
+  await field.setValue("我只想练第二步");
+  expect(studyCommand).not.toHaveBeenCalledWith("task", expect.objectContaining({ operation: "START" }));
+  panel.unmount();
+});
+
+it("identifies an editable review variation without auto-starting", async () => {
+  const panel = mount(CourseAgentPanel, { props: { taskId: "task", lesson: true, learningScope: whole }, global: { stubs } });
+  panel.vm.preparePractice({ ...fromAnswer, origin: "review" });
+  await flushPromises();
+  expect(panel.get(".tutor-basis").text()).toContain("来自复习计划");
+  expect(panel.text()).toContain("不会附带你的作答");
+  expect(studyCommand).not.toHaveBeenCalledWith("task", expect.objectContaining({ operation: "START" }));
+  panel.unmount();
+});
 
 it("waits for authority and sends the exact references only on deliberate start", async () => {
   vi.mocked(studyCommand).mockImplementation(async (_, command) => {
@@ -706,6 +736,52 @@ it("waits for authority and sends the exact references only on deliberate start"
   expect(studyCommand).toHaveBeenCalledWith("task", expect.objectContaining({
     operation: "START", goal: fromAnswer.question, practice_format: "single",
     learning_scope: { ...whole, kind: "segments", evidence_ids: ["e1","e2"] },
+  }));
+  panel.unmount();
+});
+
+it("shows every passage in a large map and asks the learner to choose an exercise scope", async () => {
+  const panel = mount(CourseAgentPanel, { props: { taskId: "task", lesson: true, learningScope: whole }, global: { stubs } });
+  const sources = Array.from({ length: MAX_SCOPE_SEGMENTS + 1 }, (_, i) =>
+    ({ evidence_id: "s" + i, start_ms: i * 1000, end_ms: i * 1000 + 900, text: "Lesson " + i }));
+  panel.vm.preparePractice({ ...fromAnswer, sources });
+  await flushPromises();
+  const start = () => panel.findAll("button").find(button => button.text() === "出一道题")!;
+  expect(panel.get(".practice-sources").attributes("open")).toBeDefined();
+  const inputs = panel.findAll<HTMLInputElement>(".practice-sources input");
+  expect(inputs).toHaveLength(sources.length);
+  expect(inputs.every(input => !input.element.checked)).toBe(true);
+  expect(start().attributes("disabled")).toBeDefined();
+  await inputs.at(-1)!.setValue(true);
+  expect(start().attributes("disabled")).toBeUndefined();
+  expect(studyCommand).not.toHaveBeenCalledWith("task", expect.objectContaining({ operation: "START" }));
+  await start().trigger("click");
+  await flushPromises();
+  expect(studyCommand).toHaveBeenCalledWith("task", expect.objectContaining({ operation: "START",
+    learning_scope: { ...whole, kind: "segments", evidence_ids: [sources.at(-1)!.evidence_id] },
+  }));
+  panel.unmount();
+});
+
+it("lets the learner revise the chosen point before submitting only the checked ids", async () => {
+  const panel = mount(CourseAgentPanel, { props: { taskId: "task", lesson: true, learningScope: whole }, global: { stubs } });
+  const sources = Array.from({ length: MAX_SCOPE_SEGMENTS + 1 }, (_, i) =>
+    ({ evidence_id: "s" + i, start_ms: i * 1000, end_ms: i * 1000 + 900, source_type: "SUBTITLE", text: "Lesson " + i }));
+  const point = { ...fromAnswer, origin: "review" as const, sources };
+  panel.vm.preparePractice({ ...point, selectedSpeech: ["s0", "foreign"] });
+  await flushPromises();
+  expect(panel.findAll(".practice-sources input:checked")).toHaveLength(0);
+  panel.vm.preparePractice({ ...point, selectedSpeech: ["s0", "s2"] });
+  await flushPromises();
+  const inputs = panel.findAll<HTMLInputElement>(".practice-sources input");
+  expect(inputs.filter(i => i.element.checked).map(i => i.element.value)).toEqual(["s0", "s2"]);
+  await inputs[0].setValue(false);
+  await inputs[3].setValue(true);
+  expect(studyCommand).not.toHaveBeenCalledWith("task", expect.objectContaining({ operation: "START" }));
+  await panel.findAll("button").find(button => button.text() === "出一道题")!.trigger("click");
+  await flushPromises();
+  expect(studyCommand).toHaveBeenCalledWith("task", expect.objectContaining({ operation: "START",
+    learning_scope: { ...whole, kind: "segments", evidence_ids: ["s2", "s3"] },
   }));
   panel.unmount();
 });
@@ -783,6 +859,38 @@ it("shows the paired allowance before drafting and preserves the draft on revoca
   expect((goal.element as HTMLTextAreaElement).value).toBe("我想练习边界条件");
   expect(vi.mocked(studyCommand).mock.calls.every(([, c]) => c.operation === "LIST")).toBe(true);
   wrapper.unmount();
+});
+
+it("copies the source question with code intact and no UI labels, attempts or answer key", async () => {
+  const question = "写出输出\n\n```python\nfor x in values:\n    print(x)\n```";
+  vi.mocked(studyCommand).mockResolvedValue({
+    mode: "real", sessions: [{ session_id: "session", revision: 1 }],
+    run: { ...run, practice_format: "single" },
+    artifact: { ...artifact, questions: [{ question, evidence_ids: ["e1"] }] },
+  });
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const wrapper = mount(CourseAgentPanel, { props: { taskId: "task" }, global: { stubs } });
+  try {
+    await flushPromises();
+    expect(wrapper.get(".question-text .toolbar").text()).toContain("复制代码");
+    const copy = wrapper.get(".question-heading button");
+    const calls = vi.mocked(studyCommand).mock.calls.length;
+    await copy.trigger("click");
+    await flushPromises();
+    expect(write.mock.calls).toEqual([[question]]);
+    expect(copy.text()).toBe("已复制");
+    await copy.trigger("blur");
+    expect(copy.text()).toBe("复制题干");
+    write.mockRejectedValueOnce(new Error("Denied"));
+    await copy.trigger("click");
+    await flushPromises();
+    expect(copy.text()).toBe("请选择题干后复制");
+    expect(studyCommand).toHaveBeenCalledTimes(calls);
+    expect(wrapper.find(".single-key").exists()).toBe(false);
+  } finally {
+    write.mockRestore();
+    wrapper.unmount();
+  }
 });
 
 it("keeps the last call for coaching, then leaves the saved answer readable", async () => {
@@ -865,3 +973,31 @@ it.each([
     expect(panel.findAll("button").find(button => button.text() === "解释并出题")!.attributes("disabled")).toBeDefined();
     panel.unmount();
   });
+
+it("checks the matching request after a lost start without issuing another start", async () => {
+  let key: string | undefined;
+  let confirmed = false;
+  vi.mocked(studyCommand).mockImplementation(async (_task, command) => {
+    if (command.operation === "LIST") return { sessions: [{ session_id: "session", revision: 1 }] };
+    if (command.operation === "START") {
+      key = command.request_key;
+      throw new Error("lost response");
+    }
+    return { run: { ...run, request_key: confirmed ? key : "old-key" }, artifact };
+  });
+  const wrapper = mount(CourseAgentPanel, { props: { taskId: "task" }, global: { stubs } });
+  await flushPromises();
+  const button = (label: string) => wrapper.findAll("button").find(b => b.text() === label);
+  await wrapper.get('textarea[aria-label="学习目标"]').setValue("换题");
+  await button("解释并出题")!.trigger("click");
+  await flushPromises();
+  expect(key).toBeTruthy();
+  expect(wrapper.find(".study-artifact").exists()).toBe(false);
+  expect(button("解释并出题")!.attributes("disabled")).toBeDefined();
+  confirmed = true;
+  await button("核对出题记录")!.trigger("click");
+  await flushPromises();
+  expect(wrapper.find(".study-artifact").exists()).toBe(true);
+  expect(vi.mocked(studyCommand).mock.calls.filter(([, cmd]) => cmd.operation === "START")).toHaveLength(1);
+  wrapper.unmount();
+});

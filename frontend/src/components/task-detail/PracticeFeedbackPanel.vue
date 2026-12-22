@@ -1,11 +1,15 @@
 <script setup lang="ts">
+import { revealLessonItem } from "./lessonScroll";
+import { fragments } from "./sourceFragments";
+import { usePlan } from "./learningPlan";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { modelError } from "../../api/models";
 import { studyCommand } from "../../api/study";
 import type { FeedbackNote, StudyAttempt, StudyCommand, StudyFeedbackRun, StudyResponse } from "../../api/study";
 import StudyApprovalPanel from "./StudyApprovalPanel.vue";
+import LessonAnswer from "./LessonAnswer.vue";
 import { randomUuid } from "../../utils/randomUuid";
-import { formatMillisRange } from "../../utils/time";
+import { formatMillisToClock, formatMillisRange } from "../../utils/time";
 import { mayHaveLostCourseAccess } from "../../api/courseAccess";
 
 import type { EvidenceSeekContext } from "./evidenceSeekGuard";
@@ -26,7 +30,9 @@ const starting = ref(false);
 const savingNote = ref(false);
 const message = ref("");
 const noteText = ref("");
-const disposition = ref<"disputed" | "acknowledged">("disputed");
+const plan = usePlan();
+const disposition = ref<FeedbackNote["disposition"]>("disputed");
+const noteLabel = { disputed: "反馈不准确", acknowledged: "已核对", revisit: "这一步想再练" };
 const notes = ref<FeedbackNote[] | null>(null);
 const nextBefore = ref<number | null>(null);
 const loadingNotes = ref(false);
@@ -34,10 +40,37 @@ let generation = 0;
 let readSequence = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let pendingStart: StudyCommand | null = null;
+const checkingReceipt = ref(false);
 let pendingNote: StudyCommand | null = null;
 const active = computed(() => currentRun.value && ["queued", "running", "awaiting_approval"].includes(currentRun.value.status));
 const feedback = computed(() => currentRun.value?.feedback);
-const noteDirty = computed(() => Boolean(noteText.value.trim()) && noteText.value !== (feedback.value?.note?.note_text ?? ""));
+const canRevisit = computed(() => plan?.enabled.value && plan.list.value?.revision === props.sourceRevision
+  && feedback.value?.content.mode === "real" && feedback.value.content.kind === "guidance"
+  && !!feedback.value.content.observations?.length);
+watch(() => feedback.value?.note?.note_id, (id, before) => {
+  // A lost write receipt can also be reconciled by READ. Do not rely on a
+  // successful POST, or modify a cached rating or due date in the browser.
+  if (id && id !== before && !props.readOnly && plan?.enabled.value &&
+      plan.list.value?.revision === props.sourceRevision) void plan.refresh();
+});
+// Focus stays on the feedback region while its submit button is replaced.
+// A late result must not take someone away from their next edit or another tab.
+watch(() => feedback.value?.feedback_id, id => {
+  disposition.value = "disputed";
+  const region = feedbackElement.value;
+  if (id && props.single && region && document.activeElement === region &&
+      feedback.value?.attempt_id === props.attempt?.attempt_id) {
+    revealLessonItem(region);
+  }
+}, { flush: "post" });
+const replaySource = computed(() => {
+  const content = feedback.value?.content;
+  const first = content?.observations?.[0];
+  const id = first?.evidence_ids?.[0] ?? first?.evidence_id;
+  return id && content?.citations.find(citation => citation.evidence_id === id && citation.start_ms >= 0);
+});
+const noteDirty = computed(() => Boolean(noteText.value.trim()) && (noteText.value !== feedback.value?.note?.note_text
+  || disposition.value !== feedback.value?.note?.disposition));
 watch(noteDirty, value => emit("draftChange", value), { immediate: true });
 const historyRuns = computed(() => {
   const rows = new Map((props.history ?? []).map(row => [row.run_id, row]));
@@ -47,13 +80,13 @@ const historyRuns = computed(() => {
 });
 const assessed = computed(() => props.single && historyRuns.value.some(row =>
   row.attempt_id === props.attempt?.attempt_id && (row.status === "succeeded" || row.resend_blocked)));
-const offerFeedback = computed(() => props.enabled && !props.readOnly && (!props.single || (!assessed.value && !active.value)));
+const offerFeedback = computed(() => !checkingReceipt.value && props.enabled && !props.readOnly && (!props.single || (!assessed.value && !active.value)));
 const historyStatus = { awaiting_approval: "等待发布审批", queued: "等待开始", running: "进行中", succeeded: "已完成", cancelled: "已取消", failed: "未完成", budget_exceeded: "达到执行上限" };
 const scope = () => ({ session_id: props.sessionId, run_id: props.runId, artifact_id: props.artifactId, question_index: props.questionIndex });
 
 watch(() => [props.taskId, props.sessionId, props.runId, props.artifactId, props.questionIndex], () => {
   previewRun.value = undefined;
-  generation++; clearTimeout(timer); pendingStart = null; pendingNote = null;
+  generation++; clearTimeout(timer); checkingReceipt.value = false; pendingStart = null; pendingNote = null;
   observedRuns.value = []; currentRun.value = props.initial; starting.value = false; savingNote.value = false;
   message.value = ""; noteText.value = ""; notes.value = null; nextBefore.value = null;
   if (active.value || currentRun.value?.status === "awaiting_approval") schedule();
@@ -79,6 +112,7 @@ async function changeFeedback(event: Event) {
   await selectRun(selected);
 }
 async function selectRun(id: string) {
+  if (checkingReceipt.value) return;
   if (starting.value || savingNote.value || loadingNotes.value) { message.value = "正在保存或读取记录，请完成后再打开反馈。"; return; }
   const selected = historyRuns.value.find(row => row.run_id === id);
   if (!selected) return;
@@ -125,6 +159,33 @@ async function refresh() {
   }
   finally { if (current === generation && request === readSequence && active.value) schedule(); }
 }
+// A missing response does not tell us whether the model was called. Match
+// both the request and saved attempt before displaying any recovered advice.
+async function checkReceipt() {
+  const command = pendingStart;
+  if (!command || !checkingReceipt.value || starting.value) return;
+  const current = generation;
+  starting.value = true;
+  try {
+    const result = await studyCommand(props.taskId, { ...scope(), operation: "READ" });
+    if (current !== generation) return;
+    const recovered = result.feedback_runs?.find(row => row.request_key === command.request_key
+      && row.attempt_id === command.attempt_id && row.question_index === props.questionIndex);
+    if (!recovered) return;
+    rememberRun();
+    currentRun.value = recovered;
+    previewRun.value = undefined;
+    pendingNote = null;
+    noteText.value = "";
+    notes.value = null;
+    pendingStart = null;
+    checkingReceipt.value = false;
+    message.value = "";
+    if (active.value) schedule();
+  } catch (failure) {
+    if (current === generation && mayHaveLostCourseAccess(failure)) emit("accessFailure");
+  } finally { if (current === generation) starting.value = false; }
+}
 async function start() {
   if (!offerFeedback.value || props.answerDirty || noteDirty.value) return;
   if (!props.enabled || !props.attempt || active.value || currentRun.value?.status === "awaiting_approval" || starting.value || savingNote.value) return;
@@ -134,6 +195,7 @@ async function start() {
     ...scope(), operation: "START_FEEDBACK", attempt_id: answer.attempt_id, request_key: randomUuid(), approval_required: props.approvalRequired ?? false,
   };
   const command = pendingStart;
+  if (props.single) feedbackElement.value?.focus({ preventScroll: true });
   starting.value = true; message.value = "";
   try {
     const result = await studyCommand(props.taskId, command);
@@ -149,13 +211,15 @@ async function start() {
   } catch (failure) {
     if (current !== generation) return;
     if (mayHaveLostCourseAccess(failure)) emit("accessFailure");
-    message.value = modelError(failure, "反馈请求未确认。请等待当前学习任务结束，或重试同一请求。");
-    try {
-      const result = await studyCommand(props.taskId, { ...scope(), operation: "READ" });
-      if (current !== generation) return;
-      const recovered = result.feedback_runs?.find(run => run.request_key === command.request_key);
-      if (recovered) { rememberRun(); currentRun.value = recovered; pendingStart = null; message.value = ""; if (active.value) schedule(); }
-    } catch { /* Retain the idempotency key. */ }
+    const status = (failure as { response?: { status?: number } })?.response?.status;
+    if (status && status < 500 && status !== 408) {
+      message.value = modelError(failure, "检查未完成，已保存作答仍可查看。");
+      return;
+    }
+    message.value = "反馈请求尚未确认。核对记录不会再次发送作答。";
+    checkingReceipt.value = true;
+    starting.value = false;
+    await checkReceipt();
   } finally { if (current === generation) starting.value = false; }
 }
 async function cancel() {
@@ -170,6 +234,7 @@ async function cancel() {
   } catch (failure) { if (current === generation) { message.value = "取消未确认，请重试。"; if (mayHaveLostCourseAccess(failure)) emit("accessFailure"); if (active.value) schedule(); } }
 }
 async function saveNote() {
+  if (disposition.value === "revisit" && !canRevisit.value) return;
   if (props.readOnly || !feedback.value || !currentRun.value || !noteText.value.trim() || noteText.value.length > 2000 || savingNote.value) return;
   const current = generation;
   if (!pendingNote || pendingNote.note_text !== noteText.value || pendingNote.disposition !== disposition.value) pendingNote = {
@@ -214,7 +279,7 @@ async function showFeedback(row: StudyFeedbackRun) {
   await nextTick();
   // Another navigation may hide this question while its feedback READ is pending.
   if (feedbackElement.value?.closest('.practice-question')?.classList.contains('is-current') === false) return;
-  feedbackElement.value?.scrollIntoView({ block: "start" });
+  revealLessonItem(feedbackElement.value);
   feedbackElement.value?.focus({ preventScroll: true });
 }
 defineExpose({ showFeedback });
@@ -223,16 +288,21 @@ defineExpose({ showFeedback });
 <template>
   <section ref="feedbackElement" class="practice-feedback" :class="{ 'single-feedback': single }" tabindex="-1" :aria-label="`第 ${questionIndex + 1} 题证据反馈`">
     <label v-if="historyRuns.length > 1" class="feedback-history">最近反馈
-      <select :value="currentRun?.run_id" :aria-label="`第 ${questionIndex + 1} 题反馈记录`" :disabled="Boolean(active) || starting || savingNote || loadingNotes" @change="changeFeedback">
+      <select :value="currentRun?.run_id" :aria-label="`第 ${questionIndex + 1} 题反馈记录`" :disabled="checkingReceipt || Boolean(active) || starting || savingNote || loadingNotes" @change="changeFeedback">
         <option v-for="(previous, index) in historyRuns" :key="previous.run_id" :value="previous.run_id">{{ index + 1 }} · 第 {{ previous.answer_version }} 版作答 · {{ historyStatus[previous.status] }}</option>
       </select>
     </label>
+    <el-button v-if="checkingReceipt" :loading="starting" @click="checkReceipt">核对反馈记录</el-button>
     <div v-if="offerFeedback || active || answerDirty || !single" class="feedback-actions">
+      <div v-if="single && offerFeedback && attempt && !answerDirty" class="saved-version">
+        <strong>检查第 {{ attempt.version }} 版</strong>
+        <span>仅使用这次保存的作答</span>
+      </div>
       <el-button v-if="offerFeedback" :type="single || !feedback ? 'primary' : 'default'" :disabled="noteDirty || answerDirty || !attempt || Boolean(active) || currentRun?.status === 'awaiting_approval' || starting || savingNote" :loading="starting" @click="start">{{ single ? '检查我的思路' : currentRun ? '重新获取证据反馈' : '获取证据反馈' }}</el-button>
       <span v-if="noteDirty && offerFeedback" role="status">请先保存或清空核对意见。</span>
       <span v-else-if="single && answerDirty" role="status">保存修改后可以检查新版本。</span>
       <span v-else-if="answerDirty" role="status">请先保存本页修改，再获取新版反馈；下方已有反馈仍对应其已保存版本。</span>
-      <span v-else-if="attempt && offerFeedback" class="feedback-version">将使用已保存第 {{ attempt.version }} 版作答</span>
+      <span v-else-if="!single && attempt && offerFeedback" class="feedback-version">将使用已保存第 {{ attempt.version }} 版作答</span>
       <span v-if="!attempt">先保存作答，再结合课程证据获取建议。</span>
       <span v-if="active" role="status">{{ currentRun?.status === 'awaiting_approval' ? '等待发布审批' : single ? '正在对照课程原文检查第 ' + currentRun?.answer_version + ' 版作答…' : '正在阅读证据并复核反馈…' }}</span>
       <el-button v-if="active" @click="cancel">取消反馈</el-button>
@@ -254,11 +324,11 @@ defineExpose({ showFeedback });
       <div v-for="(item, index) in feedback.content.observations" :key="index" class="feedback-observation">
         <blockquote v-if="single" class="learner-quote">{{ item.learner_quote }}</blockquote>
         <p v-else>你的表述：“{{ item.learner_quote }}”</p>
-        <p>{{ item.observation }}</p>
-        <p class="next-step"><strong>{{ single ? (item.action === 'retain' ? '试着自检' : '想一想') : '下一步' }}</strong>　{{ item.next_step }}</p>
+        <div class="observation-text"><LessonAnswer :text="item.observation" /></div>
+        <div class="next-step"><strong>{{ single ? (item.action === 'retain' ? '试着自检' : '想一想') : '下一步' }}</strong>　<LessonAnswer :text="item.next_step" /></div>
         <details :open="!single && (item.evidence_ids?.length ?? 1) === 1">
           <summary>查看课程证据（{{ item.evidence_ids?.length ?? 1 }} 段）</summary>
-          <blockquote>{{ item.evidence_quote }}</blockquote>
+          <blockquote><template v-for="(part, i) in fragments(item.evidence_quote, item.method_quote ? [item.method_quote] : [])" :key="i"><mark v-if="part.cited">{{ part.value }}</mark><template v-else>{{ part.value }}</template></template></blockquote>
           <template v-for="(id, citationIndex) in item.evidence_ids ?? [item.evidence_id]" :key="id">
             <el-button v-for="citation in feedback.content.citations.filter(c => c.evidence_id === id)" :key="citation.evidence_id" text @click="$emit('seek', citation.start_ms, { evidenceId: id, revision: sourceRevision })">
               {{ (item.evidence_ids?.length ?? 1) > 1 ? `回看课程证据 ${citationIndex + 1}` : '回看这段课程证据' }} · {{ formatMillisRange(citation.start_ms, citation.end_ms) }} · 片段起点
@@ -274,16 +344,29 @@ defineExpose({ showFeedback });
         </div>
       </details>
       <div v-if="single && !readOnly" class="coach-actions">
-        <el-button @click="$emit('revise')">回到我的作答</el-button>
+        <el-button v-if="replaySource" @click="$emit('seek', replaySource.start_ms, { evidenceId: replaySource.evidence_id, revision: sourceRevision })">
+          回看原句 {{ formatMillisToClock(replaySource.start_ms).replace(/^00:/, '') }}
+        </el-button>
+        <el-button type="primary" @click="$emit('revise')">回到我的作答</el-button>
         <small v-if="feedback.content.mode !== 'mock'">AI 建议，仅供自查</small>
       </div>
-      <div v-if="feedback.note" class="feedback-note"><strong>{{ feedback.note.disposition === 'disputed' ? '你已标记反馈不准确' : '你已核对反馈' }}</strong><p>{{ feedback.note.note_text }}</p></div>
-      <details v-if="!readOnly"><summary>核对或更正反馈</summary>
-        <label>核对结果 <select v-model="disposition" :disabled="savingNote"><option value="disputed">反馈不准确</option><option value="acknowledged">已核对</option></select></label>
-        <el-input v-model="noteText" type="textarea" :rows="2" maxlength="2000" :disabled="savingNote" placeholder="说明你核对到的问题或更正依据。" aria-label="反馈核对意见" />
-        <el-button :disabled="!noteText.trim() || savingNote" :loading="savingNote" @click="saveNote">保存核对意见</el-button>
+      <div v-if="feedback.note" class="feedback-note">
+        <strong>{{ feedback.note.disposition === "disputed" ? "你已标记反馈不准确" : feedback.note.disposition === "revisit" ? "你标记了「这一步想再练」" : "你已核对反馈" }}</strong>
+        <p>{{ feedback.note.note_text }}</p>
+      </div>
+      <details v-if="!readOnly && !checkingReceipt && !starting"><summary>核对或更正反馈</summary>
+        <label>核对结果 <select v-model="disposition" :disabled="savingNote">
+          <option value="disputed">反馈不准确</option><option value="acknowledged">已核对</option>
+          <option v-if="canRevisit || disposition === 'revisit'" value="revisit" :disabled="!canRevisit">这一步想再练</option>
+        </select></label>
+        <p v-if="disposition === 'revisit' && !canRevisit" role="alert">请先刷新复习计划再保存。</p>
+        <p v-else-if="disposition === 'revisit'">把第 {{ feedback.answer_version }} 版作答加入计划后，你的备注会提醒你下次巩固这一步。复习日期不变，备注不会发给模型。</p>
+        <p v-else-if="feedback.note?.disposition === 'revisit'">保存新的核对意见会撤回这条提醒，保留原记录。</p>
+        <el-input v-model="noteText" type="textarea" :rows="2" maxlength="2000" :disabled="savingNote"
+          :placeholder="disposition === 'revisit' ? '下次想自己推到哪一步？' : '说明你核对到的问题或更正依据。'" aria-label="反馈核对意见" />
+        <el-button :disabled="!noteText.trim() || savingNote || (disposition === 'revisit' && !canRevisit)" :loading="savingNote" @click="saveNote">保存核对意见</el-button>
         <el-button v-if="feedback.note" :loading="loadingNotes" @click="showNotes()">核对记录</el-button>
-        <div v-if="notes"><p v-for="note in notes" :key="note.note_id">第 {{ note.version }} 版 · {{ note.disposition === 'disputed' ? '反馈不准确' : '已核对' }}：{{ note.note_text }}</p><el-button v-if="nextBefore" @click="showNotes(true)">更早的核对记录</el-button></div>
+        <div v-if="notes"><p v-for="note in notes" :key="note.note_id">第 {{ note.version }} 版 · {{ noteLabel[note.disposition] }}　{{ note.note_text }}</p><el-button v-if="nextBefore" @click="showNotes(true)">更早的核对记录</el-button></div>
       </details>
     </article>
     <aside v-if="previewRun" class="feedback-preview" aria-label="旧版反馈只读预览">
@@ -296,23 +379,38 @@ defineExpose({ showFeedback });
 </template>
 
 <style scoped>
-.practice-feedback { display: grid; gap: 8px; border-top: 1px solid var(--color-border); padding-top: 12px; scroll-margin-top: calc(var(--header-height) + 92px); }
+.practice-feedback { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; border-top: 1px solid var(--color-border); padding-top: 12px; scroll-margin-top: calc(var(--header-height) + 92px); }
 .single-feedback, .single-feedback > *, .single-feedback select { min-width: 0; max-width: 100%; }
 .single-feedback .feedback-observation { border: 0; padding: 0; margin: 10px 0; }
+.single-feedback .feedback-actions { justify-content: space-between; }
+.saved-version { display: grid; gap: 3px; font-size: 14px; }
+.saved-version span { font-size: 12px; color: var(--color-ink-soft); }
+.single-feedback .coach-actions :deep(.el-button) { margin: 0; padding-inline: 11px; }
 .single-feedback .learner-quote { color: var(--color-ink-soft); border-color: var(--color-brand); }
 .single-feedback .next-step { margin-block: 10px; }
 .single-feedback .next-step strong { color: var(--color-brand); }
 .single-feedback .coach-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; color: var(--color-ink-soft); }
-.single-feedback :deep(.el-button.is-text) { margin: 0; white-space: normal; height: auto; text-align: left; line-height: 1.5; }
+.practice-feedback :deep(.el-button.is-text) { margin: 0; max-width: 100%; white-space: normal; height: auto; text-align: left; line-height: 1.5; }
+.practice-feedback :deep(.el-button.is-text > span) { min-width: 0; overflow-wrap: anywhere; }
 .feedback-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-p, blockquote { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+p, blockquote, .observation-text, .next-step { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
 blockquote { margin: 8px 0; border-left: 3px solid var(--color-border); padding-left: 12px; }
 .feedback-note { background: var(--color-canvas); padding: 12px; }
-summary { cursor: pointer; } select { max-width: 100%; margin: 8px; }
+summary { cursor: pointer; color: var(--color-brand-strong); padding-block: 6px; }
+select {
+  max-width: 100%; margin-block: 8px; padding: 9px 10px; font-size: 14px; background: white;
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); color: var(--color-ink);
+}
+.feedback-history { display: grid; font-size: 14px; }
+.single-feedback .next-step { padding: 10px 12px; background: var(--color-brand-soft); border-radius: var(--radius-sm); }
+.single-feedback article p { margin-block: 8px; }
+.single-feedback article > [role=status] { color: var(--color-warning); background: var(--color-evidence-surface); padding: 8px; }
+.feedback-note { border-radius: var(--radius-sm); }
 
 
 .practice-feedback article { padding: 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-subtle); }
 .practice-feedback h4 { color: var(--color-ink); margin-block: 0 8px; }
+mark { color: inherit; background: #ffebae; border-radius: 3px; }
 .feedback-version { font-size: 12px; color: var(--color-ink-soft); }
 .feedback-observation { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
 </style>

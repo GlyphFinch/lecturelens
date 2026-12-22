@@ -37,3 +37,20 @@ it("refreshes a learnable running course in place without clearing what the lear
   await store.refresh("other-course");
   expect(fetchTaskResult).toHaveBeenCalledTimes(3);
 });
+
+it("keeps the transcript during final loading only for the same course", async () => {
+  const store = useTaskResultStore();
+  vi.mocked(fetchTaskResult).mockResolvedValueOnce(result("course", "current source"));
+  await store.load("course");
+  vi.mocked(fetchTaskResult).mockResolvedValueOnce(result("course", "with materials"));
+  const final = store.load("course", { keepVisible: true });
+  expect(store.result?.sourceFullText).toBe("current source");
+  await final;
+  expect(store.result?.sourceFullText).toBe("with materials");
+  vi.mocked(fetchTaskResult).mockResolvedValueOnce(result("course", "wrong response"));
+  const next = store.load("different", { keepVisible: true });
+  expect(store.result).toBeNull();
+  await next;
+  expect(store.result).toBeNull();
+  expect(store.errorMessage).not.toBe("");
+});

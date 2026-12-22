@@ -7,6 +7,7 @@ import { connectionText, courseStageText, formatWorkspaceTime, readableTaskError
 
 const props = defineProps<{
   classic?: boolean;
+  hasTranscript?: boolean;
   task: TaskEventPayload | null;
   taskDetail: TaskDetailResponse | null;
   connectionStatus: TaskConnectionStatus;
@@ -26,8 +27,10 @@ const isSucceeded = computed(() => status.value === "SUCCEEDED");
     <div class="course-status__heading">
       <div>
         <span v-if="classic">处理状态</span>
-        <strong id="course-status-title">{{ stage }}</strong>
+        <strong id="course-status-title" role="status">{{ stage }}</strong>
+        <span v-if="hasTranscript">原文字幕可回看</span>
       </div>
+      <slot name="actions" />
       <el-tag v-if="classic" :type="getTaskStatusTagType(task?.status || taskDetail?.status)" effect="plain">
         {{ getTaskStatusLabel(task?.status || taskDetail?.status) }}
       </el-tag>
@@ -58,7 +61,7 @@ const isSucceeded = computed(() => status.value === "SUCCEEDED");
 
 <style scoped>
 .course-status { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); display: grid; gap: 8px; padding: 12px 16px; }
-.course-status__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.course-status__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .course-status__heading > div { display: grid; gap: 4px; }
 .course-status__heading span, .course-status__meta, .course-status p, dt { color: var(--color-ink-soft); font-size: 13px; }
 .course-status__heading strong { color: var(--color-ink); font-size: 17px; }

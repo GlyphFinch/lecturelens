@@ -61,7 +61,7 @@ it('restores persisted results and labels the old result while a new selection i
 it('retries an unknown save outcome with the same key and recovers a persisted judgment', async () => {
   let attempts = 0;
   vi.mocked(studyCommand).mockImplementation(async (_task, c) => {
-    if (c.operation === 'READ') return { attempts: [] };
+    if (c.operation === 'ATTEMPT_HISTORY') return { attempts: [], attempt_receipt: null };
     if (++attempts === 1) throw new Error('offline');
     return { attempt: saved() };
   });
@@ -98,4 +98,76 @@ it('keeps judgment history attached to each immutable saved version', async () =
     expect(rows[0]!.text()).toContain('第 2 版 · B · 正确');
     expect(rows[1]!.text()).toContain('第 1 版 · A · 错误');
   } finally { wrapper.unmount(); }
+});
+
+it('checks a lost response by key after refresh without writing again or mixing accounts', async () => {
+  sessionStorage.clear();
+  const open = (userId: number, attempt?: StudyAttempt) => mount(PracticeChoiceForm, {
+    props: { ...props, userId, lesson: true, attempt }, global: { stubs },
+  });
+  vi.mocked(studyCommand).mockRejectedValue(new Error('connection lost'));
+  const editor = open(42);
+  await editor.get('input[value=A]').setValue();
+  await Promise.all([editor.get('button').trigger('click'), editor.get('button').trigger('click')]);
+  await flushPromises();
+  const key = vi.mocked(studyCommand).mock.calls[0]![1].request_key;
+  expect(editor.get('.choice-submit').attributes('disabled')).toBeDefined();
+  expect(editor.text()).toContain('核对提交状态');
+  editor.unmount();
+  const other = open(43);
+  expect(other.find('input:checked').exists()).toBe(false);
+  other.unmount();
+  vi.mocked(studyCommand).mockResolvedValueOnce({ attempts: [saved()], attempt_receipt: saved() });
+  const restored = open(42, saved());
+  await flushPromises();
+  expect(vi.mocked(studyCommand).mock.calls.map(([, c]) => [c.operation, c.request_key])).toEqual([
+    ['SAVE_ATTEMPT', key], ['ATTEMPT_HISTORY', key], ['ATTEMPT_HISTORY', key],
+  ]);
+  expect(restored.text()).toContain('答案已保存');
+  restored.unmount();
+  expect(sessionStorage.length).toBe(0);
+});
+
+it('distinguishes rejection, new edits and an identical concurrent save without a receipt', async () => {
+  vi.mocked(studyCommand).mockRejectedValueOnce({ response: { status: 400 } })
+    .mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({ attempts: [saved()], attempt_receipt: null });
+  const w = mount(PracticeChoiceForm, { props: { ...props, lesson: true }, global: { stubs } });
+  await w.get('input[value=B]').setValue();
+  await w.get('button').trigger('click'); await flushPromises();
+  expect(w.text()).toContain('未保存，已保留选择');
+  expect(studyCommand).toHaveBeenCalledTimes(1);
+  await w.get('input[value=A]').setValue();
+  await w.get('button').trigger('click'); await flushPromises();
+  expect(w.text()).toContain('另一份已保存作答');
+  const calls = vi.mocked(studyCommand).mock.calls;
+  expect(calls[1]![1].request_key).not.toBe(calls[0]![1].request_key);
+  w.unmount();
+});
+
+it('keeps the original receipt when the learner changes an offline choice, even after a reload', async () => {
+  sessionStorage.clear();
+  const open = () => mount(PracticeChoiceForm, { props: { ...props, userId: 42, lesson: true }, global: { stubs } });
+  vi.mocked(studyCommand).mockRejectedValue(new Error('offline'));
+  const editor = open();
+  await editor.get('input[value=A]').setValue();
+  await editor.get('.choice-submit').trigger('click');
+  await flushPromises();
+  const key = vi.mocked(studyCommand).mock.calls[0]![1].request_key;
+  await editor.get('input[value=B]').setValue();
+  expect(editor.get('.choice-submit').attributes('disabled')).toBeDefined();
+  expect(editor.text()).toContain('已提交 A');
+  expect(editor.text()).toContain('核对提交状态');
+  editor.unmount();
+  vi.mocked(studyCommand).mockResolvedValueOnce({ attempts: [saved()], attempt_receipt: saved() });
+  const restored = open();
+  await flushPromises();
+  expect(vi.mocked(studyCommand).mock.calls.map(([, c]) => [c.operation, c.request_key])).toEqual([
+    ['SAVE_ATTEMPT', key], ['ATTEMPT_HISTORY', key], ['ATTEMPT_HISTORY', key],
+  ]);
+  expect(restored.get('input:checked').attributes('value')).toBe('B');
+  expect(restored.get('.choice-result').text()).toContain('First claim');
+  expect(restored.text()).toContain('当前修改还未提交');
+  expect(restored.get('.choice-submit').attributes('disabled')).toBeUndefined();
+  restored.unmount();
+  sessionStorage.clear();
 });

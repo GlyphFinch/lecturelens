@@ -4,8 +4,9 @@ import { studyCommand } from "../../api/study";
 import type { PracticeResult, StudyArtifact, StudyFeedbackRun, StudyAttempt } from "../../api/study";
 import { mayHaveLostCourseAccess } from "../../api/courseAccess";
 import { formatMillisRange } from "../../utils/time";
+import CourseSourceLinks from "./CourseSourceLinks.vue";
 import type { EvidenceSeekContext } from "./evidenceSeekGuard";
-const props = defineProps<{ taskId: string; sessionId: string; runId: string; artifact: StudyArtifact }>();
+const props = defineProps<{ taskId: string; sourceRevision?: number; lesson?: boolean; sessionId: string; runId: string; pending?: Record<number, boolean>; drafts?: Record<number, boolean>; artifact: StudyArtifact }>();
 const emit = defineEmits<{
   observedAttempts: [attempts: StudyAttempt[]];
   open: [index: number, kind: "question" | "history" | "feedback", feedback?: StudyFeedbackRun];
@@ -31,6 +32,11 @@ async function load() {
     if (mayHaveLostCourseAccess(failure)) emit("accessFailure");
   } finally { if (current === generation) loading.value = false; }
 }
+defineExpose({ reload: load });
+function localStatus(index: number) {
+  if (props.pending?.[index]) return "提交待确认";
+  return props.drafts?.[index] ? "草稿未提交" : "";
+}
 function feedbackLabel(row: PracticeResult) {
   if (!row.attempt) return "先保存作答";
   if (row.attempt.choice_result) return `程序判分：${row.attempt.choice_result.is_correct ? "正确" : "错误"}`;
@@ -41,20 +47,30 @@ const statusText = { queued: "反馈等待开始", running: "反馈进行中", a
 </script>
 <template>
   <section class="practice-results" aria-label="本次练习结果" aria-live="polite">
-    <header><div><h3>本次练习结果</h3><p>来自已保存记录。开放题保存和反馈状态不是成绩；选择题仅对照本题答案键。本页草稿不计入结果。</p></div><el-button :loading="loading" @click="load">刷新结果</el-button></header>
+    <header><div><h3>本次练习结果</h3><p>仅统计已保存的作答，草稿不计入结果。</p></div><el-button :loading="loading" @click="load">刷新结果</el-button></header>
     <p v-if="loading" role="status">正在读取练习结果…</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!loading && !rows.length">本次尚无可显示的练习结果。</p>
-    <article v-for="row in rows" :key="row.question_index" class="result-question">
+    <article v-for="row in rows" :key="row.question_index" class="result-question" :class="{ missed: row.attempt?.choice_result?.is_correct === false }">
       <h4>第 {{ row.question_index + 1 }} 题 · {{ artifact.questions[row.question_index]?.question }}</h4>
-      <div class="result-status"><strong>{{ row.attempt ? `已保存第 ${row.attempt.version} 版` : '未作答' }}</strong><span>{{ feedbackLabel(row) }}</span><span v-if="row.latest_feedback_status && statusText[row.latest_feedback_status]">{{ row.latest_feedback_answer_version ? `第 ${row.latest_feedback_answer_version} 版 · ` : '' }}{{ statusText[row.latest_feedback_status] }}</span></div>
+      <div class="result-status"><strong>{{ row.attempt ? `已保存第 ${row.attempt.version} 版` : localStatus(row.question_index) || '未作答' }}</strong>
+        <span v-if="row.attempt && localStatus(row.question_index)">{{ localStatus(row.question_index) }}</span>
+        <span v-if="row.attempt || !localStatus(row.question_index)">{{ feedbackLabel(row) }}</span><span v-if="row.latest_feedback_status && statusText[row.latest_feedback_status]">{{ row.latest_feedback_answer_version ? `第 ${row.latest_feedback_answer_version} 版 · ` : '' }}{{ statusText[row.latest_feedback_status] }}</span></div>
+      <p v-if="row.first_correct !== undefined">首次{{ row.first_correct ? '正确' : '答错' }} → 最近{{ row.attempt?.choice_result?.is_correct ? '正确' : '答错' }}</p>
+      <p v-if="row.attempt?.choice_result">你的选择 · {{ row.attempt.answer_text }}</p>
       <p v-if="row.feedback_run?.feedback">{{ row.feedback_run.feedback.note ? (row.feedback_run.feedback.note.disposition === 'disputed' ? '已记录异议' : '已记录核对') : '待核对' }}<span v-if="row.feedback_run.feedback.note"> · 核对记录第 {{ row.feedback_run.feedback.note.version }} 版</span>；核对仅代表你的记录，不证明答案正确。</p>
-      <div class="result-actions"><el-button @click="$emit('open', row.question_index, 'question')">{{ row.attempt ? '返回本题 / 修订' : '开始作答' }}</el-button><el-button v-if="row.attempt" @click="$emit('open', row.question_index, 'history')">答案版本</el-button><el-button v-if="row.feedback_run?.feedback" @click="$emit('open', row.question_index, 'feedback', row.feedback_run)">查看对应反馈</el-button></div>
-      <details v-if="row.feedback_run?.feedback?.content.citations.length"><summary>核对反馈的课程来源</summary><div v-for="citation in row.feedback_run.feedback.content.citations" :key="citation.evidence_id" class="result-source"><p>{{ citation.text }}</p><el-button @click="$emit('seek', citation.start_ms, { evidenceId: citation.evidence_id, revision: artifact.revision }, row.question_index)">{{ formatMillisRange(citation.start_ms, citation.end_ms) }} · 查证来源</el-button></div></details>
+      <div class="result-actions"><el-button @click="$emit('open', row.question_index, 'question')">{{ pending?.[row.question_index] ? '返回本题核对' : row.attempt ? '返回本题 / 修订' : drafts?.[row.question_index] ? '继续作答' : '开始作答' }}</el-button><el-button v-if="row.attempt" @click="$emit('open', row.question_index, 'history')">答案版本</el-button><el-button v-if="row.feedback_run?.feedback" @click="$emit('open', row.question_index, 'feedback', row.feedback_run)">查看对应反馈</el-button></div>
+      <CourseSourceLinks v-if="lesson && row.feedback_run?.feedback?.content.citations.length"
+        :task-id="taskId" :citations="row.feedback_run.feedback.content.citations" :revision="sourceRevision"
+        @seek="(ms, context) => $emit('seek', ms, context, row.question_index)" @access-failure="$emit('accessFailure')" />
+      <details v-else-if="row.feedback_run?.feedback?.content.citations.length"><summary>核对反馈的课程来源</summary><div v-for="citation in row.feedback_run.feedback.content.citations" :key="citation.evidence_id" class="result-source"><p>{{ citation.text }}</p><el-button @click="$emit('seek', citation.start_ms, { evidenceId: citation.evidence_id, revision: sourceRevision }, row.question_index)">{{ formatMillisRange(citation.start_ms, citation.end_ms) }} · 查证来源</el-button></div></details>
     </article>
   </section>
 </template>
 <style scoped>
-.practice-results { display: grid; gap: 16px; }.practice-results header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }.practice-results h3,.practice-results h4,.practice-results p { margin: 0; }header p,.result-question > p { color: var(--color-ink-soft); font-size: 13px; line-height: 1.7; margin-top: 8px; }
+.practice-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }.practice-results header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }.practice-results h3,.practice-results h4,.practice-results p { margin: 0; }header p,.result-question > p { color: var(--color-ink-soft); font-size: 13px; line-height: 1.7; margin-top: 8px; }
 .result-question { padding: 18px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-canvas); }.result-question h4 { font-size: 15px; line-height: 1.7; }.result-status,.result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }.result-status strong { color: var(--color-brand); }.result-status span { color: var(--color-ink-soft); font-size: 13px; }.result-question details { margin-top: 12px; }.result-question summary { color: var(--color-brand); cursor: pointer; }.result-source { margin-top: 12px; font-size: 13px; line-height: 1.7; }.result-source p { white-space: pre-wrap; }
+.result-question.missed { background: var(--color-evidence-surface); border-color: var(--color-border-strong); }
+.result-question.missed .result-status span { color: var(--color-warning); font-weight: 650; }
+.result-actions :deep(.el-button) { margin: 0; min-height: 40px; }
 </style>

@@ -1,9 +1,9 @@
 import type { TaskEventPayload } from "../../types/task";
 import { formatApiTimestamp } from "../../utils/time";
 
-export type CourseWorkspace = "tutor" | "notes" | "flashcards" | "overview" | "content" | "study" | "qa" | "agent" | "files" | "technical";
+export type CourseWorkspace = "plan" | "tutor" | "notes" | "flashcards" | "overview" | "content" | "study" | "qa" | "agent" | "files" | "technical";
 
-export const LEARNING_MODES = ["tutor", "notes", "agent", "flashcards"] as const;
+export const LEARNING_MODES = ["tutor", "notes", "agent", "flashcards", "plan"] as const;
 export type LearningWorkspace = (typeof LEARNING_MODES)[number] | "qa";
 export const DEFAULT_LEARNING_WORKSPACE = "agent";
 
@@ -12,6 +12,7 @@ export const WORKSPACE_ITEMS: Array<{ value: CourseWorkspace; label: string }> =
   { value: "notes", label: "个人笔记" },
   { value: "agent", label: "学习助手" },
   { value: "flashcards", label: "闪卡复习" },
+  { value: "plan", label: "学习计划" },
   { value: "overview", label: "概览" },
   { value: "content", label: "课程内容" },
   { value: "study", label: "学习资料" },
@@ -63,10 +64,15 @@ export function courseStageText(stage: string, status?: TaskEventPayload["status
     case "TRANSLATE_SUBTITLES":
     case "TRANSLATING":
       return "正在生成翻译";
-    case "GENERATE_LEARNING_PACKAGE":
     case "EXTRACT_KEYFRAMES":
+      return "正在定位课程画面";
     case "ANALYZE_KEYFRAMES":
+      return "正在分析课程画面";
     case "OCR_KEYFRAMES":
+      return "正在识别画面中的文字";
+    case "FUSE_VIDEO_SEGMENTS":
+      return "正在对齐画面与时间轴";
+    case "GENERATE_LEARNING_PACKAGE":
       return "正在生成学习资料";
     case "GENERATE_ARTIFACTS":
     case "WRITE_AI_CALL_RECORD":
@@ -82,6 +88,15 @@ export function courseStageText(stage: string, status?: TaskEventPayload["status
 
 export function readableTaskError(message: string): string {
   if (!message) return "";
+  if (message.includes("Audio transcription is disabled in embedded-only mode")) {
+    return "当前只读取内嵌字幕，语音识别已关闭。请检查视频是否带有可用的文字字幕，或启用语音识别后重新处理。";
+  }
+  if (message.includes("No usable embedded subtitles and audio transcription is disabled")) {
+    return "视频缺少可用的内嵌字幕。可上传带完整文字字幕的视频，或启用语音识别后重新处理。";
+  }
+  if (/Source subtitle segments are required|visual-only fusion produced no semantic timeline segments|ASR and (vision preprocessing branches both failed|usable visual evidence are both unavailable)/.test(message)) {
+    return "没有取得可用的字幕或画面文字。原视频已保留，请检查字幕或语音识别设置后再处理。";
+  }
   if (message.includes("audio file exceeds configured limit") || message.includes("SiliconFlow ASR configuration is invalid")) {
     return "字幕生成失败：音频文件过大，当前配置暂不支持这么长的视频。";
   }
@@ -94,6 +109,10 @@ export function readableTaskError(message: string): string {
   if (message.includes("Markdown glossary") || message.includes("JSON artifact content is invalid")) {
     return "下载文件生成失败，部分术语字段缺失。";
   }
+  if (/ASR chunk failed|Pipeline step TRANSCRIBE failed/i.test(message)) {
+    return "部分音频未能转成字幕。原视频已保留，可重新处理。";
+  }
+  if (message.startsWith("Pipeline step ")) return "课程材料未能准备完成，原视频已保留，可重新处理。";
   return message;
 }
 

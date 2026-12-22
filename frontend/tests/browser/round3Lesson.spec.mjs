@@ -224,8 +224,18 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
 
   await test.step('play, pause, change caption language and seek by chapter', async () => {
     await page.getByRole('button', { name: '视频字幕', exact: true }).click();
-    await expect.poll(() => page.locator('video').evaluate(video => video.textTracks[0]?.mode)).toBe('showing');
+    // At exactly 01:04 Chromium can report both adjacent native cues. Only
+    // the new example belongs on screen, clear of the custom controls.
+    const overlay = page.locator('.video-card__subtitle-overlay');
+    await expect(overlay).toContainText('The middle value is twenty-one');
+    await expect(overlay).not.toContainText('After a comparison');
+    await expect.poll(() => page.locator('video').evaluate(video => video.textTracks[0]?.mode)).toBe('hidden');
+    const caption = await overlay.boundingBox();
+    const controlBounds = await page.locator('.lesson-scrubber').boundingBox();
+    expect(caption.y + caption.height).toBeLessThanOrEqual(controlBounds.y);
+    await capture(page, 'caption-' + formFactor);
     await page.getByRole('button', { name: '视频字幕', exact: true }).click();
+    await expect(overlay).toHaveCount(0);
     await page.getByRole('button', { name: '播放', exact: true }).click();
     await expect.poll(() => clock(page)).toBeGreaterThan(64000);
     await page.getByRole('button', { name: '暂停', exact: true }).click();
@@ -235,10 +245,11 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
     await page.getByRole('button', { name: '双语', exact: true }).click();
     await expect(page.locator('.lesson-transcript article[data-current=true]')).toContainText(/middle/i);
     await page.getByRole('button', { name: '中文', exact: true }).click();
-    if (isMobile) await page.getByRole('button', { name: /查看全部章节/ }).click();
+    await page.getByRole('button', { name: /查看全部章节/ }).click();
     await page.getByRole('button', { name: /为什么必须有序/ }).click();
     await expect.poll(() => clock(page)).toBe(0);
     await expect(progress).toHaveText('播放位置 0%');
+    await page.getByRole('button', { name: /查看全部章节/ }).click();
     await page.getByRole('button', { name: /走一遍：找到 34/ }).click();
     await expect.poll(() => clock(page)).toBe(64000);
     const scrubber = page.locator('.lesson-scrubber');
@@ -254,6 +265,7 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
     }
     await expect.poll(() => clock(page)).toBeGreaterThan(145000);
     await expect(progress).toBeVisible();
+    await page.getByRole('button', { name: /查看全部章节/ }).click();
     await page.getByRole('button', { name: /走一遍：找到 34/ }).click();
     await expect.poll(() => clock(page)).toBe(64000);
   });
@@ -309,14 +321,19 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
   const visitorQuestion = 'mid 为啥用整除来选左中点？';
   await test.step('answers differently worded and compound questions with verified sources', async () => {
     const select = page.getByRole('combobox', { name: '查看对话' });
-    await expect(select.locator('option:not([hidden])')).toHaveText(['为什么可以排除 21？', '边界重合时怎么停？']);
+    await expect(select.locator('option:not([hidden])')).toHaveText(['为什么可以排除 21？ · 草稿', '边界重合时怎么停？']);
     await page.getByText('更多常见问题', { exact: true }).click();
     await expect(page.locator('.followups__questions button')).toHaveCount(10);
     await page.getByRole('button', { name: '为什么 mid 要向下取整？' }).click();
     const editor = page.getByRole('textbox', { name: '就本课提问' });
     await expect(editor).toHaveValue('为什么 mid 要向下取整？');
     await page.getByRole('button', { name: '新对话' }).click();
-    await expect(select.locator('option:not([hidden])')).toHaveCount(2);
+    const savedTopics = select.locator('option:not([value=""])');
+    await expect(savedTopics).toHaveText(['为什么可以排除 21？ · 草稿', '边界重合时怎么停？']);
+    if (!isMobile) {
+      await expect(select.locator('option[value=""]:checked')).toHaveText('新对话 · 草稿');
+      await expect(editor).toHaveValue('为什么 mid 要向下取整？');
+    }
     await editor.fill(visitorQuestion);
     const before = postActions.length;
     await cdp.send('Input.imeSetComposition', { text: '中', selectionStart: 1, selectionEnd: 1 });
@@ -390,18 +407,22 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
       const feedback = page.getByRole('article', { name: '选择题判分结果' });
       await expect(feedback.getByText(/把 low 移到 3 后，18 和 29 都还是候选/)).toBeVisible();
       expect(postActions).toContain('SAVE_ATTEMPT');
-      await page.evaluate(() => window.scrollTo(0, 0));
       await capture(page, 'practice-feedback-mobile');
+      await expect(feedback.getByText(/把 low 移到 3 后，18 和 29 都还是候选/)).toBeInViewport({ ratio: 1 });
+      await expect(feedback.getByRole('button', { name: /^课程出处 / }).first()).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => feedback.evaluate(el => el.getBoundingClientRect().top >=
+        document.querySelector('.lesson-nav').getBoundingClientRect().bottom)).toBe(true);
       const prior = await choices.nth(0).isChecked();
       await page.reload();
-      await page.getByRole('button', { name: '下一题', exact: true }).click();
+      await expect(page.locator('.practice-question.is-current')).toContainText('第 2 题');
       expect(await choices.nth(0).isChecked()).toBe(prior);
       await expect(feedback).toBeVisible();
       await choose(page, '助手');
       const history = page.getByRole('combobox', { name: '查看对话' });
       await expect(history.locator('option:not([hidden])')).toContainText([visitorQuestion]);
-      await history.selectOption({ label: '为什么可以排除 21？' });
+      await history.selectOption({ label: '为什么可以排除 21？ · 草稿' });
       await expect(page.getByText('比较过的中点也要移出区间')).toBeVisible();
+      await expect(page.getByRole('textbox', { name: '就本课提问' })).toHaveValue('为什么 mid 要向下取整？');
       await history.selectOption({ label: visitorQuestion });
       await expect(page.getByText('偶数个候选时取左边的中点')).toBeVisible();
       await choose(page, '笔记');
@@ -508,4 +529,420 @@ test('turns a verified source into a local recall question without moving playba
   await page.reload();
   await expect(page.getByText('自评 · 已想起')).toBeVisible();
   expect(writes).toEqual([]);
+});
+
+test('reconciles the third submission by receipt and keeps each saved version', async ({ page, isMobile }) => {
+  const button = name => page.getByRole('button', { name, exact: true });
+  await page.goto(origin + '/tasks');
+  await page.getByRole('button', { name: /继续学习 01:04/ }).click({ timeout: 60000 });
+  await button('问这一段 01:04').click();
+  const prompt = page.getByRole('textbox', { name: '就本课提问' });
+  await expect(page.locator('.focus-context summary')).toContainText('twenty-one');
+  await prompt.fill('为什么排除 21？如果不排除它，下一轮的左边界会怎样？');
+  await send(page).click();
+  const turn = page.locator('.tutor--lesson .messages > li').last();
+  await expect(turn).toContainText('左边界会停在下标 3');
+  await turn.getByRole('button', { name: '直接回看 00:48' }).first().click();
+  await expect.poll(() => clock(page)).toBe(48000);
+  await choose(page, '练习');
+  const choices = page.getByRole('radio');
+  const active = page.locator('.practice-question.is-current');
+  const writes = [];
+  await page.route('**/study/command', async route => {
+    const c = route.request().postDataJSON();
+    if (c.operation !== 'SAVE_ATTEMPT') return route.continue();
+    const res = await route.fetch();
+    const row = (await res.json()).data?.attempt;
+    writes.push([res.status(), row?.question_index, row?.version]);
+    if (writes.length === 3) return route.abort('failed');
+    await route.fulfill({ response: res });
+  });
+  for (const [index, answer] of [0, 1, 1].entries()) {
+    if (index) await button('下一题').click();
+    await choices.nth(answer).check();
+    if (index === 2) {
+      await page.reload();
+      await expect(active).toContainText('第 3 题');
+      await expect(choices.nth(answer)).toBeChecked();
+    }
+    await button('提交答案').click();
+    await expect(active).toContainText('答案已保存');
+  }
+  await page.reload();
+  await expect(active).toContainText('第 3 题');
+  await expect(choices.nth(1)).toBeChecked();
+  await expect(active.locator('.choice-result')).toBeVisible();
+  await choices.nth(0).check();
+  await button('提交答案').click();
+  await expect(active).toContainText('答案已保存');
+  await button('作答记录').click();
+  await expect(active.locator('.answer-history article')).toHaveCount(2);
+  await button('查看练习结果').click();
+  await expect(page.locator('.practice-guidance')).toContainText('已保存 3/3 题');
+  await expect(page.locator('.result-question')).toHaveCount(3);
+  await expect(page.locator('.result-question').last()).toContainText('首次');
+  expect(writes).toEqual([[200, 0, 1], [200, 1, 1], [200, 2, 1], [200, 2, 2]]);
+  await capture(page, isMobile ? 'third-mobile' : 'third-desktop');
+});
+
+test('scopes the summary, restores bilingual reading and turns a wrong choice into one due card', async ({ page, isMobile }) => {
+  const form = isMobile ? 'mobile' : 'desktop';
+  const button = name => page.getByRole('button', { name, exact: true });
+  const library = () => page.getByRole('link', { name: '返回课程库' }).click();
+  await page.goto(origin + '/tasks');
+  await page.getByRole('button', { name: /继续学习 01:04/ }).click({ timeout: 60000 });
+  const lang = page.getByRole('group', { name: '字幕语言' });
+  await lang.getByText('双语').click();
+  await page.reload();
+  await expect(lang.getByText('双语')).toHaveAttribute('aria-pressed', 'true');
+  if (!isMobile) await button('等宽分栏').click();
+  const passage = page.getByRole('region', { name: '本段摘要' });
+  const requests = [];
+  page.on('request', r => { if (r.url().endsWith('/qa/scoped')) requests.push(r.postDataJSON().learning_scope); });
+  await button('总结这一段 01:04').click();
+  await passage.getByRole('button', { name: '只总结选中的 1 句' }).click();
+  await expect(passage).toContainText('利用有序数据缩小搜索区间');
+  await capture(page, 'summary-' + form);
+  await button('关闭').click();
+  await button('总结这一段 01:04').click();
+  await expect(passage).toContainText('利用有序数据缩小搜索区间');
+  expect(requests).toHaveLength(1);
+  expect(requests[0].policy).toBe('strict');
+  expect(requests[0].evidence_ids).toHaveLength(1);
+  await button('关闭').click();
+  await choose(page, '练习');
+  await button('下一题').click();
+  await page.getByRole('radio').first().check();
+  await button('提交答案').click();
+  const grade = page.getByRole('article', { name: '选择题判分结果' });
+  const gradePosition = await clock(page);
+  await grade.getByRole('button', { name: /^课程出处 / }).first().click();
+  const gradeSource = grade.getByRole('region', { name: '课程出处' });
+  await expect(gradeSource.getByRole('button', { name: /^回看 / })).toBeEnabled();
+  expect(await clock(page)).toBe(gradePosition);
+  await capture(page, 'grade-source-' + form);
+  await grade.getByRole('button', { name: /^课程出处 / }).first().click();
+  await button('错题制卡').click();
+  await expect(button('已加入 · 打开闪卡')).toBeVisible();
+  await library();
+  const wrong = page.getByRole('button', { name: /错题\s*1/ });
+  const due = page.getByRole('button', { name: /到期闪卡\s*1/ });
+  await expect(due).toBeVisible();
+  await expect(wrong).toBeVisible();
+  await capture(page, 'return-' + form);
+  await wrong.click();
+  const mistakes = page.getByRole('region', { name: '答错待回看' });
+  await expect(mistakes.getByText('打开原题与作答')).toBeVisible();
+  await mistakes.getByRole('button', { name: '错题制卡' }).click();
+  await mistakes.getByRole('button', { name: '已加入 · 打开闪卡' }).click();
+  await expect(page.getByText('今日待复习 1', { exact: true })).toBeVisible();
+  await button('翻面 · 显示答案').click();
+  const deck = page.getByRole('region', { name: '闪卡复习' });
+  await expect(nav(page).getByRole('button', { name: '闪卡', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(deck.getByRole('button', { name: /Good/ })).toBeInViewport();
+  await capture(page, 'card-' + form);
+  const position = await clock(page);
+  const chip = deck.getByRole('button', { name: /^课程出处 / }).first();
+  await chip.click();
+  const preview = deck.getByRole('region', { name: '课程出处' });
+  await expect(preview.locator('.course-source__excerpt')).toBeVisible();
+  await preview.locator('summary').click();
+  await expect(preview.locator('blockquote')).toBeVisible();
+  expect(await clock(page)).toBe(position);
+  await capture(page, 'card-source-' + form);
+  await chip.click();
+  const replay = deck.getByRole('button', { name: /^直接回看 / }).first();
+  const [minute, second] = (await replay.getAttribute('aria-label')).split(' ').at(-1).split(':').map(Number);
+  await replay.click();
+  await expect.poll(() => clock(page)).toBe((minute * 60 + second) * 1000);
+  await expect(deck.getByRole('group', { name: '回忆难度自评' })).toBeVisible();
+  if (isMobile) {
+    await button('返回阅读').click();
+    await expect(replay).toBeFocused();
+  }
+  await library();
+  await due.click();
+  await expect(button('翻面 · 显示答案')).toBeVisible();
+  await button('翻面 · 显示答案').click();
+  const writes = [], reads = [];
+  await page.route('**/study/command', async route => {
+    const command = route.request().postDataJSON();
+    if (command.operation === 'READ_CARD') reads.push(command.card_id);
+    if (command.operation !== 'REVIEW_CARD') return route.continue();
+    const response = await route.fetch();
+    const review = (await response.json()).data?.review;
+    writes.push([response.status(), review?.card_id, review?.rating, review?.expected_version]);
+    await route.abort('failed');
+  });
+  await deck.getByRole('button', { name: /Good/ }).click();
+  await expect(deck).toContainText('已同步进度');
+  await expect(deck).toContainText('今日已复习 1 张');
+  expect(writes).toEqual([[200, expect.any(String), 'Good', 0]]);
+  expect(reads).toEqual([writes[0][1]]);
+  await page.reload();
+  await expect(deck).toContainText('今日已复习 1 张');
+  await expect(deck).toContainText('今日待复习 0');
+  await expect(button('重试上次评分')).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  await capture(page, 'review-verified-' + form);
+});
+
+test('keeps an undelivered answer out of results and reopens it for a read-only check', async ({ page }) => {
+  const button = name => page.getByRole('button', { name, exact: true });
+  await page.goto(origin + '/tasks');
+  await page.getByRole('button', { name: /继续学习 01:04/ }).click({ timeout: 60000 });
+  await choose(page, '练习');
+  await button('下一题').click();
+  await button('下一题').click();
+  const writes = [];
+  let offline = true;
+  await page.route('**/study/command', async route => {
+    const c = route.request().postDataJSON();
+    if (c.operation === 'SAVE_ATTEMPT') writes.push(c.request_key);
+    if (offline && ['SAVE_ATTEMPT', 'ATTEMPT_HISTORY'].includes(c.operation)) return route.abort('failed');
+    await route.continue();
+  });
+  await page.getByRole('radio').nth(1).check();
+  await button('提交答案').click();
+  await expect(button('核对提交状态')).toBeEnabled();
+  await expect(button('重试提交')).toBeDisabled();
+  await button('查看练习结果').click();
+  await expect(page.locator('.practice-guidance')).toContainText('已保存 0/3 题');
+  await expect(page.locator('.practice-guidance')).toContainText('1 次提交待确认');
+  await expect(page.locator('.result-question').last()).toContainText('提交待确认');
+  await expect(page.locator('.result-question').last()).not.toContainText('未作答');
+  await expect(page.locator('.result-question').first()).toContainText('未作答');
+  await page.getByRole('link', { name: '返回课程库' }).click();
+  offline = false;
+  await button('核对第 3 题').click();
+  await expect(page.getByRole('radio').nth(1)).toBeChecked();
+  await expect(button('重试提交')).toBeEnabled();
+  expect(writes).toHaveLength(1);
+  await button('重试提交').click();
+  await expect(page.locator('.practice-question.is-current')).toContainText('答案已保存');
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toBe(writes[1]);
+  await page.getByRole('link', { name: '返回课程库' }).click();
+  await expect(page.getByText('正在读取复习进度…')).toHaveCount(0);
+  await expect(button('核对第 3 题')).toHaveCount(0);
+});
+
+test('a lost receipt survives a different choice, result review and reload', async ({ page, isMobile }) => {
+  const button = name => page.getByRole('button', { name, exact: true });
+  await page.goto(origin + '/tasks');
+  await page.getByRole('button', { name: /继续学习 01:04/ }).click({ timeout: 60000 });
+  await choose(page, '练习');
+  const choices = page.getByRole('radio');
+  const active = page.locator('.practice-question.is-current');
+  const writes = [], checks = [];
+  let offline = true;
+  await page.route('**/study/command', async route => {
+    const command = route.request().postDataJSON();
+    if (command.operation === 'SAVE_ATTEMPT') {
+      const response = await route.fetch();
+      const saved = (await response.json()).data?.attempt;
+      writes.push({ key: command.request_key, option: saved?.selected_option_id, version: saved?.version });
+      return offline ? route.abort('failed') : route.fulfill({ response });
+    }
+    if (command.operation === 'ATTEMPT_HISTORY' && command.request_key) {
+      checks.push(command.request_key);
+      if (offline) return route.abort('failed');
+    }
+    await route.continue();
+  });
+  await choices.nth(0).check();
+  await button('提交答案').click();
+  await expect(button('核对提交状态')).toBeEnabled();
+  await choices.nth(1).check();
+  await expect(active).toContainText('已提交 A');
+  await expect(active).toContainText('当前选择 B 尚未提交');
+  await expect(button('提交答案')).toBeDisabled();
+  await capture(page, isMobile ? 'pending-revision-mobile' : 'pending-revision-desktop');
+  await button('查看练习结果').click();
+  const result = page.locator('.result-question').first();
+  await expect(result).toContainText('已保存第 1 版');
+  await expect(result).toContainText('提交待确认');
+  await result.getByRole('button', { name: '返回本题核对' }).click();
+  await expect(choices.nth(1)).toBeChecked();
+  offline = false;
+  await page.reload();
+  await expect(active).toContainText('当前修改还未提交');
+  await expect(choices.nth(1)).toBeChecked();
+  await expect(active.locator('.choice-result')).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(checks).toEqual([writes[0].key, writes[0].key]);
+  await button('提交答案').click();
+  await expect(active).toContainText('答案已保存');
+  expect(writes.map(w => w.version)).toEqual([1, 2]);
+  expect(writes[0].option).not.toBe(writes[1].option);
+  expect(writes[0].key).not.toBe(writes[1].key);
+});
+
+test('submission races keep one version per answer and isolate another visitor in the same tab', async ({ page }) => {
+  const button = name => page.getByRole('button', { name, exact: true });
+  const active = page.locator('.practice-question.is-current');
+  const radio = page.getByRole('radio');
+  const open = async () => {
+    await page.goto(origin + '/tasks');
+    await page.getByRole('button', { name: /继续学习 01:04/ }).click({ timeout: 60_000 });
+    await choose(page, '练习');
+    await expect(active).toContainText('第 1 题');
+  };
+  await open();
+  const courseA = new URL(page.url()).pathname;
+  const writes = [], rows = [], reads = [];
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/study/command', async route => {
+    const command = route.request().postDataJSON();
+    const index = command.question_index;
+    if (command.operation === 'ATTEMPT_HISTORY' && command.request_key) {
+      reads.push(command.request_key);
+      if (index === 2 && reads.filter(key => key === command.request_key).length === 1) return route.abort('failed');
+    }
+    if (command.operation !== 'SAVE_ATTEMPT') return route.continue();
+    writes.push({ index, key: command.request_key });
+    // Q1 returns after leaving the question. Q2 never reaches Java on the
+    // first attempt. Q3 commits but both delivery and the first read fail.
+    if (index === 1 && writes.filter(row => row.index === 1).length === 1) return route.abort('failed');
+    const response = await route.fetch();
+    const saved = (await response.json()).data?.attempt;
+    rows.push([response.status(), saved?.question_index, saved?.version]);
+    if (index === 0) await held;
+    if (index === 2) return route.abort('failed');
+    await route.fulfill({ response });
+  });
+  await radio.nth(0).check();
+  const submit = button('提交答案');
+  await submit.scrollIntoViewIfNeeded();
+  const box = await submit.boundingBox();
+  try {
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(button('正在保存…')).toBeDisabled();
+    await expect.poll(() => rows.length).toBe(1);
+    await button('下一题').click();
+    await expect(active).toContainText('第 2 题');
+  } finally { release(); }
+  await expect(page.locator('.practice-question').first()).toContainText('答案已保存');
+  await expect(active).toContainText('第 2 题');
+  await expect(active.locator('.choice-result')).toHaveCount(0);
+  await expect(radio.nth(0)).not.toBeChecked();
+  await radio.nth(1).check();
+  await button('提交答案').click();
+  await expect(button('重试提交')).toBeEnabled();
+  expect(writes.map(row => row.index)).toEqual([0, 1]);
+  await button('重试提交').click();
+  await expect(active).toContainText('答案已保存');
+  expect(writes[1].key).toBe(writes[2].key);
+  await button('下一题').click();
+  await radio.nth(1).check();
+  await button('提交答案').click();
+  await expect(button('核对提交状态')).toBeVisible();
+  await page.reload();
+  await expect(active).toContainText('第 3 题');
+  await expect(active).toContainText('答案已保存');
+  await expect(radio.nth(1)).toBeChecked();
+  await button('查看练习结果').click();
+  await expect(page.locator('.practice-guidance')).toContainText('已保存 3/3 题');
+  await expect(page.locator('.result-question .result-status strong')).toHaveText(Array(3).fill('已保存第 1 版'));
+  await button('返回当前题').click();
+  await radio.nth(0).check();
+  await expect(active).toContainText('当前选项尚未提交');
+  // Only clear credentials of this synthetic visitor. Keep session storage
+  // so the next user genuinely shares the same tab with the old draft.
+  await page.addInitScript(() => {
+    if (location.pathname !== '/tasks') return;
+    for (const field of ['userEmail', 'refreshToken', 'accessToken']) localStorage.removeItem('lecturelens.round3.' + field);
+  });
+  await open();
+  expect(new URL(page.url()).pathname).not.toBe(courseA);
+  for (let i = 0; i < 3; i++) {
+    if (i) await button('下一题').click();
+    await expect(active).toContainText('第 ' + (i + 1) + ' 题');
+    await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+    await expect(active.locator('.choice-result')).toHaveCount(0);
+  }
+  expect(rows).toEqual([[200, 0, 1], [200, 1, 1], [200, 2, 1]]);
+  expect(writes.map(row => row.index)).toEqual([0, 1, 1, 2]);
+  expect(reads).toEqual([writes[1].key, writes[3].key, writes[3].key]);
+});
+
+test('note drafts survive reload and conflicts in two tabs preserve both copies and the verified time', async ({ page, isMobile }) => {
+  await page.goto(origin + '/tasks');
+  await page.getByRole('button', { name: /继续学习 01:04/ }).click({ timeout: 60000 });
+  if (isMobile) await choose(page, '助手');
+  const turn = page.locator('.tutor--lesson .messages > li').first();
+  await turn.getByRole('button', { name: '课程出处 00:00' }).first().click();
+  await page.getByRole('button', { name: '用这段自测' }).click();
+  const question = '为什么排除右半区？';
+  const find = tab => tab.locator('.note-list li').filter({ hasText: question });
+  const answer = tab => tab.getByRole('textbox', { name: '记录你的理解' });
+  const form = isMobile ? 'mobile' : 'desktop';
+  await page.locator('#recall-question').fill(question);
+  await answer(page).fill('目标比中点小。');
+  await expect(page.getByText('本页草稿')).toBeVisible();
+  await page.reload();
+  await expect(answer(page)).toHaveValue('目标比中点小。');
+  await expect(page.locator('#recall-question')).toHaveValue(question);
+  await expect(page.getByText('00:00:00 · 当前证据')).toBeVisible();
+  await expect.poll(() => clock(page)).toBe(64000);
+  await page.getByRole('button', { name: '保存自测' }).click();
+  await expect(find(page)).toHaveCount(1);
+  const other = await page.context().newPage();
+  try {
+    await other.goto(page.url());
+    await expect(find(other)).toHaveCount(1);
+    await expect(answer(other)).toHaveValue('');
+    await find(page).getByRole('button', { name: '编辑笔记' }).click();
+    await find(other).getByRole('button', { name: '编辑笔记' }).click();
+    const mine = '先确认数据是有序的。';
+    const theirs = '中点和右侧的值都比目标大。';
+    await answer(page).fill(mine);
+    await answer(other).fill(theirs);
+    await other.getByRole('button', { name: '保存修改' }).click();
+    await expect(answer(other)).toHaveValue('');
+    await page.bringToFront();
+    await expect(page.getByRole('alert')).toContainText('其他窗口');
+    await expect(answer(page)).toHaveValue(mine);
+    await capture(page, 'note-conflict-' + form);
+    await page.reload();
+    await expect(answer(page)).toHaveValue(mine);
+    await page.getByRole('button', { name: '另存为新笔记' }).click();
+    for (const tab of [page, other]) {
+      await expect(find(tab)).toHaveCount(2);
+      await expect(find(tab).locator('.quick-replay')).toHaveCount(2);
+      await expect(find(tab).locator('.citation')).toHaveText(['00:00', '00:00']);
+      await expect(find(tab).locator('details[open]')).toHaveCount(0);
+    }
+    await answer(page).fill('不应导出未保存的草稿');
+    const downloaded = page.waitForEvent('download');
+    await page.getByRole('button', { name: '导出本课笔记和自测答案为 TXT' }).click();
+    const file = await downloaded;
+    expect(file.suggestedFilename()).toBe('LectureLens-学习笔记.txt');
+    const chunks = [];
+    for await (const chunk of await file.createReadStream()) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString('utf-8');
+    expect(text).toContain(mine);
+    expect(text).toContain(theirs);
+    expect(text.split(question)).toHaveLength(3);
+    expect(text.split('00:00:00  课程出处')).toHaveLength(3);
+    expect(text).not.toMatch(/不应导出未保存|https?:\/\/|evidence_id|accessToken|refreshToken/i);
+    // Concurrent independent inserts should merge even when neither tab has received the storage event.
+    await answer(page).fill('第一次比较用中点。');
+    await answer(other).fill('保留一半区间。');
+    await Promise.all([page, other].map(tab => tab.getByRole('button', { name: '保存笔记', exact: true }).click()));
+    for (const tab of [page, other]) {
+      await expect(tab.locator('.note-list')).toContainText('保留一半区间。');
+      await expect(tab.locator('.note-list')).toContainText('第一次比较用中点。');
+    }
+    await expect.poll(() => clock(page)).toBe(64000);
+    await page.goto(origin + '/tasks');
+    const recall = count => page.getByRole('button', { name: '本机自测 待复习 · ' + count, exact: true });
+    await expect(recall(2)).toBeVisible();
+    const tested = find(other).first();
+    await tested.locator('summary').click();
+    await tested.getByRole('button', { name: '想起来了' }).click();
+    await expect(recall(1)).toBeVisible();
+    await expect(recall(2)).toHaveCount(0);
+  } finally { await other.close(); }
 });

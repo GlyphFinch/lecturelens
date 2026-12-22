@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
+import { courseCaptions, type ReadingLanguage } from "../utils/courseCaptions";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   downloadTaskEmbeddedSubtitle,
@@ -15,7 +16,8 @@ import { mayHaveLostCourseAccess } from "../api/courseAccess";
 import type { ExerciseStatus, LearningTaskPosition } from "../components/task-detail/learningTaskPosition";
 import { fetchTaskResult } from "../api/result";
 import { getEvidenceIndexStatus } from "../api/qa";
-import { createEvidenceSeekGuard } from "../components/task-detail/evidenceSeekGuard";
+import { beginSourceReplay, createEvidenceSeekGuard, listenToSource } from "../components/task-detail/evidenceSeekGuard";
+import { matchesSpeech } from "../components/task-detail/speechSequence";
 import type { EvidenceSeekContext } from "../components/task-detail/evidenceSeekGuard";
 import { fetchPublicRuntimeConfiguration } from "../api/runtimeConfiguration";
 import { checkAuthSession } from "../api/authToken";
@@ -29,6 +31,11 @@ import CourseQaPanel from "../components/task-detail/CourseQaPanel.vue";
 import CoursePreparationStatus from "../components/task-detail/CoursePreparationStatus.vue";
 import CourseNotesPanel from "../components/task-detail/CourseNotesPanel.vue";
 import type { NoteAnchor } from "../components/task-detail/courseNotes";
+import LearningPlanPanel from "../components/task-detail/LearningPlanPanel.vue";
+import { provideStrip } from "../components/task-detail/courseFilmstrip";
+import { providePlan } from "../components/task-detail/learningPlan";
+import { listTutorSessions } from "../api/tutor";
+import type { CoachSelection } from "../api/learningPlan";
 import CourseTutorPanel from "../components/task-detail/CourseTutorPanel.vue";
 import CourseFlashcardsPanel from "../components/task-detail/CourseFlashcardsPanel.vue";
 import CourseStudyPanel from "../components/task-detail/CourseStudyPanel.vue";
@@ -45,13 +52,18 @@ import { useAuthStore } from "../stores/auth";
 import { useTaskEventsStore } from "../stores/taskEvents";
 import { useTaskResultStore } from "../stores/taskResult";
 import type { TaskDetailResponse } from "../types/task";
-import { isRetryableTaskStatus, shouldReloadTerminalTaskDetail } from "../utils/taskStatus";
+import { isRetryableTaskStatus, isTerminalTaskStatus, shouldReloadTerminalTaskDetail } from "../utils/taskStatus";
 import { formatMillisToClock } from "../utils/time";
 import { normalizeSubtitleLanguage } from "../utils/subtitleLanguage";
 import { isValidTimeRange } from "../utils/timeIndex";
 
 import PlaybackPosition from "../components/task-detail/PlaybackPosition.vue";
 import CourseLessonNav from "../components/task-detail/CourseLessonNav.vue";
+import { Monitor } from "@element-plus/icons-vue";
+import SparkIcon from "../components/ui/SparkIcon.vue";
+import CourseSplitHandle from "../components/task-detail/CourseSplitHandle.vue";
+import { videoPercent, DEFAULT_VIDEO_PERCENT } from "../components/task-detail/lessonSplit";
+import { lessonKey, readLesson, writeLesson } from "../components/task-detail/lessonSession";
 import CourseLessonReader from "../components/task-detail/CourseLessonReader.vue";
 import { loadRound3Course, round3Course, round3Enabled } from "../api/round3Demo";
 import { courseNotesKey } from "../components/task-detail/courseNotes";
@@ -83,20 +95,99 @@ async function openPractice(request: PracticeRequest) {
   await nextTick();
   if (taskId.value === course && activeWorkspace.value === "agent") practiceRef.value?.preparePractice(request);
 }
-const tutorRef = ref<{ compose: (text?: string, at?: number) => void }>();
+const tutorRef = ref<InstanceType<typeof CourseTutorPanel>>();
 const demo = computed(() => round3Course.value?.taskId === taskId.value && notesAccountId.value !== undefined ? round3Course.value : undefined);
 const lessonName = computed(() => demo.value?.title ?? taskDetail.value?.courseName ?? "课程学习");
 
 const narrowQuery = window.matchMedia("(max-width: 1024px)");
 const narrowScreen = ref(narrowQuery.matches);
+const theater = ref(false);
+let beforeTheater: { course: string; top: number } | undefined;
+watch(theater, expanded => {
+  if (expanded) beforeTheater = { course: taskId.value, top: window.scrollY };
+  else {
+    const origin = beforeTheater;
+    beforeTheater = undefined;
+    void nextTick(() => {
+      if (origin?.course === taskId.value && !narrowScreen.value && !theater.value) window.scrollTo({ top: origin.top });
+    });
+  }
+});
+const videoShare = ref(DEFAULT_VIDEO_PERCENT);
+const equalColumns = computed(() => videoShare.value === 50);
+const collapsedVideo = ref(false);
+const player = ref<Pick<InstanceType<typeof CourseVideoAside>, "stopListening">>();
+const replayReturn = ref<{ top: number; collapsed: boolean; button: HTMLElement | null }>();
+function resetVideoLayout() {
+  // A self-test should start with the question, before revealing the lecture frame.
+  collapsedVideo.value = followLayout.value && narrowScreen.value && ["pending", "check", "mistakes", "cards", "plan"].includes(String(route.query.review));
+  replayReturn.value = undefined;
+}
+watch([followLayout, () => route.params.taskId], resetVideoLayout, { immediate: true });
+watch(activeWorkspace, () => {
+  player.value?.stopListening?.();
+  if (replayReturn.value) collapsedVideo.value = replayReturn.value.collapsed;
+  replayReturn.value = undefined;
+});
+async function toggleVideo() {
+  const saved = replayReturn.value;
+  replayReturn.value = undefined;
+  collapsedVideo.value = saved ? saved.collapsed : !collapsedVideo.value;
+  if (saved) {
+    // The collapsed lesson player remains mounted and supports background
+    // playback. Returning from an explicit excerpt releases only that intent.
+    cancelEvidenceNavigation();
+    await nextTick();
+    window.scrollTo({ top: saved.top });
+    if (saved.button?.isConnected) saved.button.focus({ preventScroll: true });
+  }
+}
+function revealReplay() {
+  if (!narrowScreen.value || replayReturn.value) return;
+  replayReturn.value = { collapsed: collapsedVideo.value, top: window.scrollY, button: document.activeElement instanceof HTMLElement ? document.activeElement : null };
+  collapsedVideo.value = false;
+}
+// On small screens the document, not an individual panel, owns scrolling.
+const mobilePositions = new Map<CourseWorkspace, number>();
+watch([narrowScreen, followLayout, () => route.params.taskId], () => mobilePositions.clear());
+watch([narrowScreen, followLayout, () => route.params.taskId, activeWorkspace], () => { theater.value = false; });
 function updateNarrowScreen() { narrowScreen.value = narrowQuery.matches; }
 const lastLearningWorkspace = ref<CourseWorkspace>(DEFAULT_LEARNING_WORKSPACE);
 const rememberedMode = computed(() => !isLearningWorkspace(activeWorkspace.value) && lastLearningWorkspace.value !== DEFAULT_LEARNING_WORKSPACE ? lastLearningWorkspace.value : undefined);
 const learningWorkspace = computed(() => !classicLayout.value && activeWorkspace.value === "content" ? lastLearningWorkspace.value : activeWorkspace.value);
+// A desktop assistant has one scroll surface shared by the non-chat tools.
+// Save the old offset before Vue detaches its contents. Chat owns its log separately.
+const pagesRef = ref<HTMLElement>();
+const panelPositions = new Map<CourseWorkspace, number>();
+const scrollPanel = computed(() => followLayout.value && !narrowScreen.value && learningWorkspace.value !== "tutor");
+watch([narrowScreen, followLayout], () => panelPositions.clear());
+watch([learningWorkspace, () => route.params.taskId], ([workspace, current], [previous, old]) => {
+  if (current !== old) {
+    panelPositions.clear();
+    if (pagesRef.value) pagesRef.value.scrollTop = 0;
+    return;
+  }
+  if (!followLayout.value || narrowScreen.value || !pagesRef.value) return;
+  if (previous !== "tutor") panelPositions.set(previous, pagesRef.value.scrollTop);
+  void nextTick(() => {
+    if (pagesRef.value && scrollPanel.value && learningWorkspace.value === workspace) {
+      pagesRef.value.scrollTop = panelPositions.get(workspace) ?? 0;
+    }
+  });
+});
 const layoutRef = ref<HTMLElement | null>(null);
 const materialsRef = ref<HTMLElement | null>(null);
 const materialsTitle = ref<HTMLElement | null>(null);
 const videoTarget = ref<HTMLElement | null>(null);
+// Freeze the learner's actual playhead, not the last throttled progress event.
+// The browser never supplies image bytes to the model or the evidence service.
+function pauseForQuestion() {
+  const player = videoTarget.value?.querySelector("video");
+  if (!player || player.readyState < 2 || player.seeking || player.ended) return;
+  player.pause();
+  return strip.previewAt.value ?? Math.floor(player.currentTime * 1000);
+}
+
 const readingTarget = ref<HTMLElement | null>(null);
 const reviewTarget = ref<HTMLElement | null>(null);
 const mobileNavTarget = ref<HTMLElement | null>(null);
@@ -165,6 +256,11 @@ const playbackError = ref("");
 const playbackRequestVersion = ref(0);
 const subtitleTrackUrl = ref("");
 const subtitleText = ref("");
+const readingLanguage = ref<ReadingLanguage>("zh");
+const captionAt = computed(() => {
+  if (!followLayout.value || subtitleTrackUrl.value || result.value?.taskId !== taskId.value) return undefined;
+  return courseCaptions(result.value, isDemoMode.value && !demo.value ? "original" : readingLanguage.value);
+});
 const subtitleLanguage = ref("und");
 const subtitleStatus = ref<SubtitleStatus>("none");
 const subtitleMessage = ref("");
@@ -183,6 +279,16 @@ const status = computed(() => task.value?.status ?? taskDetail.value?.status);
 const learningReady = computed(() => task.value?.learningReady ?? taskDetail.value?.learningReady ?? null);
 const learnable = computed(() => courseLearnable(status.value, learningReady.value));
 const result = computed(() => taskResultStore.result);
+const hasTranscript = computed(() => result.value?.taskId === taskId.value && !!result.value?.subtitles.length);
+const visualOnly = computed(() => status.value === "SUCCEEDED" && result.value?.taskId === taskId.value
+  && !hasTranscript.value && !taskResultStore.loading);
+const tutorWait = computed(() => {
+  if (learnable.value || demo.value) return;
+  if (isTerminalTaskStatus(status.value)) {
+    return hasTranscript.value ? "原文字幕已保留。重新处理成功后，助手就能根据这节课回答问题。" : "课程尚未准备好。重新处理成功后可在这里提问。";
+  }
+  return hasTranscript.value ? "可以先看原文、记笔记。课程资料就绪后可在这里提问。" : "正在准备课程，字幕就绪后可在这里提问。";
+});
 const videoCitation = computed(() => {
   const citation = activeCitation.value;
   if (reviewingEvidence.value && playbackUrl.value && citation && referenceMs.value === citation.milliseconds
@@ -204,8 +310,26 @@ const notesAccountId = computed(() => {
     && typeof account === "number" && Number.isSafeInteger(account) && account > 0 && account === taskDetailAccount.value) return account;
   return undefined;
 });
+const plan = providePlan(taskId, computed(() => learnable.value && !demo.value ? notesAccountId.value : undefined),
+  () => { pauseForQuestion(); void switchWorkspace("plan"); }, listTutorSessions);
+const strip = provideStrip(taskId, notesAccountId, computed(() => plan.list.value?.revision));
+async function openCoach(guide: CoachSelection) {
+  const course = taskId.value, account = notesAccountId.value;
+  if (!account || guide.revision !== plan.list.value?.revision) return;
+  await switchWorkspace("tutor");
+  await nextTick();
+  if (taskId.value === course && account === notesAccountId.value && activeWorkspace.value === "tutor")
+    tutorRef.value?.prepareGuidance(guide);
+}
+const splitKey = computed(() => lessonKey(notesAccountId.value, taskId.value, "split"));
+watch(splitKey, key => { videoShare.value = videoPercent(readLesson(key)); }, { immediate: true });
+function resizeVideo(percent: number) {
+  videoShare.value = videoPercent(percent);
+  writeLesson(splitKey.value, videoShare.value);
+}
 const returnLabel = computed(() => {
   if (lastLearningWorkspace.value === "tutor") return "返回 Tutor 对话";
+  if (lastLearningWorkspace.value === "plan") return "返回学习计划";
   if (lastLearningWorkspace.value === "notes") return "返回个人笔记";
   if (lastLearningWorkspace.value === "qa") return "返回课程问答";
   if (lastLearningWorkspace.value === "flashcards") return "返回闪卡复习";
@@ -218,14 +342,22 @@ onMounted(() => {
   if (round3Enabled && !round3Course.value) void loadRound3Course().catch(() => {});
 });
 // Capture the latest playback position even if the throttled URL update is still pending.
-onBeforeRouteLeave(rememberLocation);
+function leaveCourse() {
+  // A queued playback replace must not cancel navigation to a lazy-loaded route.
+  clearTimeout(locationTimer);
+  locationTimer = undefined;
+  rememberLocation();
+}
+onBeforeRouteLeave(leaveCourse);
 onBeforeRouteUpdate((to, from) => {
-  if (to.params.taskId !== from.params.taskId) rememberLocation();
+  if (to.params.taskId !== from.params.taskId) leaveCourse();
 });
 
 function rememberLocation() {
   const userId = authStore.user?.userId;
   if (userId === undefined || taskDetail.value?.taskId !== taskId.value) return;
+  // Opening the progress page immediately after upload is not a study visit.
+  if (!learnable.value && !positionMs.value && activeWorkspace.value !== "notes") return;
   try {
     if (!checkAuthSession()) return;
     saveLastCourseLocation(userId, taskId.value, {
@@ -295,19 +427,22 @@ watch(() => task.value?.status, (status) => {
     terminalDetailReloadTaskId.value = currentTaskId;
     void loadTaskDetail(currentTaskId);
   }
-  if (status === "SUCCEEDED" && completedResultReloadTaskId.value !== currentTaskId) {
+  // A failed translation can still leave a complete, replayable source transcript.
+  if (isTerminalTaskStatus(status) && completedResultReloadTaskId.value !== currentTaskId) {
     completedResultReloadTaskId.value = currentTaskId;
-    void taskResultStore.load(currentTaskId);
+    void taskResultStore.load(currentTaskId, { keepVisible: true });
   }
 });
 
-// While a learnable course is still running, pick up subtitles, translations and materials as each
-// background stage starts, without clearing what the learner is already reading.
+// The source is persisted before translation starts. Tutor and practice still
+// require the independent learning-ready signal and the server's evidence check.
 watch(() => [learnable.value, task.value?.currentStage] as const, ([open, stage], previous) => {
   const currentTaskId = taskId.value.trim();
-  if (!currentTaskId || !open || task.value?.status !== "RUNNING") return;
+  const translating = stage === "TRANSLATE" || stage === "TRANSLATING" || stage === "TRANSLATE_SUBTITLES";
+  if (!currentTaskId || (!open && !translating) || task.value?.status !== "RUNNING") return;
   if (previous && previous[0] === open && previous[1] === stage) return;
-  void taskResultStore.refresh(currentTaskId);
+  if (taskResultStore.loading) void taskResultStore.load(currentTaskId, { keepVisible: true });
+  else void taskResultStore.refresh(currentTaskId);
 });
 
 onBeforeUnmount(() => {
@@ -337,7 +472,10 @@ function applyLocation() {
     ? "tutor" : location.learningWorkspace;
   readingView.value = location.textView;
   positionMs.value = !route.query.at && demo.value ? demo.value.positionMs : location.milliseconds;
-  seekRequest.value = { milliseconds: positionMs.value, sequence: ++seekSequence };
+  // Assigning currentTime=0 on a new video fires a seek and discards a
+  // pending opening preview. A real seek to zero (including Back) still wins.
+  const opening = route.query.at == null && playbackPosition.value === undefined && !positionMs.value;
+  seekRequest.value = opening ? undefined : { milliseconds: positionMs.value, sequence: ++seekSequence };
   locateSequence.value++;
   reviewingEvidence.value = false;
 }
@@ -359,6 +497,8 @@ function updatePosition(milliseconds: number) {
   if (!locationTimer) locationTimer = setTimeout(() => { locationTimer = undefined; writeLocation(); }, 1500);
 }
 function changeWorkspace(workspace: CourseWorkspace, prompt?: string) {
+  if (followLayout.value && narrowScreen.value) mobilePositions.set(activeWorkspace.value, window.scrollY);
+  theater.value = false;
   if (workspace === "notes" && activeCitation.value && notesRef.value?.prepareCitation(prompt)) {
     noteCitation.value = activeCitation.value;
   }
@@ -384,9 +524,15 @@ async function switchWorkspace(workspace: CourseWorkspace) {
     materialReturn = { workspace: previous, focus: lastLearningFocus, scroll: window.scrollY };
   }
   changeWorkspace(workspace);
-  if (!narrow || followLayout.value) return;
+  if (!narrow) return;
   await nextTick();
   if (taskId.value !== course || activeWorkspace.value !== workspace) return;
+  if (followLayout.value) {
+    const previousTop = mobilePositions.get(workspace);
+    window.scrollTo({ top: previousTop ?? 0 });
+    if (workspace === "tutor" && previousTop === undefined) tutorRef.value?.showLatest?.();
+    return;
+  }
   if (workspace === "content") {
     materialsTitle.value?.focus({ preventScroll: true });
     materialsRef.value?.scrollIntoView({ block: "start" });
@@ -411,10 +557,11 @@ watch([demo, notesAccountId], ([course, account]) => {
   if (!route.query.at && playbackPosition.value === undefined) applyLocation();
 }, { flush: "sync" });
 
-async function askAt(milliseconds: number) {
+async function askAt(milliseconds?: number, original?: string) {
   changeWorkspace("tutor");
   await nextTick();
-  tutorRef.value?.compose(`关于 ${formatMillisToClock(milliseconds).replace(/^00:/, "")} 这段：`, milliseconds);
+  if (milliseconds === undefined) tutorRef.value?.compose();
+  else tutorRef.value?.compose(`关于 ${formatMillisToClock(milliseconds).replace(/^00:/, "")} 这段：`, milliseconds, original);
 }
 async function lessonNote() {
   changeWorkspace("notes");
@@ -428,21 +575,30 @@ function lessonSeek(milliseconds: number) {
   writeLocation();
 }
 async function reviewLessonSource(milliseconds: number, context: EvidenceSeekContext) {
-  if (!playbackUrl.value) return;
+  if (!playbackUrl.value || !validPosition(milliseconds)) return;
   const id = taskId.value;
   const request = ++evidenceRequest;
   verifyingEvidence.value = true;
   evidenceNavigationError.value = "";
   try {
     await evidenceSeekGuard.seek(id, context, () => {
-      if (!hasTimedSource(milliseconds)) {
+      const end = context.listenUntilMs;
+      const authorized = context.frameMs !== undefined
+        ? context.frameMs === milliseconds && end === undefined && !context.speechCutsMs
+        : end === undefined ? !context.speechCutsMs && hasTimedSource(milliseconds)
+        : result.value?.taskId === id && matchesSpeech(result.value.subtitles, milliseconds, end, context.speechCutsMs);
+      if (!authorized) {
         evidenceNavigationError.value = "这段出处暂时无法回看。";
         return;
       }
+      revealReplay();
       positionMs.value = milliseconds;
-      seekRequest.value = { milliseconds, sequence: ++seekSequence, pause: true };
+      seekRequest.value = { milliseconds, sequence: ++seekSequence, pause: true,
+        ...(end !== undefined ? { listenUntilMs: end } : {}) };
       writeLocation();
-      if (narrowScreen.value) videoTarget.value?.scrollIntoView({ block: "nearest" });
+      if (narrowScreen.value) void nextTick(() => {
+        if (request === evidenceRequest) videoTarget.value?.scrollIntoView({ block: "start" });
+      });
     });
   } finally {
     if (request === evidenceRequest) verifyingEvidence.value = false;
@@ -570,7 +726,7 @@ async function openCitationNote(question?: string) {
   await nextTick();
   // On a phone the sticky player covers the top of the document when scrolled.
   if (followLayout.value && narrowScreen.value) window.scrollTo(0, 0);
-  else learningRef.value?.scrollIntoView({ block: "start" });
+  else if (!followLayout.value) learningRef.value?.scrollIntoView({ block: "start" });
   notesRef.value?.focusEditor();
 }
 
@@ -588,7 +744,7 @@ async function jumpFromNote(anchor: NoteAnchor) {
     const context = anchor.kind === "evidence" ? { evidenceId: anchor.evidenceId, revision: anchor.revision } : undefined;
     if (!followLayout.value) await seekTo(anchor.milliseconds, context);
     else if (context) await reviewLessonSource(anchor.milliseconds, context);
-    else lessonSeek(anchor.milliseconds);
+    else { revealReplay(); lessonSeek(anchor.milliseconds); }
   } catch (error) {
     if (request !== evidenceRequest || course !== taskId.value || account !== notesAccountId.value) return;
     if (mayHaveLostCourseAccess(error)) blockCourse();
@@ -639,8 +795,23 @@ function blockCourse() {
 }
 
 function cancelEvidenceNavigation() {
+  player.value?.stopListening?.();
   evidenceSeekGuard.cancel(); evidenceRequest++; verifyingEvidence.value = false; activeCitation.value = undefined;
 }
+
+provide(beginSourceReplay, () => {
+  cancelEvidenceNavigation();
+  const request = evidenceRequest;
+  return () => request === evidenceRequest;
+});
+provide(listenToSource, {
+  available: () => followLayout.value && !!playbackUrl.value && !courseBlocked.value,
+  play(course, milliseconds, context) {
+    if (course !== taskId.value || !followLayout.value || courseBlocked.value) return;
+    cancelEvidenceNavigation();
+    void reviewLessonSource(milliseconds, context);
+  },
+});
 
 function clearTaskDetail() {
   taskDetailRequestVersion.value += 1;
@@ -652,7 +823,7 @@ function clearTaskDetail() {
 async function openCourse(id: string) {
   // The owner check completes before opening streams or loading subordinate course data.
   if (!await loadTaskDetail(id) || id !== taskId.value || courseBlocked.value) return;
-  if (taskDetail.value?.status === "SUCCEEDED") completedResultReloadTaskId.value = id;
+  if (isTerminalTaskStatus(taskDetail.value?.status)) completedResultReloadTaskId.value = id;
   if (taskDetail.value?.status !== "SUCCEEDED") taskEventsStore.connect(id);
   workspaceOpened.value = true;
   void taskResultStore.load(id);
@@ -821,12 +992,21 @@ async function confirmRetryTask() {
 
 <template>
   <main class="course-workspace-page" :class="{ 'is-mobile-evidence': !classicLayout && narrowScreen && reviewingEvidence }">
-    <div class="course-workspace-page__inner" :class="{ 'follow-lesson': followLayout }">
+    <div class="course-workspace-page__inner" :class="{ 'follow-lesson': followLayout, 'theater': theater, 'video-collapsed': narrowScreen && collapsedVideo }"
+      @keydown.esc="theater = false">
       <header class="lesson-heading" v-if="followLayout && !courseBlocked">
         <h1>{{ lessonName }}</h1>
+        <button v-if="workspaceOpened && !narrowScreen && !reviewingEvidence && !theater" class="theater-toggle split-toggle"
+          type="button" :aria-pressed="equalColumns" @click="resizeVideo(equalColumns ? DEFAULT_VIDEO_PERCENT : 50)">
+          {{ equalColumns ? '加宽视频' : '等宽分栏' }}
+        </button>
+        <button v-if="workspaceOpened && !narrowScreen && !reviewingEvidence" class="theater-toggle" type="button"
+          :aria-pressed="theater" @click="theater = !theater">
+          <Monitor width="17" aria-hidden="true" />{{ theater ? '显示助手' : '专注看课' }}
+        </button>
         <PlaybackPosition v-if="demo" :position="positionMs" :duration="demo.durationMs" />
       </header>
-      <CourseWorkspaceHeader v-if="!followLayout || canCancelTask || canRetryTask"
+      <CourseWorkspaceHeader v-if="!followLayout"
         :compact="!classicLayout"
         :demo-mode="isDemoMode"
         :course-name="taskDetail?.courseName"
@@ -853,7 +1033,16 @@ async function confirmRetryTask() {
         :task-detail="taskDetail"
         :connection-status="taskEventsStore.connectionStatus"
         :connection-error="taskEventsStore.errorMessage"
-      />
+        :has-transcript="followLayout && hasTranscript"
+      >
+        <template v-if="followLayout" #actions>
+          <div class="preparation-actions" role="group" aria-label="课程操作">
+            <el-button text :loading="taskEventsStore.isConnecting || taskResultStore.loading" @click="reconnect">刷新</el-button>
+            <el-button v-if="canCancelTask" text :loading="cancelLoading" @click="confirmCancelTask">取消处理</el-button>
+            <el-button v-if="canRetryTask" type="primary" :loading="retryLoading" @click="confirmRetryTask">重新处理</el-button>
+          </div>
+        </template>
+      </CoursePreparationStatus>
       <el-alert
         v-if="isDemoMode && classicLayout"
         class="demo-notice"
@@ -891,11 +1080,13 @@ async function confirmRetryTask() {
           </div><el-skeleton v-else :rows="4" animated aria-hidden="true" />
         </div>
       </section>
-      <div v-else ref="layoutRef" class="course-layout" :class="{ 'course-layout--continuous': !classicLayout, 'course-layout--follow': followLayout,
+      <div v-else ref="layoutRef" class="course-layout"
+        :style="followLayout && !narrowScreen ? { '--video-share': videoShare + 'fr', '--tools-share': (100 - videoShare) + 'fr' } : undefined"
+        :class="{ 'course-layout--continuous': !classicLayout, 'course-layout--follow': followLayout,
         'with-single-exercise': learningWorkspace === 'agent' && learningTask?.totalQuestions === 1,
         'show-lesson-content': activeWorkspace === 'content' || reviewingEvidence,
         'is-reading': !evidenceNavigationError && (activeWorkspace === 'content' || reviewingEvidence) }">
-        <div ref="materialsRef" class="course-layout__media" role="region" aria-label="视频与课程材料" :tabindex="!classicLayout && !narrowScreen ? 0 : undefined">
+        <div id="lesson-media" ref="materialsRef" class="course-layout__media" role="region" aria-label="视频与课程材料" :tabindex="!classicLayout && !narrowScreen ? 0 : undefined">
           <div v-if="!classicLayout && !followLayout" class="materials-heading" v-show="!reviewingEvidence || !narrowScreen">
             <h2 ref="materialsTitle" tabindex="-1">课程材料</h2>
             <span v-if="playbackUrl && playbackPosition !== undefined">播放位置 <time>{{ formatMillisToClock(playbackPosition) }}</time></span>
@@ -903,7 +1094,13 @@ async function confirmRetryTask() {
           <div class="lesson-video" :class="{ 'lesson-video--sticky': followLayout }">
           <div v-if="!followLayout" ref="reviewTarget" class="materials-review-target" />
           <div v-show="playerVisible" ref="videoTarget" class="materials-video-target">
+          <button v-if="narrowScreen && followLayout && playbackUrl" class="video-toggle" type="button"
+            :aria-expanded="!collapsedVideo" @click="toggleVideo">
+            <span aria-hidden="true">{{ collapsedVideo ? '⌄' : '⌃' }}</span>
+            {{ collapsedVideo ? '展开视频' : replayReturn ? (activeWorkspace === 'agent' ? '返回作答' : '返回阅读') : '收起视频' }}
+          </button>
           <CourseVideoAside
+            ref="player"
             :key="taskId"
             :compact="!classicLayout"
             :inactive="!playerVisible"
@@ -922,34 +1119,38 @@ async function confirmRetryTask() {
             :playback-expires-at="playbackExpiresAt"
             :subtitle-track-url="subtitleTrackUrl"
             :subtitle-text="subtitleText"
+            :caption-at="captionAt"
+            :preference-key="followLayout ? lessonKey(notesAccountId, taskId, 'playback') : undefined"
             :subtitle-language="subtitleLanguage"
             :subtitle-status="subtitleStatus"
             :subtitle-message="subtitleMessage"
             @refresh-video="refreshTaskVideo"
           />
           </div>
-          <CourseLessonNav v-if="followLayout && narrowScreen" :exercise-status="exerciseStatus" mobile :active="activeWorkspace" @change="switchWorkspace" />
+          <CourseLessonNav :plan="plan.enabled.value" :due="plan.list.value?.ready" v-if="followLayout && narrowScreen" :exercise-status="exerciseStatus" mobile :active="activeWorkspace" @change="switchWorkspace" />
           </div>
-          <CourseLessonReader v-if="followLayout" :demo-translations="isDemoMode && !demo" v-show="(!narrowScreen || activeWorkspace === 'content') && !reviewingEvidence"
+          <CourseLessonReader @language="readingLanguage = $event" :demo="Boolean(demo) || isDemoMode" @history="switchWorkspace('qa')" :user-id="notesAccountId" v-if="followLayout" :demo-translations="isDemoMode && !demo" v-show="(!narrowScreen || activeWorkspace === 'content') && !reviewingEvidence"
             :key="taskId" :task-id="taskId" :result="result" :position="positionMs" :mobile="narrowScreen"
             :visible="!narrowScreen || activeWorkspace === 'content'" :loading="taskResultStore.loading"
-            :allow-practice="!demo" @practice="openPractice" @access-failure="loadTaskDetail(taskId)"
+            :split="!theater && !narrowScreen" :preparing="canCancelTask" :read-only="!learnable && !demo" :allow-practice="!demo" @practice="openPractice" @access-failure="loadTaskDetail(taskId)"
             :error="taskResultStore.errorMessage" @seek="lessonSeek" @ask="askAt" @retry="taskResultStore.load(taskId)" />
           <div v-if="followLayout" ref="reviewTarget" class="materials-review-target" />
           <div ref="readingTarget" class="materials-reading-target" />
         </div>
 
+        <CourseSplitHandle v-if="followLayout && !narrowScreen && !theater"
+          :model-value="videoShare" @update:model-value="resizeVideo" />
         <section ref="learningRef" class="course-layout__content" aria-label="课程学习工作台" tabindex="-1" @focusin="rememberLearningFocus">
           <header v-if="followLayout && !narrowScreen" class="lesson-assistant-header">
             <div class="lesson-assistant-title">
-              <span class="lesson-assistant-icon" aria-hidden="true">✧</span><h2>学习助手</h2>
+              <span class="lesson-assistant-icon" aria-hidden="true"><SparkIcon /></span><h2>学习助手</h2>
             </div>
-            <CourseLessonNav :exercise-status="exerciseStatus" :active="learningWorkspace" @change="switchWorkspace" />
+            <CourseLessonNav :plan="plan.enabled.value" :due="plan.list.value?.ready" :exercise-status="exerciseStatus" :active="learningWorkspace" @change="switchWorkspace" />
           </header>
           <Teleport v-if="!followLayout" :to="mobileNavTarget || 'body'" :disabled="classicLayout || !narrowScreen || !mobileNavTarget">
             <div class="learning-modes" :class="{ 'learning-modes--desktop': !classicLayout && !narrowScreen }">
               <h2 v-if="!classicLayout && !narrowScreen">学习工作台</h2>
-              <CourseWorkspaceNav :active="!classicLayout && !narrowScreen ? learningWorkspace : activeWorkspace" :compact="!classicLayout" :materials="!classicLayout && narrowScreen" :resume-workspace="lastLearningWorkspace" @change="switchWorkspace" @resume="switchWorkspace(lastLearningWorkspace)" />
+              <CourseWorkspaceNav :plan="plan.enabled.value" :active="!classicLayout && !narrowScreen ? learningWorkspace : activeWorkspace" :compact="!classicLayout" :materials="!classicLayout && narrowScreen" :resume-workspace="lastLearningWorkspace" @change="switchWorkspace" @resume="switchWorkspace(lastLearningWorkspace)" />
             </div>
           </Teleport>
           <div v-if="evidenceNavigationError" ref="evidenceErrorRef" class="evidence-navigation-error"><el-alert :closable="false" :title="evidenceNavigationError" type="warning" show-icon /></div>
@@ -973,81 +1174,93 @@ async function confirmRetryTask() {
               <CourseContentPanel :reference-ms="reviewingEvidence ? referenceMs : undefined" :reference-jump-in-header="!!videoCitation" :compact="!classicLayout" ref="readerRef" :key="taskId" :task-id="taskId" :status="status" :result="result" :position-ms="positionMs" :view="readingView ?? (classicLayout ? undefined : 'timeline')" :visible="readerVisible" :locate-sequence="locateSequence" @update:view="changeReadingView" @seek="seekTo" />
             </div>
           </Teleport>
-          <!-- Keep an unfinished or restricted selection when switching to notes or Tutor.
-               Mount lazily so watching a lesson alone does not download the evidence list. -->
-          <KeepAlive :key="taskId">
-            <CourseScopePicker
-              v-if="!followLayout || (!demo && (learningWorkspace === 'agent' || learningWorkspace === 'qa'))"
-              v-show="learningWorkspace === 'agent' || learningWorkspace === 'qa'"
-              v-model="learningScope" :compact="!classicLayout" :task-id="taskId" :refresh-key="scopeRefresh"
-              :frozen-scope="learningWorkspace === 'agent' ? agentScope : qaScope"
-              @access-failure="loadTaskDetail(taskId)" @seek="seekTo" />
-          </KeepAlive>
-          <CourseNotesPanel
-            v-if="notesAccountId !== undefined"
-            v-show="learningWorkspace === 'notes'"
-            :key="`${notesAccountId}:${taskId}`"
-            ref="notesRef"
-            :user-id="notesAccountId"
-            :task-id="taskId"
-            :playback-ms="playbackPosition"
-            :citation="noteCitation"
-            :jump-error="noteJumpError"
-            @clear-citation="noteCitation = undefined"
-            @jump="jumpFromNote"
-          />
-          <template v-else-if="learningWorkspace === 'notes'">
-            <p v-if="taskDetailError" role="alert">
-              {{ taskDetailError }} <el-button @click="loadTaskDetail(taskId)">重新读取课程</el-button>
-            </p>
-            <p v-else role="status">正在确认当前账户和课程权限…</p>
-          </template>
-          <KeepAlive :key="taskId">
-            <CourseOverviewPanel
-              v-if="learningWorkspace === 'overview'"
-              :task="task"
-              :task-detail="taskDetail"
-              :result="result"
-              :can-retry="canRetryTask"
-              :retry-loading="retryLoading"
-              @navigate="changeWorkspace"
-              @retry="confirmRetryTask"
-            />
-            <CourseTutorPanel v-else-if="learningWorkspace === 'tutor'" ref="tutorRef" :task-id="taskId"
-              :lesson="followLayout" :playback-ms="positionMs" :suggestions-visible="!narrowScreen" :course-title="lessonName"
-               :demo-course="demo" :can-note="notesAccountId !== undefined"
-              @note="(milliseconds, context, question) => seekTo(milliseconds, context, 'note', question)"
-              @seek="seekTo" @replay="reviewLessonSource" @practice="openPractice"
-              @lesson-note="lessonNote" @course-qa="switchWorkspace('qa')" @access-failure="loadTaskDetail(taskId)" />
-            <CourseFlashcardsPanel v-else-if="learningWorkspace === 'flashcards'" :task-id="taskId" @seek="seekTo" @access-failure="loadTaskDetail(taskId)" />
-            <CourseStudyPanel v-else-if="learningWorkspace === 'study'" :task-id="taskId" :status="status" :result="result" @seek="seekTo" />
-            <CourseAgentPanel ref="practiceRef" @exercise-status="updateExerciseStatus" :lesson="followLayout" :demo-practice="Boolean(demo)" :example-position="demo?.positionMs" :compact="!classicLayout" @position="learningTask = $event" @access-failure="loadTaskDetail(taskId)" :learning-scope="learningScope" @frozen-scope="agentScope = $event" v-else-if="learningWorkspace === 'agent'" :task-id="taskId" :status="status" :learning-ready="learningReady" @seek="(ms, context) => followLayout ? reviewLessonSource(ms, context) : seekTo(ms, context)" @navigate="changeWorkspace" />
-            <CourseQaPanel @access-failure="loadTaskDetail(taskId)" :learning-scope="learningScope" @frozen-scope="qaScope = $event" v-else-if="learningWorkspace === 'qa'" :task-id="taskId" @seek="seekTo" />
-            <CourseFilesPanel v-else-if="learningWorkspace === 'files'" :task-id="taskId" :status="task?.status" :artifacts="result?.artifacts ?? []" :artifacts-status="result?.artifactsStatus" />
-            <CourseTechnicalPanel
-              v-else-if="learningWorkspace === 'technical'"
+          <div ref="pagesRef" class="lesson-pages" :class="{ 'lesson-pages--scroll': scrollPanel }">
+            <!-- Keep an unfinished or restricted selection when switching to notes or Tutor.
+                 Mount lazily so watching a lesson alone does not download the evidence list. -->
+            <KeepAlive :key="taskId">
+              <CourseScopePicker
+                v-if="!followLayout || (!demo && (learningWorkspace === 'agent' || learningWorkspace === 'qa'))"
+                v-show="learningWorkspace === 'agent' || learningWorkspace === 'qa'"
+                v-model="learningScope" :compact="!classicLayout" :task-id="taskId" :refresh-key="scopeRefresh"
+                :frozen-scope="learningWorkspace === 'agent' ? agentScope : qaScope"
+                @access-failure="loadTaskDetail(taskId)" @seek="seekTo" />
+            </KeepAlive>
+            <CourseNotesPanel
+              v-if="notesAccountId !== undefined"
+              v-show="learningWorkspace === 'notes'"
+              :key="`${notesAccountId}:${taskId}`"
+              ref="notesRef"
+              :user-id="notesAccountId"
+              :course-title="lessonName"
+              :active="learningWorkspace === 'notes' && (!narrowScreen || activeWorkspace === 'notes')"
+              :start-in-review="route.query.review === 'pending' && activeWorkspace === 'notes'"
               :task-id="taskId"
-              :task="task"
-              :task-detail="taskDetail"
-              :result="result"
-              :connection-status="taskEventsStore.connectionStatus"
-              :last-heartbeat-at="taskEventsStore.lastHeartbeatAt"
+              :playback-ms="playbackPosition"
+              :citation="noteCitation"
+              :jump-error="noteJumpError"
+              @access-failure="loadTaskDetail(taskId)"
+              @clear-citation="noteCitation = undefined"
+              @jump="jumpFromNote"
             />
-          </KeepAlive>
+            <template v-else-if="learningWorkspace === 'notes'">
+              <p v-if="taskDetailError" role="alert">
+                {{ taskDetailError }} <el-button @click="loadTaskDetail(taskId)">重新读取课程</el-button>
+              </p>
+              <p v-else role="status">正在确认当前账户和课程权限…</p>
+            </template>
+            <KeepAlive :key="taskId">
+              <CourseOverviewPanel
+                v-if="learningWorkspace === 'overview'"
+                :task="task"
+                :task-detail="taskDetail"
+                :result="result"
+                :can-retry="canRetryTask"
+                :retry-loading="retryLoading"
+                @navigate="changeWorkspace"
+                @retry="confirmRetryTask"
+              />
+              <CourseTutorPanel v-else-if="learningWorkspace === 'tutor'" ref="tutorRef" :task-id="taskId" :user-id="notesAccountId"
+                :visual-only="visualOnly"
+                :waiting-message="tutorWait" :lesson="followLayout" :playback-ms="positionMs" :pause-for-question="pauseForQuestion" :suggestions-visible="!narrowScreen" :course-title="lessonName"
+                 :demo-course="demo" :can-note="notesAccountId !== undefined"
+                @note="(milliseconds, context, question) => seekTo(milliseconds, context, 'note', question)"
+                @seek="seekTo" @replay="reviewLessonSource" @practice="openPractice"
+                @lesson-note="lessonNote" @course-qa="switchWorkspace('qa')" @access-failure="loadTaskDetail(taskId)" />
+              <LearningPlanPanel v-else-if="learningWorkspace === 'plan'" :task-id="taskId"
+                @seek="(ms, context) => followLayout ? reviewLessonSource(ms, context) : seekTo(ms, context)"
+                @navigate="switchWorkspace" @access-failure="loadTaskDetail(taskId)" @practice="openPractice" @coach="openCoach" />
+              <CourseFlashcardsPanel v-else-if="learningWorkspace === 'flashcards'" :task-id="taskId" :user-id="notesAccountId" :lesson="followLayout"
+                :visible="!narrowScreen || activeWorkspace === 'flashcards'" @seek="(ms, context) => followLayout ? reviewLessonSource(ms, context) : seekTo(ms, context)" @access-failure="loadTaskDetail(taskId)" />
+              <CourseStudyPanel v-else-if="learningWorkspace === 'study'" :task-id="taskId" :status="status" :result="result" @seek="seekTo" />
+              <CourseAgentPanel :review="typeof route.query.review === 'string' ? route.query.review : undefined" :user-id="notesAccountId" ref="practiceRef" @exercise-status="updateExerciseStatus" :lesson="followLayout" :demo-practice="Boolean(demo)" :example-position="demo?.positionMs" :compact="!classicLayout" @position="learningTask = $event" @access-failure="loadTaskDetail(taskId)" :learning-scope="learningScope" @frozen-scope="agentScope = $event" v-else-if="learningWorkspace === 'agent'" :task-id="taskId" :status="status" :learning-ready="learningReady" @seek="(ms, context) => followLayout ? reviewLessonSource(ms, context) : seekTo(ms, context)" @navigate="changeWorkspace" />
+              <CourseQaPanel @access-failure="loadTaskDetail(taskId)" :learning-scope="learningScope" @frozen-scope="qaScope = $event" v-else-if="learningWorkspace === 'qa'" :task-id="taskId" @seek="seekTo" />
+              <CourseFilesPanel v-else-if="learningWorkspace === 'files'" :task-id="taskId" :status="status" :artifacts="result?.artifacts ?? []" :artifacts-status="result?.artifactsStatus" />
+              <CourseTechnicalPanel
+                v-else-if="learningWorkspace === 'technical'"
+                :task-id="taskId"
+                :task="task"
+                :task-detail="taskDetail"
+                :result="result"
+                :connection-status="taskEventsStore.connectionStatus"
+                :last-heartbeat-at="taskEventsStore.lastHeartbeatAt"
+              />
+            </KeepAlive>
+          </div>
         </section>
       </div>
       <details v-if="workspaceOpened && followLayout" class="lesson-more">
         <summary>更多课程工具</summary>
-        <CourseWorkspaceNav :active="learningWorkspace" @change="switchWorkspace" />
+        <CourseWorkspaceNav lesson-tools :active="learningWorkspace" @change="switchWorkspace" />
         <button type="button" class="layout-switch" @click="reconnect">重新加载课程</button>
         <button type="button" class="layout-switch" @click="changeLayout">经典布局</button>
+        <CourseModelUsagePanel v-if="!demo && taskDetail?.taskId === taskId" :key="taskId" :task-id="taskId" />
       </details>
       <details v-if="workspaceOpened && !followLayout" v-show="!(reviewingEvidence && narrowScreen && !classicLayout)" class="workspace-recovery">
         <summary>保存、恢复与课程记录</summary>
         <p>服务端保存学习会话、执行、作答版本、反馈与核对意见。刷新后读取最近的已保存学习记录。</p>
         <p>同一浏览器可从「我的课程」恢复上次的视图和暂停位置。退出登录会清除这些位置。网址还可恢复课程布局。</p>
         <p>未提交的问题、目标、作答和核对文字仅留在当前页面。个人笔记保存在此浏览器和当前账户。</p>
-        <CourseModelUsagePanel v-if="task" :key="taskId" :task-id="taskId" />
+        <CourseModelUsagePanel v-if="taskDetail?.taskId === taskId" :key="taskId" :task-id="taskId" />
       </details>
     </div>
   </main>
@@ -1059,7 +1272,7 @@ async function confirmRetryTask() {
 .course-layout { display: grid; grid-template-columns: minmax(330px, 420px) minmax(0, 1fr); align-items: start; gap: 24px; margin-top: 20px; scroll-margin-top: calc(var(--header-height) + 16px); }
 .course-layout__media, .course-layout__content, .evidence-reading { min-width: 0; }
 .course-layout__media { position: sticky; top: calc(var(--header-height) + 16px); }
-.course-layout__content { display: grid; gap: 16px; scroll-margin-top: calc(var(--header-height) + 62px); }
+.course-layout__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; scroll-margin-top: calc(var(--header-height) + 62px); }
 .course-layout__media:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
 
 .course-layout--continuous { grid-template-columns: minmax(0, 14fr) minmax(0, 11fr); gap: 16px; }
@@ -1107,10 +1320,13 @@ async function confirmRetryTask() {
 .workspace-recovery summary { cursor: pointer; font-weight: 650; }
 .demo-notice { margin-block: 8px; }
 .workspace-preparation { margin-top: 12px; }
+.follow-lesson .workspace-preparation { margin: 0 0 16px; }
+.preparation-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.preparation-actions :deep(.el-button) { margin: 0; }
 
 @media (max-width: 1024px) {
   .course-workspace-page__inner { width: min(760px, calc(100% - 32px)); }
-  .course-layout, .course-layout--continuous { grid-template-columns: 1fr; }
+  .course-layout, .course-layout--continuous { grid-template-columns: minmax(0, 1fr); }
   .course-layout__media, .course-layout--continuous .course-layout__media { position: static; max-height: none; overflow: visible; }
   .course-layout--continuous:not(.is-reading) .course-layout__media, .course-layout--continuous.is-reading .course-layout__content { display: none; }
   .course-layout--continuous .course-layout__media, .course-layout--continuous .course-layout__content { padding: 14px; }
@@ -1134,21 +1350,70 @@ async function confirmRetryTask() {
   .is-mobile-evidence .evidence-reading:has(.evidence-reading__jump) :deep(.timeline-row) { scroll-margin-top: calc(var(--header-height) + 204px); }
 }
 
-.follow-lesson { width: min(var(--content-width), calc(100% - 96px)); padding-block: 23px 48px; }
-.lesson-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
-.lesson-heading h1 { font-size: clamp(24px, 2.35vw, 36px); font-weight: 800; letter-spacing: -.03em; line-height: 1.25; margin: 0; }
+.follow-lesson { width: min(1680px, calc(100% - clamp(44px, 5vw, 90px))); padding-block: 16px 36px; }
+.lesson-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.lesson-heading h1 { overflow-wrap: anywhere; font-size: clamp(20px, 1.6vw, 26px); font-weight: 750; letter-spacing: -.03em; line-height: 1.25; margin: 0; }
+.theater-toggle {
+  margin-inline-start: auto; flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 13px;
+  color: var(--color-ink-soft); border: 1px solid var(--color-border); border-radius: 10px;
+  background: var(--color-surface); font-size: 14px; cursor: pointer;
+}
+.split-toggle + .theater-toggle { margin-inline-start: -8px; }
+.theater-toggle:hover, .theater-toggle[aria-pressed=true] { color: var(--color-brand); border-color: currentColor; }
+.theater .course-layout--follow { display: block; max-width: min(1140px, 130vh); margin-inline: auto; }
+.theater .course-layout--follow .course-layout__content { display: none; }
 .lesson-skeleton { display: grid; grid-template-columns: 1.57fr 1fr; gap: 26px; margin-top: 12px; }
 .lesson-skeleton > div:first-child { aspect-ratio: 16 / 9; border-radius: 18px; background: var(--color-surface-subtle); }
-.course-layout--follow { grid-template-columns: minmax(0, 1.57fr) minmax(0, 1fr); gap: 26px; margin-top: 0; }
+.course-layout--follow { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; margin-top: 0; }
 .course-layout--follow .course-layout__media { display: block; border: 0; padding: 0; background: transparent; position: static; }
+.lesson-pages { display: contents; }
 @media (min-width: 1025px) {
-  .course-layout--follow.with-single-exercise .course-layout__media {
+  .course-layout--follow {
+    --pane-height: clamp(440px, 100dvh - var(--header-height) - 108px, 1080px);
+    grid-template-columns: minmax(0, var(--video-share)) 24px minmax(0, var(--tools-share));
+    column-gap: 0;
+  }
+  .workspace-preparation ~ .course-layout--follow {
+    --pane-height: clamp(440px, 100dvh - var(--header-height) - 220px, 1080px);
+  }
+  .follow-lesson:not(.theater) .course-layout--follow:not(:has(.evidence-reading__return)) .course-layout__media {
+    display: flex; flex-direction: column; gap: 0; height: var(--pane-height);
+    max-height: var(--pane-height); overflow-y: auto; scrollbar-width: thin;
+  }
+  .follow-lesson:not(.theater) .lesson-video { flex-shrink: 0; }
+  /* Reserve one readable subtitle and its actions even on a wide, short display. */
+  .follow-lesson:not(.theater) .course-layout--follow :deep(.video-card__player-shell:not(:fullscreen) .course-video-player) {
+    max-height: max(218px, var(--pane-height) - 234px);
+    object-fit: contain;
+  }
+  .lesson-pages--scroll {
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    overflow: auto;
+    scrollbar-width: thin;
+    margin: 0 -10px -4px -4px;
+    padding: 4px 10px 4px 4px;
+    scroll-padding-block: 4px;
+  }
+  .course-layout--follow:not(.is-reading) .course-layout__media {
     position: sticky;
     max-height: calc(100dvh - var(--header-height) - 32px);
     overflow: auto;
+    scrollbar-width: thin;
+  }
+  .theater .course-layout--follow:not(.is-reading) .course-layout__media { position: static; max-height: none; overflow: visible; }
+  .course-layout--follow .course-layout__content:has(.lesson-assistant-header) {
+    position: sticky; top: calc(var(--header-height) + 14px);
+    height: var(--pane-height);
+    min-height: 0; grid-template-rows: auto minmax(0, 1fr);
+  }
+  .course-layout--follow .course-layout__content:has(.evidence-navigation-error):has(.lesson-assistant-header) {
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
 }
-.course-layout--follow .course-layout__content { position: relative; align-content: start; gap: 12px; padding: 18px 22px; min-height: min(708px, 85vh); border-color: var(--color-border); border-radius: 17px; box-shadow: var(--shadow-low); }
+.course-layout--follow .course-layout__content { position: relative; align-content: start; gap: 12px; padding: 18px 22px; min-height: min(630px, 75vh); border-color: var(--color-border); border-radius: 16px; box-shadow: none; }
 .course-layout--follow :deep(.course-video-player) { width: 100%; aspect-ratio: 16 / 9; max-height: none; }
 .course-layout--follow :deep(.video-card) { padding: 0; border: 0; background: none; box-shadow: none; }
 .course-layout--follow :deep(.video-card__player-shell) { border-radius: 18px; }
@@ -1157,19 +1422,42 @@ async function confirmRetryTask() {
 .course-layout--follow :deep(.scope-picker) { margin: 0; }
 .lesson-assistant-header { margin: 0 -22px; padding: 0 22px; }
 .lesson-assistant-title { display: flex; align-items: center; gap: 11px; min-height: 53px; margin-bottom: 5px; align-items: start; }
-.lesson-assistant-title h2 { margin: 0; font-size: 21px; font-weight: 750; }
-.lesson-assistant-icon { border-radius: 12px; padding: 6px 9px; font-size: 23px; background: var(--color-brand-soft); color: var(--color-brand); line-height: 1.2; }
+.lesson-assistant-title h2 { margin: 0; font-size: 19px; font-weight: 750; }
+.lesson-assistant-icon { display: grid; place-items: center; border-radius: 11px; width: 38px; height: 38px; font-size: 22px; background: linear-gradient(145deg, #64acff, var(--color-brand)); color: white; }
 .lesson-more { color: var(--color-ink-soft); margin-top: 20px; font-size: 13px; }
-.lesson-more summary { cursor: pointer; width: fit-content; }
+.lesson-more summary { cursor: pointer; width: fit-content; padding-block: 10px; }
 .lesson-more[open] > :deep(nav) { margin: 8px 0; }
 @media (max-width: 1024px) {
-  .follow-lesson { --lesson-width: min(720px, 100vw - 28px); width: var(--lesson-width); padding-top: 14px; }
+  .follow-lesson {
+    --lesson-width: min(720px, 100vw - 28px);
+    --player-height: calc(var(--lesson-width) * 9 / 16);
+    --lesson-sticky-height: calc(var(--lesson-mobile-header-height) + var(--player-height) + 58px);
+    width: var(--lesson-width); padding-top: 14px;
+  }
+  .follow-lesson .materials-video-target { position: relative; scroll-margin-top: var(--lesson-mobile-header-height); }
+  .video-toggle {
+    position: absolute; z-index: 3; top: 100%; right: 0; display: flex; align-items: center; gap: 5px;
+    padding: 0 4px; font-size: 13px; height: 44px; cursor: pointer;
+    color: var(--color-brand-strong); background: none; border: none;
+    transition-property: transform;
+  }
+  .video-collapsed { --player-height: 50px; }
+  .lesson-video:has(.video-toggle) .lesson-nav { padding-right: 76px; }
+  .video-collapsed .lesson-video:has(.video-toggle) .lesson-nav { padding-right: 0; }
+  .video-collapsed .video-toggle { top: 3px; right: 8px; color: white; }
+  .video-collapsed :deep(.video-card__player-shell--lesson) { height: var(--player-height); background: var(--color-video); }
+  .video-collapsed :deep(.video-card__player-shell--lesson video) { visibility: hidden; }
+  .video-collapsed :deep(.opening), .video-collapsed :deep(.video-card__subtitle-overlay),
+  .video-collapsed :deep(.lesson-scrubber), .video-collapsed :deep(.lesson-controls__extra button) { display: none; }
+  .video-collapsed :deep(.lesson-controls) { inset: 0 84px 0 0; padding: 0 6px; background: none; }
+  .video-collapsed :deep(.lesson-controls__extra) { margin-inline-start: 6px; }
+  .video-collapsed :deep(.lesson-controls button) { min-height: 42px; width: 38px; }
   /* Keep the first step and the revised answer below the pinned player and lesson tabs. */
   .course-layout--follow :deep(.tutor-basis),
   .course-layout--follow.with-single-exercise :deep(.practice-feedback),
   .course-layout--follow.with-single-exercise :deep(.single-key),
   .course-layout--follow.with-single-exercise :deep(.practice-answer textarea) {
-    scroll-margin-top: calc(var(--lesson-mobile-header-height) + var(--lesson-width) * 9 / 16 + 60px);
+    scroll-margin-top: var(--lesson-sticky-height);
   }
   .lesson-heading { align-items: center; margin-bottom: 12px; }
   .lesson-heading h1 { font-size: clamp(19px, 5vw, 29px); }
@@ -1185,5 +1473,48 @@ async function confirmRetryTask() {
   .course-layout--follow :deep(.lesson-controls button) { min-height: 27px; }
   .course-layout--follow :deep(.timestamp), .course-layout--follow :deep(.ask), .course-layout--follow :deep(.language button) { min-height: 28px; }
   .lesson-more { margin-top: 34px; }
+}
+@media (max-width: 600px) {
+  .follow-lesson { --caption-clearance: 57px; }
+  .follow-lesson:not(.video-collapsed):has(.has-lesson-captions:not(:fullscreen)) {
+    /* Three phone-width lines plus the player controls, including gaps between cues. */
+    --caption-space: 56px;
+    --caption-dock: calc(var(--caption-space) + var(--caption-clearance));
+    --player-height: calc(var(--lesson-width) * 9 / 16 + var(--caption-dock));
+  }
+}
+@media (max-width: 600px) and (max-height: 720px) {
+  .follow-lesson:not(.video-collapsed):has(.has-lesson-captions) {
+    --lesson-sticky-height: var(--lesson-mobile-header-height);
+  }
+  .follow-lesson:not(.video-collapsed):has(.has-lesson-captions) .lesson-video--sticky { position: static; }
+}
+@media (max-width: 1024px) and (max-height: 590px) {
+  /* In landscape the pinned video would cover the writing surface. */
+  .lesson-video--sticky { position: static; }
+  .follow-lesson { --lesson-sticky-height: var(--lesson-mobile-header-height); }
+}
+@media (orientation: landscape) and (max-width: 1024px) and (max-height: 590px) {
+  /* Reserve a compact title, the control row and a bottom margin. In a
+     short viewport the adjacent caption column keeps the picture and the scrubber visible. */
+  .follow-lesson { padding-top: 8px; --frame-limit: max(124px, 100dvh - var(--lesson-mobile-header-height) - 112px); }
+  .follow-lesson .lesson-heading { margin-bottom: 8px; }
+  .follow-lesson .lesson-heading h1 { font-size: 18px; }
+  .follow-lesson:not(.video-collapsed) :deep(.video-card__player-shell--lesson:not(:fullscreen)) {
+    display: grid; grid-template-columns: minmax(0, 1fr); padding-bottom: 0;
+  }
+  .follow-lesson:not(.video-collapsed) :deep(.has-lesson-captions:not(:fullscreen)) {
+    grid-template-columns: clamp(48%, var(--frame-limit) * 16 / 9, 66%) minmax(0, 1fr);
+  }
+  .follow-lesson:not(.video-collapsed) :deep(.video-card__player-shell--lesson:not(:fullscreen) video) {
+    max-height: var(--frame-limit); object-fit: contain;
+  }
+  .follow-lesson:not(.video-collapsed) :deep(.has-lesson-captions:not(:fullscreen) .video-card__subtitle-overlay) {
+    position: static; align-self: center; padding: 10px 14px; margin: 0; width: 100%; max-width: none;
+    height: auto; font-size: clamp(13px, 2vw, 16px); line-height: 1.55; background: none;
+  }
+  .follow-lesson:not(.video-collapsed) :deep(.video-card__player-shell--lesson:not(:fullscreen) .lesson-controls) {
+    position: static; grid-column: 1 / -1; background: none;
+  }
 }
 </style>
