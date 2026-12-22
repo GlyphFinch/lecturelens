@@ -1,6 +1,6 @@
 # Light Tutor 正常用户试学
 
-试学使用现有 Java 网关、课程上传、Vue Tutor 面板与 Python/PostgreSQL。DeepSeek 默认为关闭。一次试学收据只绑定一个用户、一门已导入的课程和一个 Evidence revision，Tutor 在所有对话中累计最多 **3 次生成**、**USD 1**，有效期最多 24 小时。纯文本协议使用非流式 Chat Completions。费用遵循操作者当前授权和防循环规则。每次试学仍须提供有效收据。面板按已预留请求数显示剩余次数上限，换对话不会重置。 [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) [DeepSeek 模型与价格](https://api-docs.deepseek.com/quick_start/pricing/)
+试学使用现有 Java 网关、课程上传、Vue Tutor 面板与 Python/PostgreSQL。DeepSeek 默认为关闭。一次试学收据只绑定一个用户、一门已导入的课程和一个 Evidence revision，Tutor 在所有对话中累计最多 **3 次生成**、**USD 1**，有效期最多 24 小时。纯文本协议使用非流式 Chat Completions。费用遵循操作者当前授权和防循环规则。每次试学仍须提供有效收据。面板按已预留请求数显示剩余次数上限，停用或过期后显示试学已结束，换对话不会重置。 [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) [DeepSeek 模型与价格](https://api-docs.deepseek.com/quick_start/pricing/)
 
 ## 准备独立课程
 
@@ -128,7 +128,9 @@ SELECT count(*) AS reserved, count(completed_at) AS observed FROM trial_study_ca
 
 ### Text reply contract
 
-The current `tutor-text-v4` prompt distinguishes the selected subtitle from previous context and uses short citation names. Prior wire prompts remain recognizable for saved requests. See the [second-round report](ll2/ai-round.md). As in `tutor-text-v2`, full refusal takes precedence over teaching and Socratic guidance. The parser accepts the exact `insufficient_evidence` token with no ending or one LF or CRLF. Nonblank content after the refusal status line fails the turn with `TUTOR_PROTOCOL_FAILURE`. The private call ledger records `TUTOR_REFUSAL_WITH_BODY` and settles the recorded usage once. Failed turns publish no answer or refusal.
+For whole-course questions, `tutor-text-v7` asks the model to distinguish earlier examples from the state at the selected time. Verified citation IDs alone cannot establish that the model interpreted that order correctly. Check quoted numbers, steps and their order against the recording.
+
+The optional `tutor-passage-v1` mode restricts a turn to a verified local window of original subtitles. Check that the stored checkpoint has no course query, no prior dialogue and only the authorized excerpts. A learner can explicitly reopen an unsupported question for whole-course use. A new send requires confirmation and uses the same trial allowance. Both modes require citations for a guiding question. Prior wire prompts remain recognizable for saved requests. See the [second-round report](ll2/ai-round.md). As in `tutor-text-v2`, full refusal takes precedence over teaching and Socratic guidance. The parser accepts the exact `insufficient_evidence` token with no ending or one LF or CRLF. Nonblank content after the refusal status line fails the turn with `TUTOR_PROTOCOL_FAILURE`. The private call ledger records `TUTOR_REFUSAL_WITH_BODY` and settles the recorded usage once. Failed turns publish no answer or refusal.
 
 A proposed separate `partial_answer` form would identify each part of the request it cannot address and require current evidence for every material claim it does make. The active text grammar accepts `answered`, `socratic_prompt`, and `insufficient_evidence`.
 

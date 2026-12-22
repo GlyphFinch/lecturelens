@@ -1,5 +1,11 @@
 # LectureLens 本地部署指南
 
+## 个人学习环境（实验性，可能计费）
+
+使用独立实例名。先从安全环境注入媒体准备所需的 `LECTURELENS_LLM_API_KEY`。执行 `python3 scripts/dev/learn.py up --instance personal-learning --daily-questions 8` 后按本机提示注册，再配置个人决策和复核连接。Tutor 每账号每 UTC 日限额只统计助教请求。选用 `--ocr` 需要本机 Tesseract；`--speech` 会在内嵌字幕不可用时授权百炼识别音频。停止使用 `python3 scripts/dev/learn.py down --instance personal-learning`。启动前核对[数据范围、依赖和质量限制](ll2/personal-learning.md)。
+
+`learn.py` 对两条翻译路径都关闭失败后的自动拆批，每批只尝试一次，以控制额外计费。一个批次校验失败可能使整课译文、学习包和导出不可用。已完成的原文仍可用于提问。其他启动方式使用各自的翻译配置。
+
 ## 2.0 本地候选
 
 从本仓库根目录运行 `python3 scripts/demo/round3/launch.py up`。默认沿用 `ll-p07-round3`。独立测试请先导出唯一的 `LECTURELENS_ROUND3_INSTANCE`，用同一环境运行 `python3 scripts/demo/round3/launch.py down`。新实例沿用默认端口 5196，启动前检查占用。通用演示的 `LECTURELENS_DEMO_INSTANCE` 是另一套实例名。两者依次运行。启动时重新构建前端，当 JAR 缺失，或 pom.xml、src/main 文件时间晚于 JAR 时重新打包。切换到旧时间戳源码、删除类或跨分支回滚后，先在 backend 下运行 `bash mvnw -DskipTests clean package`。普通栈的 `--real` 不会自动启用 Light Tutor。具体检查和已知限制见[本地复验](ll2/ai-round.md)。
@@ -93,6 +99,8 @@ COURSELINGO_ASR_TRANSCRIPT_STRATEGY=EMBEDDED_SUBTITLE_FIRST
 默认策略 `EMBEDDED_SUBTITLE_FIRST` 在提取音频后检查内嵌字幕。找不到匹配语言的受支持轨道、探测或转换失败、字幕数量或覆盖率不达标时，流水线会尝试 ASR。已冻结静音切分策略的 [V2 任务](PIPELINE_TRANSLATION_V2.md)直接走分片转写路径。成功使用字幕时可能出现 `provider=embedded-subtitle` 的转写记录，不能将它计为外部 ASR 调用。
 
 原视频播放和手动字幕探测依赖 `UPLOAD_CHUNK_STAGING_DIR` 下的合并文件，默认位于 JVM 临时目录的 `courselingo/chunks`。部署时应给它配置持久且仅服务可访问的目录。处理任务可从 MinIO 恢复部分本地缓存，播放接口本身不会执行恢复。
+
+上传会话需固定路由到同一 Java 进程。分片发布使用同目录原子重命名，完成操作在进程内按会话互斥。MinIO 和 MySQL 均确认成功后，默认仅释放本次合并的分片，不扫描旧目录。需保留分片时设置 `UPLOAD_RETAIN_STORED_CHUNKS=true`。容量规划要包含并发上传时的分片和合并原片两份空间，以及失败或中断后残留的文件。
 
 如果要使用其他兼容服务，请填写其实际 Base URL 和模型名，并先确认接口与项目调用方式兼容。
 

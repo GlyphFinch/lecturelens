@@ -241,7 +241,7 @@ Authorization: Bearer access-token
 - `CREATED -> UPLOADING` 和 `CREATED/UPLOADING -> STORED` 状态更新按 `uploadId + user_id` scope 执行；`UPLOADED` 仅保留为旧数据兼容状态。
 - 不信任客户端传来的 `Content-Type` 和原始文件名。
 - 服务端生成 MinIO 对象路径。
-- B9 当前以本地临时分片 `.part` 文件是否存在作为缺失分片查询依据；Redis chunk 状态后续按 TODO 接入。
+- 上传中使用 Redis 记录分片进度，缺失时回退本地文件。合并始终重新核对本地分片。分片先写同目录临时文件，字节数符合会话约定后原子替换目标。
 
 ### POST /api/uploads/sessions
 
@@ -281,6 +281,8 @@ Authorization: Bearer access-token
 ```
 
 创建上传会话响应不包含 `objectKey` 或 `userId`。允许扩展名为 `mp4`、`mov`、`mkv`、`webm`；扩展名统一按小写保存。`fileMd5` 必须是 32 位十六进制字符串，服务端统一按小写保存。文件名只用于展示，不能包含 `/`、`\`、Windows 盘符样式或控制字符，不能作为对象存储 key。
+
+`totalChunks` 必须等于 `ceil(sizeBytes / chunkSizeBytes)`，最大 10,000。断点续传接口一次返回所有下标，按此上限两组下标编码后共小于 64 KiB。浏览器默认每片 10 MiB。
 
 创建上传会话错误码：
 
@@ -367,7 +369,7 @@ chunk 大小校验：
 
 ### GET /api/uploads/sessions/{uploadId}/missing-chunks
 
-查询上传会话的缺失分片。当前 B9 只读取后端本地 staging 目录中的 `.part` 文件，计算已上传和缺失的 chunk index。本接口不上传 chunk，不合并文件，不修改 `upload_session.status`，不返回 `objectKey`，也不返回本地临时路径。Redis chunk 状态后续再接入，本轮以 staging 目录 `.part` 文件为依据。
+查询上传会话的缺失分片。接口只读，不返回对象键或临时路径。
 
 `chunkIndex` 统一使用 0-based：第一个分片为 `0`，最后一个分片为 `totalChunks - 1`。`userId` 来自 Bearer access token 解析和数据库用户查询，不来自请求参数。服务端会根据 `uploadId` 查询 `upload_session`，并校验该会话属于当前用户。
 
@@ -400,7 +402,8 @@ Authorization: Bearer access-token
 
 查询规则：
 
-- 如果 session 目录不存在，`uploadedChunks` 为空，`missingChunks` 返回 `0` 到 `totalChunks - 1`。
+- `STORED` 返回全部下标已上传，缺失列表为空。其余状态优先读取 Redis 分片集合。集合过期、服务禁用或读取失败时扫描本地目录。
+- 回退扫描时，若目录不存在，`uploadedChunks` 为空，`missingChunks` 返回 `0` 到 `totalChunks - 1`。
 - 只统计文件名格式为 `{数字}.part` 的文件。
 - 只统计范围内的 chunk index：`0 <= chunkIndex < totalChunks`。
 - 忽略 `.tmp`、`abc.part`、`999.part`、`-1.part` 等无效文件。
@@ -452,8 +455,8 @@ Authorization: Bearer access-token
 
 合并规则：
 
-- 只允许 `CREATED` 和 `UPLOADING` 状态执行 complete。
-- `STORED`、legacy `UPLOADED`、`MERGING`、`COMPLETED`、`FAILED`、`CANCELLED` 等状态不允许重复或继续 complete。
+- 只在 `CREATED` 和 `UPLOADING` 状态执行合并。相同所有者对 `STORED` 重试直接取得原回执，不再次写文件或对象存储。
+- legacy `UPLOADED`、`MERGING`、`COMPLETED`、`FAILED`、`CANCELLED` 等状态不允许继续 complete。
 - 必须检查 `0 <= chunkIndex < totalChunks` 范围内的所有 `{chunkIndex}.part` 文件是否存在。
 - 任意 chunk 缺失时返回业务错误，并在错误信息中包含缺失的 chunk index 列表。
 - 按 `0.part`、`1.part`、`2.part` 顺序合并到 `{chunkStagingDir}/{userId}/{uploadId}/assembled/source.{ext}`。
@@ -464,7 +467,7 @@ Authorization: Bearer access-token
 - B11 增强基础视频头校验：`mp4` / `mov` 必须在文件前部包含合法 `ftyp` box，`mkv` / `webm` 必须以 EBML magic bytes `1A 45 DF A3` 开头。
 - 视频头校验只做轻量格式识别，不调用 FFmpeg，不解析完整编码，不执行杀毒或转码。
 - 视频头校验失败时不更新 `upload_session.status`，不删除源 `.part` 分片。
-- 校验通过后先按扩展名映射视频 Content-Type 并写入 MinIO，再更新 `upload_session.status` 为 `STORED`；不修改 `object_key`，不删除源 `.part` 分片。
+- 校验通过后先写入 MinIO，再将会话更新为 `STORED`。两步都成功后才清理 Redis 和本次校验过的 `.part` 分片。可用 `UPLOAD_RETAIN_STORED_CHUNKS=true` 保留分片。始终保留合并后的播放原片。
 - MinIO 写入失败时不更新为 `STORED`、不清理 Redis chunk state、不删除 `.part` 或 assembled 文件，也不返回完成成功。
 
 完成上传错误码：
@@ -1558,6 +1561,21 @@ items 为统一 CourseEvidence，包含来源 ID 和引用链、task/course ID�
 rating 严格为 Again/Hard/Good/Easy；客户端不提交时间。重复 key 的完整相同请求返回原日志；版本、正文或未到期冲突为409；越权/旧快照卡为404。
 读和评分不调用模型；只读不创建 Session/Run。评分为学习者自评，不是自动判分。
 真实生成入口拒绝 FLASHCARDS_MOCK_ONLY；详情见 [P7 设计](P7_EVIDENCE_FLASHCARDS.md)。
+
+## 个人学习接口（本地实验）
+
+所有路径都经过登录网关。下表中 `{base}` 指 `/api/tasks/{taskId}/tutor`，`{session}` 指 `{base}/sessions/{sessionId}`。Java 重新核对课程归属、可用状态和 Evidence 版本。数据处理范围见[个人学习路径](ll2/personal-learning.md)。
+
+| 请求 | 用途 |
+| --- | --- |
+| `POST {session}/visual-turns`、`{session}/frames-only-turns`、`{session}/region-turns` | 分别按图文、仅画面或画面选区发问。仅画面和选区不带字幕和历史。 |
+| `POST {base}/frame-preview`、`POST {base}/frame-search`，`GET {base}/filmstrip` | 预览、查找候选时刻、浏览画面。 |
+| `GET {base}/frames/{id}?revision=…&at=…` | 重新校验出处，取相应时间的图像。需要登录，地址本身不构成授权。 |
+| `POST {base}/plan` | 在 `plan.action` 中指定 `LIST`、`LIST_HELP`、`FIND`、`GET`、`REMEMBER`、`REMEMBER_SECTION`、`REVIEW`、`CORRECT` 或 `FORGET`。写操作传 `request_key`，修改已有主题还需 `topic_id` 和 `expected_version`。自评取 `Again`、`Hard`、`Good`、`Easy`。 |
+| `POST {session}/guided-turns`、`{session}/reflection-turns`、`{session}/comparison-turns` | 绑定计划版本，分别选择原学习记录、仅最新笔记或对照相邻两份笔记。返回的 `next_action` 指向追问、回放或可编辑练习目标。 |
+| `POST /api/learning/agenda` | `{"taskIds":[…]}` 请求课程库复习汇总；不返回学生笔记或答案。 |
+
+取计划列表的请求体示例：`{"plan":{"action":"LIST"}}`。除 `LIST` 外的计划操作必须在顶层携带 `revision`。辅导请求还需提供 `client_turn_id`、`text`、`topic_id` 和 `expected_version`。调用方应保留写入时的原始请求键；课程版本变化或记录冲突时重新读取，避免把旧操作写到新的记录上。
 
 ## P8 Tutor (experimental)
 

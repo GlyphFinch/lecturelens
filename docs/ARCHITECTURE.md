@@ -2,7 +2,7 @@
 
 [2.0 local candidate](ll2/ai-round.md) adds authorized subtitle selection and a loopback demo delivery path. The service ownership boundaries remain unchanged.
 
-[2.0 开发候选](ll2/README.md) 延续 Java 的课程权威与 Python 的学习执行边界。浏览器可从核验后的 Tutor 引用创建本地自测，未新增服务端记忆。课程列表新增就绪标志，Tutor 会话列表增加首问，Light 后续上下文排除已取消回合。无数据库迁移。下文维护环境版本为历史部署记录，本次未连接线上环境。
+[2.0 开发候选](ll2/README.md) 延续 Java 的课程权威与 Python 的学习执行边界。浏览器可从核验后的 Tutor 引用创建本地自测。个人学习模式另有服务端复习计划。下文维护环境版本为历史部署记录。
 
 本文描述当前仓库的组件、状态和故障边界。Study Agent 仍属实验能力；有限课程质量结论见 [AU 完成报告](../eval/phase-completion/FINAL_AU.md)。维护环境现固定 Agent `bc2e6cc` 配套既有 Java，并显式开启反馈；本轮仅完成隔离 PostgreSQL 机制检查和部署健康检查，未调用真实模型，线上 Java 协议检查待用户执行，见[部署记录](../eval/live-contract-fix-20261019/RESULTS.txt)。接口字段和表结构分别以 [API](API.md) 与[数据库参考](DB_SCHEMA.md)为准。
 
@@ -220,6 +220,15 @@ Compose 承载 MySQL、Redis、MinIO、RocketMQ 及独立 Agent PostgreSQL；Jav
 - [AU 完成报告](../eval/phase-completion/FINAL_AU.md)：冻结学习闭环的任务质量与机制证据。
 - [并发与隔离实验](../eval/multi-user-phase-e/README.md)：固定响应、真实模型、取消/恢复和检索失败分别统计。
 - [评测索引](../eval/README.md)：候选身份、历史失败、冻结数据与保留集边界；已有结果不代表未见课程泛化。
+
+## 个人学习栈（本地实验）
+
+入口是 `scripts/dev/learn.py`，详见[学习路径](ll2/personal-learning.md)。此配置使用 `course` 引擎与 `personal-flash`，启动时没有预置学生账号。Java 处理课程准备时使用部署者的凭据；登录后的学习请求取个人连接。Tutor 按账号和 UTC 日限制提问次数。媒体准备及 Study 不共用这个计数。
+
+- **整课与追问。** Python 从经过鉴权的时间轴上选择原文。原文放得下时全部使用；超出上下文预算时，结合检索、指定位置、前文引用以及开头和结尾选取窗口。只看本段、只看画面和选区模式分别缩小范围。模型选择引用，程序验证标号和原文片段归属。语义支持需单独评测。
+- **图像。** Java 从所选课程版本取帧。Python 使用账号、课程、版本、时间和图像摘要验证每个来源，区分选图顺序和时间顺序。框选时只发选区，不发送外部布局与历史。模型请求按实际图像和文本核对预算与指纹。旧画面须重新选择；换序时重新绑定出处，省略可能误导当前图号的旧观察。
+- **可更正的记录。** `tutor_topic` 绑定某轮、课程小节或已保存作答，`tutor_reflection` 记录自评、笔记和 FSRS 状态，`tutor_plan_receipt` 防止重复执行。更正时从前一状态重算；到期后回忆按上一次当时生效的到期时间判断。按版本锁定的辅导请求可只选本次笔记，或对照最近两份连续笔记。两种请求都排除当时的作答。移除计划保留原会话、练习、反馈和已生成的讲解。
+- **结果与失败。** 辅导模型选追问、回放或准备变式。追问取同一主题同一版本的回应；回放必须有相应出处；变式需学生确认后才能进入出题。出题与求解分开，能引用多页内的授权材料，每次读取仍按网关分页。引用不在实际选段、方法原句不匹配、版本变化或复核拒题时不发布。个人调用在派发前记账，存在未决回执时先核对。
 
 ## P8 Tutor（实验性，离线 Mock）
 

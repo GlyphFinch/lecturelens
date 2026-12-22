@@ -19,6 +19,12 @@
 
 同步 JSON POST 使用 WAV Base64 Data URI，关闭 SSE，不创建公网音频 URL。拒绝单片达到 300 秒或编码后超过 10,000,000 字节的输入；不接受 filetrans 或 OpenAI-compatible endpoint。优先解析累计 `output.text`，兼容 `output.output.sentence.text` 和 `output.sentence.text`。协议字段缺失或无效时失败。
 
+新任务会先核对已结束句的 `output.sentence.words`。词与标点拼回的完整文本须与整片转写一致，时间顺序和音频范围也须有效。通过后按句界、短语和完整单词分段，沿用首尾词的时间。只有末句带词时间、词列重叠或文字不一致时，保留整片文本，走下方估时路径。阅读片段的边界不能用来推断每个词的实际发音位置。
+
+常规分片沿用固定切点，若尾片不足 5 秒则均分最后两片。FFmpeg 在提取的音轨中检测短暂停顿，仅用于字幕估时。检测结果不改变请求边界、请求数或音频内容，文件大小和数量检查仍生效。
+
+对于未提供时间戳的整片文本，按句界和相对文本长度生成约 10 秒的阅读片段。可用时扣除停顿时长估算语速，再将邻近的句界移到停顿处。标记为 `ESTIMATED`。这些时间仅供导航，不能当作逐词对齐。供应商已有时间戳、内嵌字幕和 v2 静音切分保留各自的时间来源。片段变多会影响翻译批次数，部署时请同时检查翻译分批和调用上限。
+
 激活 `asr-bailian` Spring profile 可选择百炼并使用推荐的 `180s / concurrency=4 / raw limit=7MB / chunk limit=6MB`。可通过 `ASR_CHUNK_DURATION`、`ASR_CHUNK_CONCURRENCY`、`ASR_MAX_AUDIO_FILE_SIZE`、`ASR_CHUNK_MAX_FILE_SIZE` 覆盖；`ASR_CHUNK_MAX_CONCURRENCY` 仍将有效并发钳制在 4。其他 provider 的默认分片参数保持兼容。180 秒 16 kHz 单声道 PCM WAV 约 5.76 MB，需同时放宽原有 chunk 限制。
 
 408、429、5xx、网络和超时可重试；其他 HTTP 错误及无效协议响应不可重试。异常不保留远端正文、凭据、音频 body 或不安全 cause。不要开启 HTTP wire/header 日志或请求体采集。

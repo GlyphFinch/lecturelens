@@ -4,6 +4,8 @@
 
 LectureLens is an experimental Study Agent that helps you study lecture videos through synchronized transcripts, timestamped Tutor answers, and practice grounded in the course.
 
+The [personal learning workspace](docs/ll2/personal-learning.md) supports questions about selected frames, versioned attempts and a review plan. It uses paid model connections. Recent trials found incorrect image references and repeated exercises. Check the linked evidence before relying on an answer.
+
 ![LectureLens desktop workspace showing binary search video, transcript, and a Tutor source](frontend/public/images/lesson-source.png)
 
 [Download the earlier walkthrough (MP4)](docs/media/lecturelens-round3-mock.mp4?raw=true) · Deterministic Mock with a fixed, synthetic binary search lesson and English step captions.
@@ -53,7 +55,11 @@ python3 scripts/demo/round3/launch.py down
 
 LectureLens 是一个实验性的课程学习助手。导入视频后，系统优先使用内嵌字幕，无字幕时可调用 ASR，再生成译文、章节和学习资料。学习工作区支持视频与字幕双向定位；课程工具提供问答、闪卡、资料和 SRT / VTT / Markdown / JSON 下载。同一浏览器再次进入课程时，可以恢复上次的视图与视频位置。
 
-Round 3 本地演示使用自写合成课程《二分查找：每次划掉一半》。进入课程后，可在「助手」提问，点击时间标记查看原文，再点「回看」定位视频。从出处选「用这段自测」，写下你的解释，之后在笔记中先回想再核对。个人笔记与自评只保存在本浏览器，按账号和课程区分。清除网站数据会丢失记录，共享设备上请勿记录敏感信息。「练习」支持提交选择题、查看判分和对应的课程证据。启动与停止命令见 [Quick start](#quick-start)。
+Round 3 本地演示使用自写合成课程《二分查找：每次划掉一半》。进入课程后，可在「助手」提问，点时间标记核对原文，用旁边的回看按钮定位视频。选择「用这段自测」写下自己的解释，之后先回想再展开答案。「练习」支持选择题、判分和错题制卡。返回课程库，可以直接核对未确认的作答、订正错题或复习到期闪卡。启动与停止命令见 [Quick start](#quick-start)。
+
+播放笔记和本机自测保存在浏览器里，清除网站数据会丢失这些记录。共享设备上请勿记录敏感信息。详见[跟课与复习](docs/ll2/web-experience-plan.md)和[存储边界](docs/LEARNING_WORKSPACE.md#state-and-recovery)。
+
+[个人学习环境](docs/ll2/personal-learning.md)使用个人模型连接。学生可以围绕一段原文提问、对照画面、练习再订正，把某次作答加入服务端复习计划，之后选择一版作答或两份笔记接受辅导。该模式可能计费，尚未公开部署。真实模型试验中出现过画面读错、换序后图号不符、重复出题。查看[验证范围](docs/ll2/personal-learning.md#验证范围)。
 
 ### 一键启动
 
@@ -97,7 +103,7 @@ flowchart LR
 
 - **已实现。** 视频摄取与资料导出、字幕定位、课程问答、Evidence 权限与版本校验，以及 Study Session / Run 持久化。课程问答需要有效的当前课程引用。引用通过系统校验后，读者仍应核对原文是否支持回答。 [课程问答评测](eval/l4-benchmark/README.md) · [跨用户隔离实验](eval/multi-user-phase-e/README.md)
 - **实验性。** [随堂练习与分步订正](docs/ll2/exercise.md)、Study Agent 的解释与练习、Light Tutor、作答后的证据反馈。Round 3 多轮 Tutor、证据闪卡和错题回看使用 Mock 数据。 [Study Agent](docs/L2_STUDY_AGENT.md) · [学习交互](docs/L3_LEARNING_FLOW.md) · [证据闪卡](docs/P7_EVIDENCE_FLASHCARDS.md)
-- **计划中。** 开放题自动评分、长期学习记忆、在未见课程上的系统性评测。 [产品阶段](docs/PRODUCT_STAGES.md)
+- **计划中。** 开放题自动评分、跨课程学习记忆、真人长期学习效果验证。[产品阶段](docs/PRODUCT_STAGES.md)
 
 [L4 基准](eval/l4-benchmark/README.md)保留课程问答、Light Tutor 和 Study Agent 在固定数据及配置上的历史对照，包括产品失败和引用核查限制。[评测索引](eval/README.md)保留候选、冻结数据和失败试验。[CI 配置](.github/workflows/ci.yml)记录自动化检查与文档变更的触发规则。长时课程生成尚未验证。
 

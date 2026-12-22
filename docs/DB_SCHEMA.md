@@ -114,7 +114,7 @@ V25 建立系统模型配置表，已接入可选的 Java 文本/视觉运行时
 - 更新策略：`ON UPDATE RESTRICT`。
 - CHECK 约束：`total_chunks > 0`、`chunk_size_bytes > 0`、`size_bytes > 0`。
 
-MySQL 保存上传会话事实数据；分片上传高频短状态使用 Redis Set `cl:u:chunks:{uploadId}`。Redis 不是最终事实来源，Redis 丢失、禁用或读取失败时回退本地 staging `.part` 文件扫描。complete 必须按本地 `.part` 完整性、size、MD5 和视频头校验，随后把 assembled 文件写入 MinIO，写入成功并更新为 `STORED` 后才清理 chunk state。写入失败保留 Redis 状态、分片和 assembled 文件。
+MySQL 保存上传会话状态。上传中使用 Redis Set `cl:u:chunks:{uploadId}`，键缺失、禁用或读取失败时回退本地 `.part` 扫描。complete 先核对本地分片完整性、大小、MD5 和视频头，再将合并文件写入 MinIO。状态更新只匹配本人仍处于 `CREATED` 或 `UPLOADING` 的记录。成功转为 `STORED` 后清理 Redis 状态，默认释放此次合并的分片并保留回放原片。写入失败保留分片和合并文件。
 
 MinIO 正式引用完整性统计只计入 `upload_session.status = STORED` 的原始上传对象，并继续计入全部 `artifact_file` 与 `video_keyframe` 对象。legacy `UPLOADED` 表示升级前的本地 assembled 遗留记录，不计入正式 S3/MinIO 引用统计，也不自动迁移、补写或修改。
 
