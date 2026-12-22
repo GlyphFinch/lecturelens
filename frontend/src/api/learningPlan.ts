@@ -23,6 +23,8 @@ export interface Topic extends PlanSource {
 export interface TopicDetail extends Topic {
   supports_reflection_focus?: boolean;
   supports_comparison?: boolean;
+  supports_adaptive?: boolean;
+  prior_coaching?: PriorCoaching | null;
   supports_related?: boolean;
   review_note?: { note_text: string; created_at: string };
   origin: {
@@ -38,10 +40,16 @@ export interface ReviewMark extends Pick<Citation, "evidence_id" | "start_ms" | 
 export interface PlanList {
   total: number; ready: number; needs_help: number; topics: Topic[];
   review_marks?: ReviewMark[];
+  unfinished?: { topic_id: string; version: number; assessment: "gap" | "clarify" };
   recalled_after_gap?: number;
   revision: number; now: string; more: boolean; next_due?: string | null;
 }
-type NoteFocus = "reflection" | "comparison" | "related";
+export interface PriorCoaching {
+  turn_id: string; challenge: string; activity: "replay" | "question" | "practice";
+  prompt: string | null; reply: string | null;
+}
+export const assessmentNames = { gap: "再核对这一步", clarify: "还需说明依据", transfer: "可以试着迁移" };
+type NoteFocus = "adaptive" | "reflection" | "comparison" | "related";
 export interface CoachingLink { turn_id: string; session_id: string; focus: NoteFocus | null }
 export interface TopicHistory {
   topic: TopicDetail;
@@ -52,7 +60,7 @@ export interface TopicHistory {
 }
 export type CoachSelection = Guidance | (CoachingLink & { revision: number });
 export interface PlanRef { topic_id: string; expected_version: number }
-export interface GuidedRef extends PlanRef { focus?: NoteFocus }
+export interface GuidedRef extends PlanRef { focus?: NoteFocus; previous_turn_id?: string }
 export interface Guidance extends GuidedRef {
   revision: number; frame_count: number; answer_version: number | null;
   // Prefills an editable question only. The server resolves sources from the versioned selection.

@@ -301,6 +301,33 @@ def attach_guidance(conn, scope, topic_id, history):
         item.setdefault("guidance", []).append(pointer)
 
 
+def prior_coaching(conn, scope, topic_id, version):
+    """One previous decision, with the reply only if we can pair it with its prompt.
+
+    The old tutor's explanation is neither course evidence nor a student claim.
+    A related-search discussion may have changed subjects and source boundaries.
+    """
+    return conn.execute(
+        """WITH steps AS (
+            SELECT t.turn_id, t.created_at, t.learner_text,
+                   t.checkpoint->'next_action'->>'kind' AS activity,
+                   t.checkpoint->'next_action'->>'text' AS challenge,
+                   lag(t.checkpoint->'next_action'->>'text') OVER
+                       (PARTITION BY t.session_id,t.checkpoint->'guided' ORDER BY t.ordinal) AS prompt
+            FROM tutor_turn t JOIN tutor_session s USING(session_id)
+            WHERE t.status='completed' AND t.outcome='answered'
+              AND t.checkpoint->'guided'->>'topic_id'=%s
+              AND t.checkpoint->'guided'->>'expected_version'=%s
+              AND t.checkpoint->'guided'->>'focus' IS DISTINCT FROM 'related'
+              AND s.owner_id=%s AND s.course_id=%s AND s.revision=%s
+              AND s.engine=%s AND s.experiment=%s AND s.status='active'
+        )
+        SELECT turn_id,activity,challenge,prompt,CASE WHEN prompt IS NOT NULL THEN learner_text END AS reply
+        FROM steps WHERE challenge IS NOT NULL ORDER BY created_at DESC,turn_id DESC LIMIT 1""",
+        (topic_id, str(version), *scope_args(scope), scope["engine"], scope["experiment"]),
+    ).fetchone()
+
+
 def can_find_related(original, reflection):
     # Additional speech must never widen a frame-only or cropped selection.
     return bool(reflection.strip() and original["sources"]) and all(
@@ -345,6 +372,8 @@ def view(conn, scope, request):
             topic["supports_related"] = True
         if not request.after and len(history) > 1 and all(row["reflection"].strip() for row in history[:2]):
             topic["supports_comparison"] = True
+            topic["supports_adaptive"] = True
+            topic["prior_coaching"] = prior_coaching(conn, scope, request.topic_id, history[1]["version"])
         attach_guidance(conn, scope, request.topic_id, history[:PAGE])
         return {
             "topic": topic,
@@ -363,6 +392,30 @@ def view(conn, scope, request):
     ).fetchone()
     topics = summaries(conn, scope, now, offset=request.after, help_only=request.action == "LIST_HELP")
     marks = {}
+    if request.action == "LIST" and not request.after:
+        # Surface one unfinished check even if its topic is beyond the due page.
+        # Rank the latest suggestion *per current review* before filtering. A
+        # later transfer check retires the earlier gap without changing FSRS.
+        pending = conn.execute(
+            """WITH latest AS (
+                SELECT DISTINCT ON (p.topic_id) p.topic_id,p.version,p.due,t.created_at,
+                       t.checkpoint->'observation'->>'assessment' AS assessment
+                FROM tutor_topic p JOIN tutor_turn t ON t.checkpoint->'guided'->>'topic_id'=p.topic_id
+                JOIN tutor_session s ON s.session_id=t.session_id
+                WHERE p.owner_id=%s AND p.course_id=%s AND p.revision=%s
+                  AND (s.owner_id,s.course_id,s.revision)=(p.owner_id,p.course_id,p.revision)
+                  AND s.engine=%s AND s.experiment=%s AND s.status='active'
+                  AND t.checkpoint->'guided'->>'focus'='adaptive'
+                  AND t.checkpoint->'guided'->>'expected_version'=p.version::text
+                  AND t.status='completed' AND t.outcome='answered'
+                ORDER BY p.topic_id,t.created_at DESC,t.turn_id DESC
+            )
+            SELECT topic_id,version,assessment FROM latest WHERE assessment IN ('gap','clarify')
+            ORDER BY due,topic_id LIMIT 1""",
+            (*args, scope["engine"], scope["experiment"]),
+        ).fetchone()
+        if pending:
+            marks["unfinished"] = pending
     if request.action == "LIST":
         marks["review_marks"] = (
             review_marks(conn, scope, now) if counts["ready"] or counts["needs_help"] else []
@@ -485,18 +538,28 @@ def coaching_context(conn, scope, guided):
     }
     if topic["attempt_id"] and original["options"]:
         record["options"] = original["options"]
-    if guided.get("focus") == "comparison":
+    if guided.get("focus") in {"comparison", "adaptive"}:
         # Consent covers this pair of consecutive notes on this topic only.
         # Don't scan past a blank entry or include the original answer.
         # A corrected review may leave a gap in the version sequence.
         previous = conn.execute(
-            """SELECT rating, reflection FROM tutor_reflection
+            """SELECT version, rating, reflection FROM tutor_reflection
                WHERE topic_id=%s AND version<%s ORDER BY version DESC LIMIT 1""",
             (topic["topic_id"], topic["version"]),
         ).fetchone()
         if not previous or not previous["reflection"].strip() or not current["reflection"].strip():
             raise missing()
-        record["previous_review"] = previous
+        version = previous.pop("version")
+        if guided["focus"] == "adaptive":
+            step = prior_coaching(conn, scope, topic["topic_id"], version)
+            if (step or {}).get("turn_id") != guided.get("previous_turn_id"):
+                raise StudyError("LEARNING_VERSION_CONFLICT", 409)
+            record["prior_note"] = previous
+            if step:
+                step.pop("turn_id")
+                record["prior_coaching"] = step
+        else:
+            record["previous_review"] = previous
     elif guided.get("focus") == "related":
         if not can_find_related(original, current["reflection"]):
             raise missing()

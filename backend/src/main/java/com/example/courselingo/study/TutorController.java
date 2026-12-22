@@ -224,6 +224,18 @@ public class TutorController {
         return coach(taskId, sessionId, auth, body, "comparison");
     }
 
+    public record AdaptiveTurn(String client_turn_id, String text, Long revision, String topic_id,
+                               Integer expected_version, String previous_turn_id) {}
+
+    // Older gateways must fail closed instead of dropping the consent boundary.
+    @PostMapping("/sessions/{sessionId}/adaptive-turns")
+    public ApiResponse<JsonNode> adaptiveTurn(@PathVariable String taskId, @PathVariable String sessionId,
+            @RequestHeader(value="Authorization", required=false) String auth, @RequestBody AdaptiveTurn body) {
+        var turn = new GuidedTurn(body.client_turn_id(), body.text(), body.revision(),
+                body.topic_id(), body.expected_version());
+        return coach(taskId, sessionId, auth, turn, "adaptive", body.previous_turn_id());
+    }
+
     // Broader course context requires its own opt-in. The Agent still resolves
     // the pinned note and its permitted sources under this owner's revision.
     @PostMapping("/sessions/{sessionId}/related-turns")
@@ -234,14 +246,25 @@ public class TutorController {
 
     private ApiResponse<JsonNode> coach(String taskId, String sessionId, String auth, GuidedTurn body,
                                         String focus) {
+        return coach(taskId, sessionId, auth, body, focus, null);
+    }
+
+    private ApiResponse<JsonNode> coach(String taskId, String sessionId, String auth, GuidedTurn body,
+                                        String focus, String previousTurnId) {
         if (body.revision() == null || body.revision() < 0
                 || body.expected_version() == null || body.expected_version() < 1)
             throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
         id(body.topic_id());
         var fields = turnFields(new Turn(body.client_turn_id(), body.text(), false));
-        fields.put("guided", focus != null
-            ? Map.of("topic_id", body.topic_id(), "expected_version", body.expected_version(), "focus", focus)
-            : Map.of("topic_id", body.topic_id(), "expected_version", body.expected_version()));
+        var selection = new java.util.HashMap<String,Object>();
+        selection.put("topic_id", body.topic_id());
+        selection.put("expected_version", body.expected_version());
+        if (focus != null) selection.put("focus", focus);
+        if (previousTurnId != null) {
+            id(previousTurnId);
+            selection.put("previous_turn_id", previousTurnId);
+        }
+        fields.put("guided", selection);
         return invoke(taskId, auth, "TURN", sessionId, fields, body.revision());
     }
 

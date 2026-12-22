@@ -45,7 +45,7 @@ function createPlan(task: Ref<string>, owner: Ref<number | undefined>, open: () 
       if (current !== sequence) return;
       if (revision !== undefined && page.revision !== revision) throw Error("Course revision changed");
       const topics = append ? [...new Map([...previous!.topics, ...page.topics].map(t => [t.topic_id, t])).values()] : page.topics;
-      list.value = { ...page, topics };
+      list.value = { ...page, topics, unfinished: append ? previous?.unfinished : page.unfinished };
       // Use the server clock. A late tab resumes on visibility change,
       // without polling, notifications or any model activity.
       const next = page.next_due ?? topics.find(t => !t.due_now)?.due;

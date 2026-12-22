@@ -93,14 +93,14 @@ const invalidGuide = computed(() => !!guide.value && (!confirmed.value || guide.
 function lastGuidance(selection?: TutorTurn["guided"]) {
   if (!selection) return;
   return view.value?.turns.filter(t => t.status === "completed" && t.guided?.topic_id === selection.topic_id &&
-    t.guided.expected_version === selection.expected_version && t.guided.focus === selection.focus).at(-1);
+    t.guided.expected_version === selection.expected_version && t.guided.focus === selection.focus && t.guided.previous_turn_id === selection.previous_turn_id).at(-1);
 }
 const priorGuidance = computed(() => lastGuidance(guide.value));
 const guidePrompt = computed(() => {
   if (!confirmed.value) return;
   const prior = priorGuidance.value;
   const step = prior?.next_action;
-  return prior && step && step.kind !== "practice" ? (replayCue(prior) ?? step.text) : confirmed.value.question;
+  return prior && step && (step.kind !== "practice" || guide.value?.focus === "adaptive") ? (replayCue(prior) ?? step.text) : confirmed.value.question;
 });
 const guideNotice = computed(() => {
   if (!guide.value) return "";
@@ -111,6 +111,8 @@ const guideNotice = computed(() => {
     ? "用最新笔记和回复在本课查找原文。发送本次回复、本项辅导对话、原出处和补充原文。不带入原题。"
     : "发送问题、最新笔记、自评、原出处和从本课查到的相关原文。不发送当时的作答、原题、旧笔记或画面。";
   if (priorGuidance.value) return "发送本次回复、原题、本项辅导对话、所选出处" + images;
+  if (guide.value.focus === "adaptive") return "发送问题、原题、最近两次笔记、自评和所选出处" + images +
+    (guide.value.previous_turn_id ? "，以及下方列出的上轮辅导记录" : "") + "。不发送当时的作答。";
   if (guide.value.focus === "comparison") return "发送问题、原题、最近两次笔记、自评和所选出处" + images + "。不发送当时的作答。";
   if (guide.value.focus === "reflection") return "发送问题、原题、最新复习笔记、自评和所选出处" + images + "。不发送当时的作答。";
   return "发送问题、原题、" + record + "自评" + (notePreview.value.length ? "和最近笔记" : "") + "、所选出处" + images;
@@ -124,6 +126,8 @@ async function confirmGuide(value: Guidance) {
     if (value !== guide.value) return;
     const { topic, history } = detail;
     if (topic.version !== value.expected_version || topic.revision !== value.revision ||
+        (value.focus === "adaptive" && (!topic.supports_adaptive || !canCompare(detail) ||
+          topic.prior_coaching?.turn_id !== value.previous_turn_id)) ||
         (value.focus === "comparison" && !canCompare(detail)) ||
         (value.focus === "related" && !canUseRelated(detail)) ||
         (value.focus === "reflection" && (!topic.supports_reflection_focus ||
@@ -133,7 +137,7 @@ async function confirmGuide(value: Guidance) {
       return;
     }
     if (!priorGuidance.value) {
-      notePreview.value = value.focus === "comparison" ? [history[1]!, history[0]!]
+      notePreview.value = value.focus === "comparison" || value.focus === "adaptive" ? [history[1]!, history[0]!]
         : history[0]?.reflection.trim() ? [history[0]] : [];
     }
     confirmed.value = topic;
@@ -395,7 +399,9 @@ function attachGuidance(selection: Guidance, followUp = false) {
   socratic.value = false;
   guide.value = selection;
   if (!followUp) {
-    if (selection.focus === "comparison") {
+    if (selection.focus === "adaptive") {
+      draft.value = "请根据我前后两次的思路，选最适合我的下一步。还卡住就换种方式引导，想清楚了就用新情境考我。先别给答案。";
+    } else if (selection.focus === "comparison") {
       draft.value = "请对照我最近两次笔记，指出思路发生了什么变化。围绕我之前卡住的一步，换个条件考考我。先别给答案。";
     } else if (selection.focus === "related") {
       draft.value = "请结合本课其他相关原文，核对我最新笔记里的思路。只问一个能帮我自己发现问题的问题。";
@@ -434,7 +440,7 @@ async function respond(turn: TutorTurn) {
       error.value = "自评已更新，请从计划重新进入辅导。";
       return;
     }
-    attachGuidance({ ...guidance(topic), focus: turn.guided.focus }, true);
+    attachGuidance({ ...guidance(topic), ...turn.guided }, true);
   } catch (reason) { if (version === epoch) error.value = planNotice(reason); }
 }
 defineExpose({ compose, showLatest, prepareGuidance });
@@ -595,6 +601,9 @@ function fail(reason: unknown) {
   else error.value = sessionConflict ? "对话已更新，请重新读取。" : pending.value ? "还无法确认这条消息是否发送成功。" : "对话暂时无法打开。";
 }
 function apply(result: TutorView) {
+  const current = result.turns.at(-1);
+  if (current?.guided?.focus === "adaptive" && current.status === "completed" &&
+      (latestTurn.value?.turn_id !== current.turn_id || latestTurn.value.status !== "completed")) void plan?.refresh();
   ++readSequence;
   if (view.value?.session.session_id !== result.session.session_id) selectedSource.value = undefined;
   view.value = result;
@@ -863,7 +872,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         </template>
       </p>
       <aside v-if="!loading && !error && !view?.turns.length && confirmed" class="guide-intro">
-        <strong><SparkIcon /> {{ guide?.focus === "related" ? "补充本课原文辅导" : guide?.focus === "comparison" ? "对照两次笔记辅导" : guide?.focus === "reflection" ? "根据最新笔记辅导" : "针对这项讲解" }}</strong>
+        <strong><SparkIcon /> {{ guide?.focus === "adaptive" ? "接着上次学" : guide?.focus === "related" ? "补充本课原文辅导" : guide?.focus === "comparison" ? "对照两次笔记辅导" : guide?.focus === "reflection" ? "根据最新笔记辅导" : "针对这项讲解" }}</strong>
         <p>上次自评「{{ ratingNames[confirmed.last_rating] }}」 · 共记录 {{ confirmed.observations }} 次</p>
         <p v-if="guide?.focus === 'related'">按笔记里的卡点找原文。请写清要核对的操作和条件，原题不会发给模型。</p>
         <div v-else class="guide-task">
@@ -1007,6 +1016,8 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
               <button v-else type="button" :disabled="turn.next_action.kind === 'question' && responseBlocked" @click="nextStep(turn)">
                 {{ turn.next_action.kind === "question" ? "回应这个问题" : turn.next_action.kind === "practice" ? "准备变式练习" : speechStep(turn) ? "听这段原声" : "回看这一步" }}
               </button>
+              <button v-if="turn.guided?.focus === 'adaptive' && turn.next_action.kind === 'practice' && lastGuidance(turn.guided) === turn"
+                type="button" :disabled="responseBlocked" @click="respond(turn)">直接回答变式</button>
               <button v-if="turn.next_action.kind === 'replay' && lastGuidance(turn.guided) === turn" type="button"
                 :disabled="responseBlocked" @click="respond(turn)">说说回看后的想法</button>
             </aside>
@@ -1066,7 +1077,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         <div>
           <span v-if="guideError || !guidePrompt">{{ guideError || "正在核对所选记录…" }}</span>
           <div v-else-if="view?.turns.length" class="guide-question"><LessonAnswer :text="guidePrompt" compact /></div>
-          <GuideNotes :notes="notePreview" />
+          <GuideNotes :notes="notePreview" :prior="guide?.focus === 'adaptive' ? confirmed?.prior_coaching : null" />
           <small v-if="!guideError && guidePrompt">{{ guideNotice }}</small>
         </div>
         <button type="button" :disabled="busy || !!pending" @click="guide = undefined">取消辅导</button>
@@ -1179,7 +1190,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       <label v-if="!guide"><input v-model="socratic" type="checkbox" :disabled="busy || !!pending" /> Socratic · 用问题引导我</label>
       <div v-if="guide" role="status" class="guide">
           <div>{{ guideError || guidePrompt || "正在核对所选记录…" }}
-            <GuideNotes :notes="notePreview" />
+            <GuideNotes :notes="notePreview" :prior="guide?.focus === 'adaptive' ? confirmed?.prior_coaching : null" />
           </div>
         <button type="button" :disabled="busy || !!pending" @click="guide = undefined">取消辅导</button>
       </div>

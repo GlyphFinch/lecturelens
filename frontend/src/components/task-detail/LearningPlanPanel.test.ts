@@ -516,3 +516,23 @@ it("does not turn a quick success into evidence of a delayed recall", async () =
   expect(w.text()).toContain("上次提前练习时能想起");
   expect(w.text()).not.toMatch(/Hidden step|试着换个条件/);
 });
+
+it("offers a pinned return without revealing notes, then reopens paid coaching", async () => {
+  const saved = structuredClone(detail);
+  saved.topic.supports_comparison = saved.topic.supports_adaptive = true;
+  saved.topic.prior_coaching = { turn_id: "prior", challenge: "Old challenge", activity: "question", prompt: null, reply: null };
+  saved.history.push({ version: 2, observed_at: now, rating: "Hard", reflection: "Previous note" });
+  vi.mocked(readTopic).mockResolvedValue(saved);
+  const w = render(); await flushPromises();
+  await press(w, "开始回忆");
+  expect(w.text()).not.toMatch(/Private note|Previous note|Old challenge/);
+  await press(w, "帮我选下一步");
+  expect(requested.mock.calls[0][0]).toMatchObject({ focus: "adaptive", expected_version: 4, previous_turn_id: "prior" });
+  const link = { session_id: "s", turn_id: "next", focus: "adaptive" } as const;
+  saved.history[0]!.guidance = [link];
+  const again = render(); await flushPromises();
+  await press(again, "开始回忆");
+  expect(again.text()).not.toContain("帮我选下一步");
+  await press(again, "回到上次辅导");
+  expect(requested.mock.calls[1][0]).toEqual({ ...link, revision: 4 });
+});

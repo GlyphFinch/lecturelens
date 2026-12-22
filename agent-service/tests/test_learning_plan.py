@@ -1306,3 +1306,121 @@ def test_related_followup_stays_with_the_last_check_and_excludes_the_old_task():
     assert data["dialogue"] == dialogue and data["focus_field"] == "learner_question"
     assert "OLD_TASK" not in str(data) and "OLD_OPTION" not in str(data)
     assert record["task"] == "OLD_TASK"
+
+
+def test_adaptive_return_pins_the_last_challenge_and_reply_across_sessions(lab):
+    store, auth, runtime, scope = lab
+    examples(lab)
+    original = remember(lab, attempt_id="answer1")
+    auth.change = lambda result: focused(result, next_action=dict(kind="question", text="Which side?"))
+    guided(lab, original)
+    runtime.execute(store.candidates()[0])
+    auth.change = lambda result: focused(
+        result,
+        observation=dict(field="learner_question", quote="left", text="Check direction."),
+        next_action=dict(kind="question", text="Where does it start?"),
+    )
+    command(
+        lab,
+        "TURN",
+        text="I start on the left",
+        client_turn_id="reply",
+        guided=dict(topic_id=original["topic_id"], expected_version=1),
+    )
+    runtime.execute(store.candidates()[0])
+    old = command(lab, "GET")["turns"][-1]
+    current = plan(
+        lab,
+        "REVIEW",
+        topic_id=original["topic_id"],
+        expected_version=1,
+        rating="Good",
+        reflection="I can trace from the right",
+        request_key="r",
+    )
+    scope["session_id"] = command(lab, "CREATE", session_id=None, request_key="return")["session"][
+        "session_id"
+    ]
+    prior = detail(lab, current)["topic"]["prior_coaching"]
+    assert prior == dict(
+        turn_id=old["turn_id"],
+        activity="question",
+        challenge="Where does it start?",
+        prompt="Which side?",
+        reply="I start on the left",
+    )
+    assert "prior_coaching" not in str(plan(lab, "LIST"))
+    for pin in [None, "foreign"]:
+        with pytest.raises(StudyError, match="LEARNING_VERSION_CONFLICT"):
+            guided(lab, current, focus="adaptive", previous_turn_id=pin)
+    auth.change = lambda result: focused(
+        result,
+        observation=dict(
+            field="student_reflection",
+            quote="from the right",
+            text="clarify p1 Direction is now explicit. Check the reason.",
+        ),
+        next_action=dict(kind="question", text="Which edge constrains this move?"),
+    )
+    selected = dict(focus="adaptive", previous_turn_id=old["turn_id"])
+    guided(lab, current, **selected)
+    runtime.execute(store.candidates()[0])
+    [turn] = command(lab, "GET")["turns"]
+    assert turn["status"] == "completed"
+    assert plan(lab, "LIST")["unfinished"] == dict(
+        topic_id=current["topic_id"], version=2, assessment="clarify"
+    )
+    assert turn["observation"]["assessment"] == "clarify"
+    assert turn["observation"]["prior_quote"] == "I confuse directions"
+    assert turn["guided"]["previous_turn_id"] == old["turn_id"]
+    assert guided(lab, current, **selected)["replayed"]
+    request = auth.requests[-1]
+    assert request["learner_record"]["prior_coaching"]["reply"] == prior["reply"]
+    for secret in ["PRIVATE", "UNSELECTED", "I think left changes", "Check direction.", old["turn_id"]]:
+        assert secret not in str(request)
+    plan(
+        lab,
+        "CORRECT",
+        topic_id=original["topic_id"],
+        expected_version=2,
+        rating="Again",
+        reflection="",
+        request_key="fix",
+    )
+    assert "unfinished" not in plan(lab, "LIST")
+    assert not detail(lab, current)["topic"].get("supports_adaptive")
+    with pytest.raises(StudyError, match="LEARNING_VERSION_CONFLICT"):
+        guided(lab, current, "late", **selected)
+
+
+@pytest.mark.parametrize(
+    "reason,kind",
+    [
+        ("gap p1 Still stuck.", "practice"),
+        ("clarify p9 Unknown.", "question"),
+        ("mastered p1 All done.", "question"),
+        ("transfer p1 Good.", "replay"),
+    ],
+)
+def test_adaptive_evidence_and_strategy_must_match(lab, reason, kind):
+    store, auth, runtime, _ = lab
+    examples(lab)
+    first = remember(lab, attempt_id="answer1")
+    now = plan(
+        lab,
+        "REVIEW",
+        topic_id=first["topic_id"],
+        expected_version=1,
+        rating="Hard",
+        reflection="Still lost",
+        request_key="r",
+    )
+    auth.change = lambda result: focused(
+        result,
+        observation=dict(field="student_reflection", quote="Still lost", text=reason),
+        next_action=dict(kind=kind, text="Which edge constrains this move?"),
+    )
+    guided(lab, now, focus="adaptive")
+    runtime.execute(store.candidates()[0])
+    assert command(lab, "GET")["turns"][0]["status"] == "failed"
+    assert len(auth.requests) == 1

@@ -30,6 +30,7 @@ export interface TutorTurn {
   method_links?: boolean;
   observation?: {
     field: "selected_answer" | "task" | "learner_question" | "student_reflection";
+    assessment?: keyof typeof import("./learningPlan").assessmentNames; prior_quote?: string;
     quote: string; text: string; answer_version: number | null;
   };
   next_action?: {
@@ -120,12 +121,12 @@ export async function submitTutorTurn(taskId: string, sessionId: string, turn: {
   if (turn.guidance) {
     const { client_turn_id, text, guidance: { topic_id, expected_version, revision } } = turn;
     // Older gateways cannot discard a new restriction and fall back to sending the saved answer.
-    const { focus } = turn.guidance;
+    const { focus, previous_turn_id } = turn.guidance;
     const path = focus === undefined ? "/guided-turns" : focus === "comparison" ? "/comparison-turns" :
-      focus === "reflection" ? "/reflection-turns" : focus === "related" ? "/related-turns" : undefined;
+      focus === "adaptive" ? "/adaptive-turns" : focus === "reflection" ? "/reflection-turns" : focus === "related" ? "/related-turns" : undefined;
     if (!path) throw Error("Unsupported coaching selection");
     return (await http.post<ApiResponse<TutorView>>(base(taskId) + "/" + encodeURIComponent(sessionId) + path,
-      { client_turn_id, text, topic_id, expected_version, revision }, { headers: authHeader() })).data.data;
+      { client_turn_id, text, topic_id, expected_version, revision, ...(focus === "adaptive" && previous_turn_id && { previous_turn_id }) }, { headers: authHeader() })).data.data;
   }
   const { frames_only, ...request } = turn;
   const path = turn.frame_crop ? "region-turns" : frames_only ? "frames-only-turns" : turn.visual_revision !== undefined ? "visual-turns" :

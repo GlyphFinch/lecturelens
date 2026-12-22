@@ -54,7 +54,14 @@ class PlanInput(Contract):
 class GuidedInput(Contract):
     topic_id: Identifier
     expected_version: Version
-    focus: Literal["reflection", "comparison", "related"] | None = None
+    focus: Literal["reflection", "comparison", "related", "adaptive"] | None = None
+    previous_turn_id: Identifier | None = None
+
+    @model_validator(mode="after")
+    def pinned_memory(self):
+        if self.previous_turn_id and self.focus != "adaptive":
+            raise ValueError("Previous coaching requires explicit consent")
+        return self
 
     def identity(self):
         # Pre-existing coaching turns have no focus field in their journal.

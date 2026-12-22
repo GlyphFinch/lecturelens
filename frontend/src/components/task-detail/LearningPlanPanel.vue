@@ -35,6 +35,7 @@ const awaitingRecall = computed(() => {
   if (page?.recalled_after_gap === undefined) return;
   return page.total - page.recalled_after_gap - page.needs_help;
 });
+const lastAdaptive = computed(() => record.value?.history[0]?.guidance?.find(link => link.focus === "adaptive"));
 const revealed = ref(false);
 const draft = ref("");
 const frames = computed(() => topic.value?.origin.sources.filter(e => e.source_type === "FRAME") ?? []);
@@ -193,7 +194,10 @@ async function read(more = false) {
       revealed.value = false;
       if (more) { await read(); return; }
     }
-    if (record.value && more) result.history.unshift(...record.value.history);
+    if (record.value && more) {
+      result.history.unshift(...record.value.history);
+      result.topic = { ...record.value.topic, ...result.topic };
+    }
     record.value = result;
   } catch (error) {
     if (token !== ticket) return;
@@ -294,6 +298,11 @@ async function save(observation?: Observation, key = randomUuid()) {
           <span><strong>{{ list.needs_help }}</strong> 待巩固</span>
           <span>共 {{ list.total }} 项</span>
         </div>
+        <button v-if="list.unfinished && !helpOnly" type="button" class="entry"
+          @click="selection = list.unfinished.topic_id">
+          <span>继续上次辅导 · {{ list.unfinished.assessment === "gap" ? "有一步值得再核对" : "试着补上判断依据" }}</span>
+          <ArrowRight />
+        </button>
         <details v-if="awaitingRecall !== undefined" class="recall-summary">
           <summary>到期能独立想起 {{ list.recalled_after_gap }} 项 · 待验证 {{ awaitingRecall }} 项</summary>
           <p>按自评统计。到期后能独立想起，且之后没有再卡住，才计入第一项。首次或提前想起的，留到到期再验证。</p>
@@ -345,6 +354,15 @@ async function save(observation?: Observation, key = randomUuid()) {
           <button type="button" :class="{ primary: !revealed }" :aria-expanded="revealed" @click="revealed = !revealed">{{ revealed ? "收起记录" : "核对上次记录和出处" }}</button>
           <button v-if="next && message" type="button" @click="selection = next.topic_id">下一项<ArrowRight /></button>
         </div>
+        <section v-if="topic.supports_adaptive && canCompare(record) && !choice" class="resume">
+          <strong>接着上次学</strong>
+          <button v-if="lastAdaptive" type="button" class="primary"
+            @click="emit('coach', { ...lastAdaptive, revision: topic.revision })">回到上次辅导，继续回应</button>
+          <p v-else>{{ ratingNames[record.history[1]!.rating] }} → {{ ratingNames[record.history[0]!.rating] }} · 对照两次思路，看看下一步适合回看、追问还是练习。</p>
+          <small v-if="!lastAdaptive && topic.prior_coaching">可以带上上轮的建议和相关回应，发送前可核对。</small>
+          <button v-if="!lastAdaptive" type="button" class="primary" :disabled="reading || saving"
+            @click="emit('coach', { ...guidance(topic), focus: 'adaptive', previous_turn_id: topic.prior_coaching?.turn_id })">帮我选下一步</button>
+        </section>
         <div v-if="revealed" class="original">
           <p v-if="topic.review_note"><strong>我想再练的一步</strong>
             <span class="learner">{{ topic.review_note.note_text }}</span>
@@ -430,7 +448,7 @@ async function save(observation?: Observation, key = randomUuid()) {
           <div v-if="revealed && item.guidance?.length" class="history-links">
             <button v-for="link in item.guidance" :key="link.turn_id" type="button" :disabled="!!choice || reading || saving"
               @click="emit('coach', { ...link, revision: topic.revision })">
-              {{ link.focus === "related" ? "回看补充原文辅导" : link.focus === "comparison" ? "回看对照辅导" : link.focus === "reflection" ? "回看笔记辅导" : topic.attempt_id ? "回看作答辅导" : "回看辅导" }}
+              {{ link.focus === "adaptive" ? "回看连续辅导" : link.focus === "related" ? "回看补充原文辅导" : link.focus === "comparison" ? "回看对照辅导" : link.focus === "reflection" ? "回看笔记辅导" : topic.attempt_id ? "回看作答辅导" : "回看辅导" }}
               <ArrowRight />
             </button>
           </div>
@@ -502,6 +520,9 @@ button.primary, button.rate { background: var(--color-brand); color: white; bord
 .scratch { color: var(--color-ink); font-weight: 600; font-size: 14px; }
 .scratch small, .clue small { font-weight: 400; font-size: 13px; color: var(--color-ink-soft); }
 .scratch textarea { box-sizing: border-box; font: inherit; font-size: 16px; font-weight: 400; border: 1px solid var(--color-border-strong); background: var(--color-surface); border-radius: 10px; padding: 10px; max-width: 100%; resize: vertical; }
+.resume { display: grid; gap: 8px; padding: 14px; background: #effaf7; border-radius: 12px; }
+.resume p { margin: 0; line-height: 1.55; }
+.resume button { justify-self: start; }
 .scratch textarea:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 1px; }
 .recall-tip { padding: 8px 12px; border-radius: 8px; background: #effaf7; color: #086353; font-size: 14px; }
 .history { padding: 0; list-style: none; }

@@ -190,7 +190,7 @@ class PersonalStore(TutorStore):
         binding, _ = self.route(conn, command.owner_id)
         guided = command.guided.identity() if command.guided else None
         if guided:
-            scope = command.model_dump() | {"experiment": self.experiment}
+            scope = command.model_dump() | {"experiment": self.experiment, "engine": self.engine}
             # Reject a stale selection before consuming a conversation turn.
             # The worker still resolves the immutable source again at dispatch.
             learning.coaching_context(conn, scope, guided)
@@ -209,6 +209,9 @@ class PersonalStore(TutorStore):
     @staticmethod
     def check_guided(conn, session, state):
         if guided := state.get("guided"):
+            if guided.get("focus") == "adaptive":
+                learning.coaching_context(conn, session, guided)
+                return
             learning.topic_at(conn, session, guided["topic_id"], guided["expected_version"], lock=True)
 
     def reserve(self, conn, session, turn, state, request_sha):

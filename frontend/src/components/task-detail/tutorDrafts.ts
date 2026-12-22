@@ -33,7 +33,7 @@ function validEditor(value: Editor | null, revision: number): value is Editor {
   if ((visual && value.anchor !== undefined) || (value.framesOnly && !visual) ||
       (value.framesOnly !== undefined && typeof value.framesOnly !== "boolean")) return false;
   if (value.guidance !== undefined && (!value.guidance || value.guidance.revision !== revision ||
-      (value.guidance.focus !== undefined && !["reflection", "comparison", "related"].includes(value.guidance.focus)) ||
+      (value.guidance.focus !== undefined && !["reflection", "comparison", "related", "adaptive"].includes(value.guidance.focus)) ||
       typeof value.guidance.topic_id !== "string" || !value.guidance.topic_id ||
       !Number.isSafeInteger(value.guidance.expected_version) || value.guidance.expected_version < 1 ||
       visual || value.anchor !== undefined || value.socratic)) return false;

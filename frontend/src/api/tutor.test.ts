@@ -13,7 +13,7 @@ it("sends a restricted turn to a distinct gateway path even at time and revision
   expect(vi.mocked(http.post).mock.calls.map(([url]) => url.split("/").pop())).toEqual(["turns", "focused-turns", "passage-turns"]);
 });
 
-it.each([undefined, "reflection", "comparison", "related"] as const)("isolates %s coaching without sending any saved work", async focus => {
+it.each([undefined, "reflection", "comparison", "related", "adaptive"] as const)("isolates %s coaching without sending any saved work", async focus => {
   vi.mocked(http.post).mockResolvedValue({ data: { data: {} } });
   const selection = { topic_id: "t", expected_version: 4, revision: 0 };
   const body = { client_turn_id: "k", text: "Where next?" };

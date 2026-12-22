@@ -238,6 +238,18 @@ class TutorControllerTest {
         verifyNoMoreInteractions(transport);
     }
 
+    @Test void adaptiveTurnPinsThePreviousTurnUnderTheAuthenticatedRevision() {
+        var body = new TutorController.AdaptiveTurn("return", "continue", 7L, "topic", 3, "old");
+        controller.adaptiveTurn("course", "session", "Bearer owner", body);
+        verify(transport).tutor(argThat(p -> p.get("guided").equals(
+            Map.of("topic_id", "topic", "expected_version", 3, "focus", "adaptive", "previous_turn_id", "old"))
+            && p.get("owner_id").equals(42L) && p.get("operation").equals("TURN")));
+        assertThatThrownBy(() -> controller.adaptiveTurn("course", "session", "Bearer owner",
+            new TutorController.AdaptiveTurn("r", "continue", 6L, "topic", 3, "old")))
+            .isInstanceOf(BusinessException.class);
+        verifyNoMoreInteractions(transport);
+    }
+
     @Test void comparisonSelectsOnlyThePairAtThisRevision() {
         var body = new TutorController.GuidedTurn("compare-1", "compare my notes", 7L, "topic", 3);
         controller.comparisonTurn("course", "session", "Bearer owner", body);
