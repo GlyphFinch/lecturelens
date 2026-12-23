@@ -409,7 +409,7 @@ def test_native_text_does_not_touch_escaped_code_math_or_blank_lines_in_output()
         "[[e201]]\nBogus [e1]",
         "[[e201]]\nBogus [e201-0]",
         f"[[e201]]\nBogus [{line(0)['evidence_id']}]",
-        "[[e201]]\n[[e202]]\nEmpty",
+        "[[e201]]\n[[e202]]\n",
         "[[missing]]\nExternal data",
         "UNSUPPORTED plus claims",
         '{"next_action":"assign"}',
@@ -761,6 +761,10 @@ def test_screen_rule_can_cite_only_speech_but_cannot_borrow_a_frame():
 
 
 def test_only_contiguous_speech_headers_name_one_point():
+    stacked = "[[e201]]\n[[e202]]\nEmpty"
+    with pytest.raises(StudyError):
+        checked_text(stacked, TRANSCRIPT, TURN, protocol="passages-v12")
+    assert checked_text(stacked, TRANSCRIPT, TURN) == checked_text("[[e201 e202]]\nEmpty", TRANSCRIPT, TURN)
     raw = "[[e201]]\nFirst.\n[[e202]]\n[[e203]]\nTogether."
     assert checked_text(raw, TRANSCRIPT, TURN) == checked_text(
         raw.replace("[[e202]]\n[[e203]]", "[[e202 e203]]"), TRANSCRIPT, TURN

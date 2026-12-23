@@ -138,6 +138,24 @@ describe("course Tutor", () => {
     await w.find("textarea").setValue("Explain it"); await w.find("form").trigger("submit"); await flushPromises();
     expect(createTutorSession).toHaveBeenCalledTimes(1); expect(submitTutorTurn).toHaveBeenCalledTimes(1);
   });
+  it("keeps the same question and session key while the course index is preparing", async () => {
+    vi.mocked(listTutorSessions).mockResolvedValue({ sessions: [], revision: 7 });
+    vi.mocked(createTutorSession).mockRejectedValueOnce({ response: {
+      status: 409, data: { code: "STUDY_INDEX_NOT_READY", message: "课程资料尚未就绪，请稍后重试" },
+    } });
+    const w = open(); await flushPromises();
+    await w.find('input[type="checkbox"]').setValue(true);
+    await w.find("textarea").setValue("Can I check this?");
+    await w.find("form").trigger("submit"); await flushPromises();
+    expect(w.text()).toContain("课程资料正在准备");
+    expect(w.emitted("accessFailure")).toBeUndefined();
+    expect(submitTutorTurn).not.toHaveBeenCalled();
+    expect(createTutorSession).toHaveBeenCalledTimes(1);
+    await w.find("form").trigger("submit"); await flushPromises();
+    expect(vi.mocked(createTutorSession).mock.calls[0]).toEqual(vi.mocked(createTutorSession).mock.calls[1]);
+    expect(submitTutorTurn).toHaveBeenCalledWith("course", expect.any(String),
+      expect.objectContaining({ text: "Can I check this?", socratic: true }));
+  });
   it("unknown transport result retries exact client id, text and mode", async () => {
     vi.mocked(submitTutorTurn).mockRejectedValueOnce(new Error("network"));
     const w = open(); await flushPromises(); await w.find("textarea").setValue("Why?");

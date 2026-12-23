@@ -667,8 +667,15 @@ function revokeAccess() {
   error.value = "课程已更新或不可访问，请重新打开课程并开启新对话。";
 }
 function fail(reason: unknown) {
-  const response = (reason as { response?: { status?: number; data?: { message?: string } } })?.response;
+  const response = (reason as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response;
   const definiteConflict = response?.status === 409;
+  // The gateway can list a course while its evidence index is still building.
+  // Keep the original command and consent on an explicit retry, including
+  // when the first attempt before this conflict had an unknown outcome.
+  if (definiteConflict && response?.data?.code === "STUDY_INDEX_NOT_READY" && pending.value) {
+    error.value = "课程资料正在准备。已保留你的问题和选项，请稍后点重试。";
+    return;
+  }
   const sessionConflict = ["SESSION_BUSY", "REQUEST_KEY_CONFLICT", "TUTOR_SESSION_BUDGET"].includes(response?.data?.message ?? "");
   if (pending.value) { keepPins.value = false; carriedFrom.value = undefined; }
   if (response?.data?.message?.startsWith("LEARNING_")) {
