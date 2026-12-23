@@ -2,11 +2,13 @@
 
 ## 个人学习环境（实验性，可能计费）
 
-使用独立实例名。先从安全环境注入媒体准备所需的 `LECTURELENS_LLM_API_KEY`。执行 `python3 scripts/dev/learn.py up --instance personal-learning --daily-questions 8` 后按本机提示注册，再配置个人决策和复核连接。Tutor 每账号每 UTC 日限额只统计助教请求。选用 `--ocr` 需要本机 Tesseract；`--speech` 会在内嵌字幕不可用时授权百炼识别音频。停止使用 `python3 scripts/dev/learn.py down --instance personal-learning`。启动前核对[数据范围、依赖和质量限制](ll2/personal-learning.md)。
+使用独立实例名。先从安全环境注入媒体准备所需的 `LECTURELENS_LLM_API_KEY`。执行 `python3 scripts/dev/learn.py up --instance personal-learning --daily-questions 8` 后按本机提示注册，再配置个人决策和复核连接。`--daily-questions` 按账号统计每个 UTC 日的 Tutor 模型调用，单题和复核独立计数。一次查证最多调用三次。选用 `--ocr` 需要本机 Tesseract；`--speech` 会在内嵌字幕不可用时授权百炼识别音频。停止使用 `python3 scripts/dev/learn.py down --instance personal-learning`。启动前核对[数据范围、依赖和质量限制](ll2/personal-learning.md)。
 
 `learn.py` 对两条翻译路径都关闭失败后的自动拆批，每批只尝试一次，以控制额外计费。一个批次校验失败可能使整课译文、学习包和导出不可用。已完成的原文仍可用于提问。其他启动方式使用各自的翻译配置。
 
-升级到[连续辅导新协议](ll2/teaching.md)前排空 Tutor 和单题在途任务，再更新 Python 和前端。无需新增表或变更 Java API。回退时同样先排空，旧版缺少新题的反馈协议，无法继续处理这些题目的新反馈。保留历史数据和配额记录。
+启用 [P4 个人查证](ll2/p4.md) 前，先停止接收新提问，排空 Tutor 任务，备份 PostgreSQL，再协调更新 Python、Java 和前端。由单个新版 Python 实例先完成初始化。`tutor_personal_call` 的主键改为 `(turn_id, call_no)`，历史记录的调用序号为 1，另按轮次和请求摘要去重。确保初始化账号拥有修改表结构的权限。Java 增加查证网关，MySQL 不变。需要停用时先撤下查证入口并排空任务，保留兼容多笔记录的服务与数据。直接回滚主键会与已有的多笔调用冲突。
+
+仅升级到[连续辅导新协议](ll2/teaching.md)前排空 Tutor 和单题在途任务，再更新 Python 和前端。无需新增表或变更 Java API。回退时同样先排空，旧版缺少新题的反馈协议，无法继续处理这些题目的新反馈。保留历史数据和配额记录。
 
 维护已有开发实例时，先核对运行中 Java 包的摘要、前端工作目录、Agent 的虚拟环境及 ASGI 入口。[本地恢复与验收](ll2/practice-reliability.md#本机运行核对)记录了本轮个人连接模式的设置。这些用户级服务配置只在该开发机生效。新建隔离实例仍使用上面的启动器。
 

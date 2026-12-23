@@ -41,6 +41,7 @@ python3 scripts/demo/round3/launch.py down
 
 - [Paired trials](docs/LIGHT_TUTOR_TRIAL.md#同时使用真实练习模型) require an isolated instance. One account can use single exercises and coaching within a separate call allowance for one course revision. Study has no shared monetary cap with Tutor.
 - The walkthrough uses scripted Tutor responses, fixed exercise content, and deterministic grading. It demonstrates the browser workflow. [Round 3 fixtures](fixtures/demo/round3/) · [Browser checks](frontend/tests/browser/round3Lesson.spec.mjs)
+- [P4 course investigations](docs/ll2/p4.md) let the student authorize up to three model calls for a question. The Tutor can inspect other passages, choose frames with permission, or check an arithmetic expression before teaching. Evidence coverage, accuracy and latency still vary. [Architecture research](docs/ll2/p4-sources.md)
 - [P3.4 multi-turn tutoring](docs/ll2/p34.md) adds opt-in reuse of selected frames, a local arithmetic check and follow-up reasoning. After a failed compact prompt trial, the final candidate passed all four turns of one of three new tasks. It met both criteria on 7/12 turns versus 5/12 for P3.3 at matched reasoning settings and 10/12 for direct Flash given the images. Waiting time and citation failures remain open.
 - [P3.3 course tutoring](docs/ll2/p33.md) uses Flash reasoning selectively and compares local changes across two authorized frames. In a fresh blind trial, 13 of 18 turns met both the factual and teaching criteria, up from 8 for P3.2 and tied with direct Flash given the transcript. Complex turns cost more and take longer.
 - [P3.2 screen questions](docs/ll2/p32.md) delivered all eight answers in a fresh blind comparison. Four met both the factual and teaching criteria, compared with five for P3.1 and three for Flash given the transcript and images. Review diagram claims against the original frames.
@@ -101,7 +102,7 @@ flowchart LR
 ```
 
 - **Java 管课程事实与权限，Python 管执行。** Java 校验课程所有权及 Evidence 版本和删除状态。Python 管理 Agent 执行与派生索引。
-- **课程问答、Tutor 与 Study Agent 各有独立路径。** 课程问答走检索增强生成。Light Tutor 走单次生成。普通跟课页支持搜索原文或对齐译文，点“练这一段”可确认原文范围并改写目标。整课索引未就绪时仍可[仅用选段出单题](docs/API.md#从字幕准备单题)，由两次独立调用分别出题和求解。实验性两题模式保留模型多步选工具的能力。
+- **课程问答、Tutor 与 Study Agent 各有独立路径。** 课程问答走检索增强生成。Light Tutor 默认单次生成，个人模式可选择[查证后回答](docs/ll2/p4.md)，按模型实际调用次数占用额度。普通跟课页支持搜索原文或对齐译文，点“练这一段”可确认原文范围并改写目标。整课索引未就绪时仍可[仅用选段出单题](docs/API.md#从字幕准备单题)，由两次独立调用分别出题和求解。实验性两题模式保留模型多步选工具的能力。
 - **Study Run 的预算与恢复状态持久化。** 调用前记录预算，恢复后继续沿用；未通过复核的草稿不发布。取消、恢复与执行记录见[审批与恢复](docs/STUDY_APPROVAL_RECOVERY.md)。
 
 参见[架构文档](docs/ARCHITECTURE.md)、[设计取舍](docs/DESIGN_TRADEOFFS.md)和[仓库导览](docs/PROJECT_MAP.md)。
