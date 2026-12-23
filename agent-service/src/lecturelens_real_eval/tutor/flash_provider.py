@@ -118,7 +118,7 @@ def output_limit(reason):
     return OUTPUT_TOKENS * (2 if reason else 1)
 
 
-def payload(messages, *, text_reply=False, structured=False, lesson_text=False, reason=False):
+def payload(messages, *, text_reply=False, structured=False, lesson_text=False, reason=False, tools=None):
     system, user = messages
     prompt = system["content"]
     if structured:
@@ -149,6 +149,7 @@ def payload(messages, *, text_reply=False, structured=False, lesson_text=False, 
             "messages": [{**system, "content": prompt}, user],
             "response_format": {"type": "text" if text_reply or lesson_text else "json_object"},
             **generation,
+            **({"tools": tools} if tools else {}),
             "max_tokens": output_limit(reason),
             "stream": False,
         },
@@ -215,7 +216,31 @@ def parse_text(content):
     return Reply(outcome=outcome, text=text)
 
 
-def parse(body, *, text_reply=False, structured=False, reason=False):
+def _decision(message, tools):
+    # A tool request is never a publishable answer. Convert exactly one
+    # advertised function to the same private decision used by the journal.
+    calls = message.get("tool_calls")
+    if not isinstance(calls, list) or len(calls) != 1 or message.get("content") not in (None, ""):
+        raise ValueError
+    call = calls[0]
+    if (
+        not isinstance(call, dict)
+        or call.get("type") != "function"
+        or not isinstance(call.get("function"), dict)
+    ):
+        raise ValueError
+    fn = call["function"]
+    schema = next((t["function"] for t in tools if t["function"]["name"] == fn.get("name")), None)
+    if not schema or not isinstance(fn.get("arguments"), str):
+        raise ValueError
+    args = json.loads(fn["arguments"], object_pairs_hook=unique_object)
+    (field,) = schema["parameters"]["required"]
+    if not isinstance(args, dict) or set(args) != {field}:
+        raise ValueError
+    return json.dumps({fn["name"]: args[field]}, allow_nan=False)
+
+
+def parse(body, *, text_reply=False, structured=False, reason=False, tools=None):
     response_hash = digest(body)
     try:
         envelope = json.loads(body, object_pairs_hook=unique_object)
@@ -244,6 +269,17 @@ def parse(body, *, text_reply=False, structured=False, reason=False):
         raw["raw_content"] = content[:16384].encode("utf-8", "replace").decode().replace("\x00", "\ufffd")
     if choice.get("finish_reason") == "length":
         return Completion(*result, error="TUTOR_FLASH_TRUNCATED", **raw)
+    if structured and tools and choice.get("finish_reason") == "tool_calls":
+        if not usage["completion_tokens"]:
+            return Completion(
+                None, response_hash, fingerprint, provider_id, error="TUTOR_FLASH_USAGE_UNKNOWN"
+            )
+        try:
+            if not isinstance(message, dict) or message.get("refusal") or message.get("reasoning_content"):
+                raise ValueError
+            return Completion(*result, raw_content=_decision(message, tools))
+        except (ValueError, RecursionError):
+            return Completion(*result, error="TUTOR_PROTOCOL_FAILURE")
     if choice.get("finish_reason") != "stop":
         return Completion(*result, error="TUTOR_FLASH_INTERRUPTED", **raw)
     if not isinstance(message, dict) or message.get("tool_calls"):
@@ -356,8 +392,15 @@ class FlashProvider:
                     self._observer(body, b"", status, False)
                     raise StudyError("TUTOR_FLASH_SECRET_IN_RESPONSE")
                 self._observer(body, bytes(buffer), status, complete)
-        reason = self._structured and json.loads(body).get("thinking") == {"type": "enabled"}
-        return parse(buffer, text_reply=self._text_reply, structured=self._structured, reason=reason)
+        request = json.loads(body) if self._structured else {}
+        reason = request.get("thinking") == {"type": "enabled"}
+        return parse(
+            buffer,
+            text_reply=self._text_reply,
+            structured=self._structured,
+            reason=reason,
+            tools=request.get("tools"),
+        )
 
     @staticmethod
     def http_error(status):

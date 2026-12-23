@@ -147,9 +147,8 @@ def test_two_images_one_charge_no_pixels_at_rest_and_revalidated_playback(lab, m
 
     def wire(request):
         sends.append(hashlib.sha256(request.content).hexdigest())
-        assert json.loads(request.content)["thinking"]["type"] == "enabled"
-        assert json.loads(request.content)["reasoning_effort"] == "low"
-        assert "temperature" not in json.loads(request.content)
+        assert json.loads(request.content)["thinking"]["type"] == "disabled"
+        assert "reasoning_effort" not in json.loads(request.content)
         doc, first, image1, second, image2, footer = json.loads(request.content)["messages"][1]["content"]
         assert json.loads(doc["text"])["pinned_ms"] == [4200, 0]
         assert "learner_question" not in json.loads(doc["text"])
@@ -172,7 +171,7 @@ def test_two_images_one_charge_no_pixels_at_rest_and_revalidated_playback(lab, m
                 choices=[
                     dict(
                         finish_reason="stop",
-                        message=dict(content=content, reasoning_content="private-calculation"),
+                        message=dict(content=content),
                     )
                 ]
             ),

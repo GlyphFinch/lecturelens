@@ -18,26 +18,29 @@ from .numerals import answer_blocks, conflicting_result, conversions
 
 PROTOCOL = "passages-v12"
 _GROUPED_TEXT = ("passages-v11", PROTOCOL)
-SCREEN_ANSWER = "screen-json-v2"
-SCREEN_CHECK = "screen-check-json-v2"
-_SCREEN_CHECKS = ("screen-check-json-v1", SCREEN_CHECK)
-_SCREEN_ANSWERS = ("screen-json-v1", SCREEN_ANSWER)
+SCREEN_ANSWER = "screen-json-v3"
+SCREEN_CHECK = "screen-check-json-v3"
+_SCREEN_CHECKS = ("screen-check-json-v1", "screen-check-json-v2", SCREEN_CHECK)
+_SCREEN_ANSWERS = ("screen-json-v1", "screen-json-v2", SCREEN_ANSWER)
 SCREEN_FORMATS = (*_SCREEN_ANSWERS, *_SCREEN_CHECKS)
-INQUIRY_ANSWER = "inquiry-json-v1"
-INQUIRY_CHECK = "inquiry-check-json-v1"
-INQUIRY_FORMATS = (INQUIRY_ANSWER, INQUIRY_CHECK)
+INQUIRY_ANSWER = "inquiry-json-v2"
+INQUIRY_CHECK = "inquiry-check-json-v2"
+_INQUIRY_ANSWERS = ("inquiry-json-v1", INQUIRY_ANSWER)
+_INQUIRY_CHECKS = ("inquiry-check-json-v1", INQUIRY_CHECK)
+INQUIRY_FORMATS = (*_INQUIRY_ANSWERS, *_INQUIRY_CHECKS)
+_CURRENT_JSON = (SCREEN_ANSWER, SCREEN_CHECK, INQUIRY_ANSWER, INQUIRY_CHECK)
 _JSON_FORMATS = (*SCREEN_FORMATS, *INQUIRY_FORMATS)
 SCREEN_PROTOCOL = "screen-speech-v1"
 PREVIOUS = "passages-v1"
 CHECK_PROTOCOL = "self-check-v3"
-_CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS, INQUIRY_CHECK)
+_CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS, *_INQUIRY_CHECKS)
 _ANNOTATED = (
     "passages-v9",
     "passages-v10",
     *_GROUPED_TEXT,
     SCREEN_PROTOCOL,
     *_SCREEN_ANSWERS,
-    INQUIRY_ANSWER,
+    *_INQUIRY_ANSWERS,
 )
 _CROSS_REFERENCES = ("passages-v8", *_ANNOTATED)
 _CURRENT_CUES = ("passages-v7", *_CROSS_REFERENCES)
@@ -258,6 +261,7 @@ class ScreenAnswer(Contract):
 
 
 class ScreenPointWithSpeech(ScreenPoint):
+    refs: list[str] = Field(default_factory=list)
     speech_refs: list[str] = Field(default_factory=list)
 
 
@@ -266,7 +270,7 @@ class ScreenAnswerWithSpeech(Contract):
     missing: list[str] = Field(default_factory=list)
 
 
-def _screen_points(content, *, separate_speech):
+def _screen_points(content, *, separate_speech, local_union):
     # Keep the source channel separate. Never parse model prose as extra
     # permissions to cite a frame, even when it resembles an old header.
     try:
@@ -286,6 +290,10 @@ def _screen_points(content, *, separate_speech):
         # Both arrays are explicit, local to this point, and checked again
         # against current evidence below. Never infer an address from prose.
         spoken = point.speech_refs if isinstance(point, ScreenPointWithSpeech) else []
+        # A speech-only rule may accompany a separate visual observation.
+        # Old journals required at least one address in the primary array.
+        if not point.refs and not (local_union and spoken):
+            raise StudyError("TUTOR_PROTOCOL_FAILURE")
         if any(ref not in separate_speech for ref in spoken):
             raise StudyError("TUTOR_CITATION_MISMATCH")
         items.append(([*point.refs, *spoken], point.text.strip()))
@@ -303,14 +311,14 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
         turn["ordinal"],
         clock_suffix=protocol == PREVIOUS,
         legacy=protocol
-        not in (*_CURRENT_CUES, "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS, INQUIRY_CHECK),
+        not in (*_CURRENT_CUES, "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS, *_INQUIRY_CHECKS),
     )
     points = None
     if protocol in _JSON_FORMATS:
         spoken = None
-        if protocol in (SCREEN_ANSWER, SCREEN_CHECK, *INQUIRY_FORMATS):
+        if protocol not in ("screen-json-v1", "screen-check-json-v1"):
             spoken = {ref for ref, unit in allowed.items() if unit.source == "SUBTITLE"}
-        result = _screen_points(content, separate_speech=spoken)
+        result = _screen_points(content, separate_speech=spoken, local_union=protocol in _CURRENT_JSON)
         if isinstance(result, str):
             content = result
         else:
@@ -403,7 +411,7 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
         return {"outcome": "insufficient_evidence", "text": LIGHT_ABSTENTION}, {}, missing
     if (frames or protocol in SCREEN_FORMATS) and not used:
         raise StudyError("TUTOR_FRAME_NOT_CITED")
-    if protocol in ("passages-v10", *_GROUPED_TEXT, INQUIRY_ANSWER) and not frames and not missing:
+    if protocol in ("passages-v10", *_GROUPED_TEXT, *_INQUIRY_ANSWERS) and not frames and not missing:
         _check_conversion(turn, paragraphs)
     outcome = "socratic_prompt" if turn["socratic"] else "answered"
     reply = {"outcome": outcome, "text": "\n\n".join(paragraphs)}

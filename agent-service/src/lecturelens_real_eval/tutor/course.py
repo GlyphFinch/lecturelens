@@ -334,13 +334,16 @@ class CourseTutor(LightTutorRuntime):
         if times:
             data["observed_ms"] = times
             data["pinned_ms"] = state["visual"]["frame_ms"]
-        # A first text-only lookup can cheaply choose an inspection. Once
-        # pixels or a calculation arrive, reason about them before teaching.
-        locate = inquiry.locating(state)
+        # Function selection and reading pixels are cheap. Reserve deliberate
+        # reasoning for solving a multi-step task once observations are in.
+        state = {**state, "native": True}
+        tools = inquiry.functions(state, data)
+        reason = not tools and needs_reasoning(turn, times, history)
         return {
             **state,
             "phase": "prepared",
-            "reason": not locate,
+            "reason": reason,
+            "tools": tools,
             "messages": inquiry.messages(state, data),
             "abstention": LIGHT_ABSTENTION,
             "lesson_protocol": INQUIRY_CHECK if turn["socratic"] else INQUIRY_ANSWER,
@@ -517,7 +520,7 @@ class CourseTutor(LightTutorRuntime):
                 messages, image_bytes = inquiry.multimodal(messages, images, state["observed_ms"])
             else:
                 image_bytes = 0
-            body = payload(messages, structured=True, reason=state["reason"])
+            body = payload(messages, structured=True, reason=state["reason"], tools=state.get("tools"))
         else:
             body, image_bytes = model_input(
                 messages,

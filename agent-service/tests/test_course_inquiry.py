@@ -69,7 +69,12 @@ def test_observe_then_check_then_teach_under_one_id(lab, monkeypatch):
     assert turn["status"] == "completed", turn
     assert turn["model_calls"] == len(turn["usage"]) == len(calls) == inquiry.MAX_CALLS
     assert calls[0]["thinking"]["type"] == "disabled"
-    assert calls[1]["thinking"]["type"] == "enabled"
+    assert calls[1]["thinking"]["type"] == "disabled"
+    for index, remaining in enumerate([inquiry.MAX_FRAMES, inquiry.MAX_FRAMES - 1]):
+        tools = {item["function"]["name"]: item["function"] for item in calls[index]["tools"]}
+        assert tools["look"]["parameters"]["properties"]["refs"]["maxItems"] == remaining
+        assert ("compute" in tools) == bool(index)
+    assert "tools" not in calls[-1]
     context = json.loads(calls[-1]["messages"][1]["content"][0]["text"])
     assert (
         context["observations"]
@@ -223,3 +228,63 @@ def test_find_expands_only_matching_omitted_originals(lab):
     assert rows[25] in expanded and expanded[0] == rows[0] and expanded[-1] == rows[-1]
     assert obs["added"] == len(expanded) - len(selected)
     assert inquiry.expand(selected, rows, {"term": "no such activity"}) == selected
+
+
+def native(name, **args):
+    return dict(type="function", id="call_1", function=dict(name=name, arguments=json.dumps(args)))
+
+
+def test_real_function_envelope_journal_and_terminal_budget(lab):
+    sent = []
+
+    def send(request):
+        body = json.loads(request.content)
+        sent.append(body)
+        if len(sent) == 1:
+            assert [f["function"]["name"] for f in body["tools"]] == ["compute"]
+            call = native("compute", expression="(15*14)/2-(12*11)/2")
+            choice = dict(finish_reason="tool_calls", message=dict(content=None, tool_calls=[call]))
+        else:
+            assert "tools" not in body
+            assert json.loads(body["messages"][1]["content"])["observations"][0]["value"] == 39
+            choice = dict(finish_reason="stop", message=dict(content=json.dumps(answer("e101"))))
+        return httpx.Response(200, json=envelope(choices=[choice]))
+
+    lab[0].transport = httpx.MockTransport(send)
+    ask(lab)
+    turn = execute(lab)
+    assert turn["status"] == "completed" and turn["checks"][0]["value"] == 39
+    assert len(sent) == len(turn["usage"]) == 2
+
+
+@pytest.mark.parametrize(
+    "calls,content",
+    [
+        ([native("look", refs=["e101"])], None),
+        ([native("compute", expression="1+2")] * 2, None),
+        ([native("compute", expression="2+2")], "answer"),
+        ([native("compute", expression="2+2", extra=True)], None),
+        ([native("compute", expression="eval(123)")], None),
+        ([native("compute", expression=12)], None),
+    ],
+)
+def test_invalid_native_request_has_one_settled_call_and_no_observation(lab, calls, content):
+    def send(request):
+        choice = dict(finish_reason="tool_calls", message=dict(content=content, tool_calls=calls))
+        return httpx.Response(200, json=envelope(choices=[choice]))
+
+    lab[0].transport = httpx.MockTransport(send)
+    ask(lab)
+    turn = execute(lab)
+    assert turn["status"] == "failed" and turn["checks"] == []
+    assert turn["model_calls"] == 1 and not command(lab, "GET")["personal"]["unsettled"]
+
+
+@pytest.mark.parametrize(
+    "expression",
+    ["1/0", "1/2*2", "1//2", "2**5", "4(5)", "(1+2)(4)", "1%(-2)", "1000000000*2/2", "2+()", "6/2+3/2"],
+)
+def test_exact_integer_grammar_rejects_ambiguous_or_unbounded_steps(expression):
+    from lecturelens_real_eval.tutor.calculation import compute
+
+    assert compute(expression) is None

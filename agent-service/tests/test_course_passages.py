@@ -626,10 +626,11 @@ def test_route_keeps_lookups_fast_and_checks_stateful_work():
     turn = dict(learner_text="What does this mean?", socratic=False)
     assert not needs_reasoning(turn, [], [])
     assert not needs_reasoning(turn, [100], [{"answer": "prior"}])
-    assert needs_reasoning(turn, [100, 50], [])
+    assert not needs_reasoning(turn, [100, 50], [])
+    assert needs_reasoning(dict(turn, learner_text="逐步推演状态"), [100, 50], [])
     assert needs_reasoning(dict(turn, learner_text="请逐步推导"), [], [])
     assert needs_reasoning(dict(turn, learner_text="What if I reverse it?"), [], [])
-    assert needs_reasoning(dict(turn, socratic=True), [], [{"question": "prior"}])
+    assert not needs_reasoning(dict(turn, socratic=True), [], [{"question": "prior"}])
     assert not needs_reasoning(dict(turn, learner_text="按授课顺序逐步梳理整节课"), [], [])
 
 
@@ -733,3 +734,27 @@ def test_screen_speech_is_explicit_current_local_and_versioned():
     ):
         with pytest.raises(StudyError):
             checked_text(json.dumps({"points": [point | patch]}), rows, TURN, protocol=SCREEN_ANSWER)
+
+
+def test_screen_rule_can_cite_only_speech_but_cannot_borrow_a_frame():
+    rows = [*TRANSCRIPT, line(4) | dict(source_type="FRAME")]
+    picture = dict(text="Visible state", refs=["f4000"])
+    speech = dict(text="Spoken rule", refs=[], speech_refs=["e202"])
+    raw = json.dumps(dict(points=[picture, speech]))
+    for old in ("screen-json-v2", "inquiry-json-v1"):
+        with pytest.raises(StudyError):
+            checked_text(raw, rows, TURN, protocol=old)
+    for current in (SCREEN_ANSWER, "inquiry-json-v2"):
+        assert checked_text(raw, rows, TURN, protocol=current) == checked_text(
+            json.dumps(dict(points=[picture, dict(text="Spoken rule", refs=["e202"])])),
+            rows,
+            TURN,
+            protocol=current,
+        )
+        for points in (
+            [speech],
+            [picture, speech | {"speech_refs": []}],
+            [picture, speech | {"speech_refs": ["f4000"]}],
+        ):
+            with pytest.raises(StudyError):
+                checked_text(json.dumps(dict(points=points)), rows, TURN, protocol=current)
