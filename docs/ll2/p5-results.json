@@ -1,0 +1,2750 @@
+{
+  "baseline": "90d0572b859754d5569522efd8efe74ac935a288",
+  "batches": {
+    "history": {
+      "calls": 15,
+      "completion_tokens": 17469,
+      "median_seconds": 2.563,
+      "peak_nano_usd": 60287232,
+      "prompt_cache_hit_tokens": 54272,
+      "prompt_cache_miss_tokens": 129996,
+      "prompt_tokens": 184268
+    },
+    "pilot": {
+      "calls": 16,
+      "completion_tokens": 36247,
+      "median_seconds": 10.774,
+      "peak_nano_usd": 62023704,
+      "prompt_cache_hit_tokens": 54784,
+      "prompt_cache_miss_tokens": 60662,
+      "prompt_tokens": 115446
+    },
+    "regression": {
+      "calls": 10,
+      "completion_tokens": 26480,
+      "median_seconds": 9.174,
+      "peak_nano_usd": 57689304,
+      "prompt_cache_hit_tokens": 38784,
+      "prompt_cache_miss_tokens": 85602,
+      "prompt_tokens": 124386
+    },
+    "trial": {
+      "calls": 94,
+      "completion_tokens": 65876,
+      "median_seconds": 2.122,
+      "peak_nano_usd": 325009644,
+      "prompt_cache_hit_tokens": 221824,
+      "prompt_cache_miss_tokens": 815425,
+      "prompt_tokens": 1037249
+    },
+    "web": {
+      "calls": 4,
+      "completion_tokens": 2815,
+      "median_seconds": 1.509,
+      "peak_nano_usd": 7127856,
+      "prompt_cache_hit_tokens": 2176,
+      "prompt_cache_miss_tokens": 12456,
+      "prompt_tokens": 14632
+    }
+  },
+  "browser": {
+    "observed": [
+      [
+        146215,
+        177560,
+        186610
+      ],
+      [
+        196915,
+        235243,
+        246118
+      ]
+    ],
+    "poll_intervals_ms": [
+      4701,
+      11764
+    ],
+    "routes": [
+      "disabled",
+      "disabled",
+      "disabled",
+      "enabled"
+    ]
+  },
+  "build": "20d21f2319ead093427e2ecc9dbd3da4d6892f2dfd94ba8d011aefc177a71f2c",
+  "candidate": "3d7de37c152e3a9ece9e9c340e045b7cd2253266",
+  "decoded": 55,
+  "first": "f689d3a4f5e0a5c8711edcdf123a0b8daa90a6fa",
+  "freeze": "907cd7e1e6b979bc5106c52d0085877e477ad4aa661b8c38aad66bddedc8b630",
+  "history": {
+    "B": {
+      "assigned": 8,
+      "both": 4,
+      "delivered": 8,
+      "facts": 5,
+      "paired": 1,
+      "teaching": 6,
+      "turns": {
+        "s1.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 4.113,
+          "thinking": 0
+        },
+        "s1.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 3.544,
+          "thinking": 0
+        },
+        "s2.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            2,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.282,
+          "thinking": 0
+        },
+        "s2.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 3.386,
+          "thinking": 0
+        },
+        "s3.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 3.605,
+          "thinking": 0
+        },
+        "s3.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 3.258,
+          "thinking": 0
+        },
+        "s4.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 2,
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.875,
+          "thinking": 0
+        },
+        "s4.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 3.394,
+          "thinking": 0
+        }
+      },
+      "usage": {
+        "calls": 16,
+        "completion_tokens": 3636,
+        "longest_turn_seconds": 4.113,
+        "median_seconds": 1.232,
+        "median_turn_seconds": 3.39,
+        "no_cache_nano_usd": 67303800,
+        "peak_nano_usd": 61508472,
+        "prompt_cache_hit_tokens": 19712,
+        "prompt_cache_miss_tokens": 190090,
+        "prompt_tokens": 209802,
+        "reasoning_tokens": 0,
+        "thinking_calls": 0
+      }
+    },
+    "F": {
+      "assigned": 8,
+      "both": 2,
+      "delivered": 6,
+      "facts": 2,
+      "paired": 0,
+      "teaching": 4,
+      "turns": {
+        "s1.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.975,
+          "thinking": 0
+        },
+        "s1.2": {
+          "calls": 3,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 2475,
+          "seconds": 15.398,
+          "thinking": 1
+        },
+        "s2.1": {
+          "calls": 3,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 119,
+          "seconds": 3.768,
+          "thinking": 1
+        },
+        "s2.2": {
+          "calls": 2,
+          "delivered": false,
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "images": 3,
+          "outcome": "failed",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 5186,
+          "seconds": 23.687,
+          "thinking": 1
+        },
+        "s3.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 3650,
+          "seconds": 20.705,
+          "thinking": 1
+        },
+        "s3.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1164,
+          "seconds": 10.198,
+          "thinking": 1
+        },
+        "s4.1": {
+          "calls": 3,
+          "delivered": true,
+          "images": 2,
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 564,
+          "seconds": 6.457,
+          "thinking": 1
+        },
+        "s4.2": {
+          "calls": 2,
+          "delivered": false,
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "images": 3,
+          "outcome": "failed",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 856,
+          "seconds": 4.756,
+          "thinking": 1
+        }
+      },
+      "usage": {
+        "calls": 19,
+        "completion_tokens": 17537,
+        "longest_turn_seconds": 23.687,
+        "median_seconds": 1.707,
+        "median_turn_seconds": 8.3275,
+        "no_cache_nano_usd": 93842400,
+        "peak_nano_usd": 77133792,
+        "prompt_cache_hit_tokens": 56832,
+        "prompt_cache_miss_tokens": 185828,
+        "prompt_tokens": 242660,
+        "reasoning_tokens": 14014,
+        "thinking_calls": 7
+      }
+    },
+    "N": {
+      "assigned": 8,
+      "both": 2,
+      "delivered": 8,
+      "facts": 2,
+      "paired": 0,
+      "teaching": 7,
+      "turns": {
+        "s1.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.975,
+          "thinking": 0
+        },
+        "s1.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 3801,
+          "seconds": 19.962,
+          "thinking": 1
+        },
+        "s2.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 348,
+          "seconds": 4.651,
+          "thinking": 1
+        },
+        "s2.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 6553,
+          "seconds": 30.453,
+          "thinking": 1
+        },
+        "s3.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 1089,
+          "seconds": 9.664,
+          "thinking": 1
+        },
+        "s3.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 1532,
+          "seconds": 10.083,
+          "thinking": 1
+        },
+        "s4.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 2,
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 1723,
+          "seconds": 11.826,
+          "thinking": 1
+        },
+        "s4.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 7215,
+          "seconds": 33.545,
+          "thinking": 1
+        }
+      },
+      "usage": {
+        "calls": 16,
+        "completion_tokens": 26899,
+        "longest_turn_seconds": 33.545,
+        "median_seconds": 1.544,
+        "median_turn_seconds": 10.9545,
+        "no_cache_nano_usd": 95617500,
+        "peak_nano_usd": 79209948,
+        "prompt_cache_hit_tokens": 55808,
+        "prompt_cache_miss_tokens": 155321,
+        "prompt_tokens": 211129,
+        "reasoning_tokens": 22261,
+        "thinking_calls": 7
+      }
+    }
+  },
+  "manifests": {
+    "A1": {
+      "input": "380ecd8790e09e7a9969c5b445487c7c3f287c72c034dc2f9acaea8c35ce1bbf",
+      "output": "60ff57b7ccfa111b8fe2380dc3ff699f18a0794a324b9449a5d026633342df42"
+    },
+    "A2": {
+      "input": "d5788424503b75c4241ecd1e8ef93148d5416663b4525cbca80fe5c6dee511e5",
+      "output": "13a188ee8ee4d58f6e1bd0355a9de4918bff9d4f049f75530146ab3240c84ad8"
+    },
+    "J1": {
+      "evidence": "d851799826a39321e456d82a32c4e234ce04469fcee25834ede656c6efee1373",
+      "history": "842757931c5e0b4239c5a0e7fa2dd531e560fd12f0c5406181300e93c00c8909",
+      "input": "d9aba75fa6bca3119f1e73a719bd77958abf6ba00f7c1bb2c20af72f094ad75d",
+      "quality": "e30cb3d062574e6e602260a72d274fdfe80cd90ab326ef4beb0c3e9320e010b2"
+    },
+    "J2": {
+      "evidence": "a4b5e17b19f03008aeea8d9f73ddbf4c486fb5a22c223f850d9ac25c4b02ae21",
+      "history": "a06d0690e7b8dc145db8a45fd82a31ea02cc2bae26532217ff5f283752289a8c",
+      "input": "604ce40c5ecf1a5abf7f986b3200447937ad0f9521e5472b05d11e33a20ee60c",
+      "quality": "4afffaa2f2ca96289de03b4512dc3281b7f9a56f3ae04d0e529371bb1893c3bd"
+    },
+    "V1": {
+      "input": "192d86217bfe9ab2bb94a3fabcfb68f304b2e39385990395bc0195cfcf30b034",
+      "output": "edadd9f62488ad0fee0ec84d57bea6c9918a298f43e8d6e06a825dd6802e6a91"
+    },
+    "V2": {
+      "input": "1d5be69e5646714b453a6f39d0b46f19b1967a1b884aae4ed706de701032922e",
+      "output": "6e84bfe03bb922453ff6b439ffd46c0e6d917e6897eaab32c84f7df0e06bbbff"
+    },
+    "pilot": "38b57ee9eefca0d0f92594bfe3201c2947b3cc76790be3ab02455ca4d7cc7d57"
+  },
+  "new_flash_usage": {
+    "calls": 139,
+    "completion_tokens": 148887,
+    "median_seconds": 2.433,
+    "peak_nano_usd": 512137740,
+    "prompt_cache_hit_tokens": 371840,
+    "prompt_cache_miss_tokens": 1104141,
+    "prompt_tokens": 1475981
+  },
+  "pilot": {
+    "H": {
+      "assigned": 8,
+      "both": 5,
+      "delivered": 8,
+      "facts": 7,
+      "paired": 2,
+      "teaching": 6,
+      "turns": {
+        "s1.1": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 2017,
+          "seconds": 12.058,
+          "thinking": 1
+        },
+        "s1.2": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 3436,
+          "seconds": 19.962,
+          "thinking": 1
+        },
+        "s2.1": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            1
+          ],
+          "reasoning_tokens": 1079,
+          "seconds": 6.795,
+          "thinking": 1
+        },
+        "s2.2": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            1
+          ],
+          "reasoning_tokens": 1680,
+          "seconds": 11.393,
+          "thinking": 1
+        },
+        "s3.1": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1875,
+          "seconds": 13.567,
+          "thinking": 1
+        },
+        "s3.2": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1030,
+          "seconds": 7.138,
+          "thinking": 1
+        },
+        "s4.1": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1384,
+          "seconds": 9.458,
+          "thinking": 1
+        },
+        "s4.2": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 2189,
+          "seconds": 12.096,
+          "thinking": 1
+        }
+      },
+      "usage": {
+        "calls": 8,
+        "completion_tokens": 17657,
+        "longest_turn_seconds": 19.962,
+        "median_seconds": 11.726,
+        "median_turn_seconds": 11.7255,
+        "no_cache_nano_usd": 38505300,
+        "peak_nano_usd": 30452052,
+        "prompt_cache_hit_tokens": 27392,
+        "prompt_cache_miss_tokens": 30331,
+        "prompt_tokens": 57723,
+        "reasoning_tokens": 14690,
+        "thinking_calls": 8
+      }
+    },
+    "L": {
+      "assigned": 8,
+      "both": 6,
+      "delivered": 8,
+      "facts": 8,
+      "paired": 3,
+      "teaching": 6,
+      "turns": {
+        "s1.1": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 2411,
+          "seconds": 12.185,
+          "thinking": 1
+        },
+        "s1.2": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1641,
+          "seconds": 7.863,
+          "thinking": 1
+        },
+        "s2.1": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            1
+          ],
+          "reasoning_tokens": 513,
+          "seconds": 3.838,
+          "thinking": 1
+        },
+        "s2.2": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            1
+          ],
+          "reasoning_tokens": 4714,
+          "seconds": 22.924,
+          "thinking": 1
+        },
+        "s3.1": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1379,
+          "seconds": 9.351,
+          "thinking": 1
+        },
+        "s3.2": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1272,
+          "seconds": 8.189,
+          "thinking": 1
+        },
+        "s4.1": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1509,
+          "seconds": 10.481,
+          "thinking": 1
+        },
+        "s4.2": {
+          "calls": 1,
+          "delivered": true,
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 2339,
+          "seconds": 11.067,
+          "thinking": 1
+        }
+      },
+      "usage": {
+        "calls": 8,
+        "completion_tokens": 18590,
+        "longest_turn_seconds": 22.924,
+        "median_seconds": 9.916,
+        "median_turn_seconds": 9.916,
+        "no_cache_nano_usd": 39624900,
+        "peak_nano_usd": 31571652,
+        "prompt_cache_hit_tokens": 27392,
+        "prompt_cache_miss_tokens": 30331,
+        "prompt_tokens": 57723,
+        "reasoning_tokens": 15778,
+        "thinking_calls": 8
+      }
+    }
+  },
+  "trial": {
+    "A": {
+      "assigned": 16,
+      "both": 14,
+      "both_by_group": {
+        "complex": 7,
+        "courses": [
+          2,
+          4,
+          4,
+          4
+        ],
+        "first": 6,
+        "follow_up": 8,
+        "simple": 7
+      },
+      "delivered": 16,
+      "facts": 14,
+      "paired": 6,
+      "teaching": 16,
+      "turns": {
+        "s1.1": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            1,
+            2
+          ]
+        },
+        "s1.2": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s2.1": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            1,
+            2
+          ]
+        },
+        "s2.2": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s3.1": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s3.2": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s4.1": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s4.2": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s5.1": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s5.2": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s6.1": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s6.2": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s7.1": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s7.2": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s8.1": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s8.2": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "B": {
+      "all_four": 5,
+      "assigned": 16,
+      "both": 7,
+      "both_by_group": {
+        "complex": 4,
+        "courses": [
+          1,
+          3,
+          1,
+          2
+        ],
+        "first": 4,
+        "follow_up": 3,
+        "simple": 3
+      },
+      "both_with_full_selection": 6,
+      "citation": 6,
+      "delivered": 14,
+      "facts": 7,
+      "paired": 1,
+      "selection": 12,
+      "teaching": 8,
+      "turns": {
+        "s1.1": {
+          "calls": 1,
+          "delivered": false,
+          "evidence": [
+            0,
+            0
+          ],
+          "images": 0,
+          "kind": "simple",
+          "outcome": "insufficient_evidence",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 0.424,
+          "thinking": 0
+        },
+        "s1.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            1
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 2.689,
+          "thinking": 0
+        },
+        "s2.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            1,
+            1
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 4.071,
+          "thinking": 0
+        },
+        "s2.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            1
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": false,
+            "request": false,
+            "user": false
+          },
+          "seconds": 3.128,
+          "thinking": 0
+        },
+        "s3.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            1,
+            1
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.298,
+          "thinking": 0
+        },
+        "s3.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": false,
+            "request": false,
+            "user": false
+          },
+          "seconds": 3.335,
+          "thinking": 0
+        },
+        "s4.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.528,
+          "thinking": 0
+        },
+        "s4.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": false
+          },
+          "seconds": 3.329,
+          "thinking": 0
+        },
+        "s5.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.129,
+          "thinking": 0
+        },
+        "s5.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            1
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": false,
+            "request": false,
+            "user": false
+          },
+          "seconds": 3.301,
+          "thinking": 0
+        },
+        "s6.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            1
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.412,
+          "thinking": 0
+        },
+        "s6.2": {
+          "calls": 2,
+          "delivered": false,
+          "evidence": [
+            2,
+            0
+          ],
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "images": 3,
+          "kind": "complex",
+          "outcome": "failed",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": false,
+            "request": false,
+            "user": false
+          },
+          "seconds": 1.878,
+          "thinking": 0
+        },
+        "s7.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.482,
+          "thinking": 0
+        },
+        "s7.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": false,
+            "request": false,
+            "user": false
+          },
+          "seconds": 2.685,
+          "thinking": 0
+        },
+        "s8.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            1,
+            1
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.234,
+          "thinking": 0
+        },
+        "s8.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            1
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": false
+          },
+          "seconds": 3.301,
+          "thinking": 0
+        }
+      },
+      "usage": {
+        "calls": 31,
+        "completion_tokens": 6490,
+        "longest_turn_seconds": 4.071,
+        "median_seconds": 1.038,
+        "median_turn_seconds": 3.2995,
+        "no_cache_nano_usd": 121462500,
+        "peak_nano_usd": 114839268,
+        "prompt_cache_hit_tokens": 22528,
+        "prompt_cache_miss_tokens": 356387,
+        "prompt_tokens": 378915,
+        "reasoning_tokens": 0,
+        "thinking_calls": 0
+      }
+    },
+    "D": {
+      "assigned": 16,
+      "both": 10,
+      "both_by_group": {
+        "complex": 5,
+        "courses": [
+          1,
+          4,
+          2,
+          3
+        ],
+        "first": 5,
+        "follow_up": 5,
+        "simple": 5
+      },
+      "delivered": 12,
+      "facts": 10,
+      "paired": 4,
+      "teaching": 10,
+      "turns": {
+        "s1.1": {
+          "calls": 1,
+          "delivered": false,
+          "images": 0,
+          "kind": "simple",
+          "outcome": "insufficient_evidence",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 0.424,
+          "thinking": 0
+        },
+        "s1.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 2.404,
+          "thinking": 0
+        },
+        "s2.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 3.221,
+          "thinking": 0
+        },
+        "s2.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.962,
+          "thinking": 0
+        },
+        "s3.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.273,
+          "thinking": 0
+        },
+        "s3.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": false,
+            "request": false,
+            "user": false
+          },
+          "seconds": 3.368,
+          "thinking": 0
+        },
+        "s4.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 3.829,
+          "thinking": 0
+        },
+        "s4.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.101,
+          "thinking": 0
+        },
+        "s5.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 2.938,
+          "thinking": 0
+        },
+        "s5.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 3.408,
+          "thinking": 0
+        },
+        "s6.1": {
+          "calls": 2,
+          "delivered": false,
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "images": 3,
+          "kind": "complex",
+          "outcome": "rejected",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 4.39,
+          "thinking": 0
+        },
+        "s6.2": {
+          "calls": 2,
+          "delivered": false,
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "images": 3,
+          "kind": "complex",
+          "outcome": "failed",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 1.461,
+          "thinking": 0
+        },
+        "s7.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 2.974,
+          "thinking": 0
+        },
+        "s7.2": {
+          "calls": 1,
+          "delivered": false,
+          "failure": "TUTOR_CITATION_MISMATCH",
+          "images": 0,
+          "kind": "simple",
+          "outcome": "failed",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 0.6,
+          "thinking": 0
+        },
+        "s8.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 2.338,
+          "thinking": 0
+        },
+        "s8.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 2.645,
+          "thinking": 0
+        }
+      },
+      "usage": {
+        "calls": 30,
+        "completion_tokens": 5806,
+        "longest_turn_seconds": 4.39,
+        "median_seconds": 0.942,
+        "median_turn_seconds": 3.0375,
+        "no_cache_nano_usd": 116946600,
+        "peak_nano_usd": 107199912,
+        "prompt_cache_hit_tokens": 33152,
+        "prompt_cache_miss_tokens": 333446,
+        "prompt_tokens": 366598,
+        "reasoning_tokens": 0,
+        "thinking_calls": 0
+      }
+    },
+    "L": {
+      "assigned": 16,
+      "both": 6,
+      "both_by_group": {
+        "complex": 5,
+        "courses": [
+          1,
+          2,
+          1,
+          2
+        ],
+        "first": 3,
+        "follow_up": 3,
+        "simple": 1
+      },
+      "delivered": 13,
+      "facts": 6,
+      "paired": 1,
+      "teaching": 9,
+      "turns": {
+        "s1.1": {
+          "calls": 1,
+          "delivered": false,
+          "images": 0,
+          "kind": "simple",
+          "outcome": "insufficient_evidence",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 0.424,
+          "thinking": 0
+        },
+        "s1.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 1774,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 11.094,
+          "thinking": 1
+        },
+        "s2.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 3243,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 18.9,
+          "thinking": 1
+        },
+        "s2.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 2086,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": false
+          },
+          "seconds": 13.868,
+          "thinking": 1
+        },
+        "s3.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            0
+          ],
+          "reasoning_tokens": 634,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 7.099,
+          "thinking": 1
+        },
+        "s3.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1162,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": true,
+            "user": true
+          },
+          "seconds": 7.817,
+          "thinking": 1
+        },
+        "s4.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 629,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 6.29,
+          "thinking": 1
+        },
+        "s4.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 6718,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": false
+          },
+          "seconds": 27.316,
+          "thinking": 1
+        },
+        "s5.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 340,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 5.238,
+          "thinking": 1
+        },
+        "s5.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 927,
+          "same_as_adaptive": {
+            "frames": false,
+            "request": false,
+            "user": false
+          },
+          "seconds": 7.491,
+          "thinking": 1
+        },
+        "s6.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 2067,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 12.608,
+          "thinking": 1
+        },
+        "s6.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 560,
+          "same_as_adaptive": {
+            "frames": false,
+            "request": false,
+            "user": false
+          },
+          "seconds": 6.475,
+          "thinking": 1
+        },
+        "s7.1": {
+          "calls": 2,
+          "delivered": false,
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "images": 3,
+          "kind": "simple",
+          "outcome": "failed",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 573,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 4.073,
+          "thinking": 1
+        },
+        "s7.2": {
+          "calls": 1,
+          "delivered": false,
+          "images": 0,
+          "kind": "simple",
+          "outcome": "insufficient_evidence",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": false
+          },
+          "seconds": 0.627,
+          "thinking": 0
+        },
+        "s8.1": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 817,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": true
+          },
+          "seconds": 7.436,
+          "thinking": 1
+        },
+        "s8.2": {
+          "calls": 2,
+          "delivered": true,
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 2518,
+          "same_as_adaptive": {
+            "frames": true,
+            "request": false,
+            "user": false
+          },
+          "seconds": 13.148,
+          "thinking": 1
+        }
+      },
+      "usage": {
+        "calls": 30,
+        "completion_tokens": 31896,
+        "longest_turn_seconds": 27.316,
+        "median_seconds": 0.942,
+        "median_turn_seconds": 7.4635,
+        "no_cache_nano_usd": 148899900,
+        "peak_nano_usd": 114504252,
+        "prompt_cache_hit_tokens": 116992,
+        "prompt_cache_miss_tokens": 251757,
+        "prompt_tokens": 368749,
+        "reasoning_tokens": 24048,
+        "thinking_calls": 14
+      }
+    },
+    "N": {
+      "all_four": 7,
+      "assigned": 16,
+      "both": 9,
+      "both_by_group": {
+        "complex": 5,
+        "courses": [
+          1,
+          3,
+          3,
+          2
+        ],
+        "first": 4,
+        "follow_up": 5,
+        "simple": 4
+      },
+      "both_with_full_selection": 7,
+      "citation": 7,
+      "delivered": 13,
+      "facts": 9,
+      "paired": 2,
+      "selection": 10,
+      "teaching": 10,
+      "turns": {
+        "s1.1": {
+          "calls": 1,
+          "delivered": false,
+          "evidence": [
+            0,
+            0
+          ],
+          "images": 0,
+          "kind": "simple",
+          "outcome": "insufficient_evidence",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 0.424,
+          "thinking": 0
+        },
+        "s1.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            1
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 1774,
+          "seconds": 11.094,
+          "thinking": 1
+        },
+        "s2.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            1,
+            1
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 3.221,
+          "thinking": 0
+        },
+        "s2.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            1,
+            1
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 5501,
+          "seconds": 26.101,
+          "thinking": 1
+        },
+        "s3.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            1,
+            1
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            1,
+            0
+          ],
+          "reasoning_tokens": 634,
+          "seconds": 7.099,
+          "thinking": 1
+        },
+        "s3.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1162,
+          "seconds": 7.817,
+          "thinking": 1
+        },
+        "s4.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 3.829,
+          "thinking": 0
+        },
+        "s4.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 4542,
+          "seconds": 21.603,
+          "thinking": 1
+        },
+        "s5.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.938,
+          "thinking": 0
+        },
+        "s5.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1125,
+          "seconds": 9.093,
+          "thinking": 1
+        },
+        "s6.1": {
+          "calls": 2,
+          "delivered": false,
+          "evidence": [
+            2,
+            0
+          ],
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "images": 3,
+          "kind": "complex",
+          "outcome": "rejected",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 4.39,
+          "thinking": 0
+        },
+        "s6.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 1647,
+          "seconds": 10.075,
+          "thinking": 1
+        },
+        "s7.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            2
+          ],
+          "images": 3,
+          "kind": "simple",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.974,
+          "thinking": 0
+        },
+        "s7.2": {
+          "calls": 1,
+          "delivered": false,
+          "evidence": [
+            0,
+            0
+          ],
+          "failure": "TUTOR_CITATION_MISMATCH",
+          "images": 0,
+          "kind": "simple",
+          "outcome": "failed",
+          "quality": [
+            0,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 0.6,
+          "thinking": 0
+        },
+        "s8.1": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            1,
+            1
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.338,
+          "thinking": 0
+        },
+        "s8.2": {
+          "calls": 2,
+          "delivered": true,
+          "evidence": [
+            2,
+            1
+          ],
+          "images": 3,
+          "kind": "complex",
+          "outcome": "answered",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 499,
+          "seconds": 6.19,
+          "thinking": 1
+        }
+      },
+      "usage": {
+        "calls": 30,
+        "completion_tokens": 24301,
+        "longest_turn_seconds": 26.101,
+        "median_seconds": 1.099,
+        "median_turn_seconds": 5.29,
+        "no_cache_nano_usd": 139069200,
+        "peak_nano_usd": 132822288,
+        "prompt_cache_hit_tokens": 21248,
+        "prompt_cache_miss_tokens": 345112,
+        "prompt_tokens": 366360,
+        "reasoning_tokens": 16884,
+        "thinking_calls": 8
+      }
+    },
+    "R": {
+      "assigned": 16,
+      "both": 9,
+      "both_by_group": {
+        "complex": 4,
+        "courses": [
+          4,
+          2,
+          3,
+          0
+        ],
+        "first": 5,
+        "follow_up": 4,
+        "simple": 5
+      },
+      "delivered": 16,
+      "facts": 9,
+      "paired": 3,
+      "teaching": 11,
+      "turns": {
+        "s1.1": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 1.818,
+          "thinking": 0
+        },
+        "s1.2": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 1.67,
+          "thinking": 0
+        },
+        "s2.1": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.232,
+          "thinking": 0
+        },
+        "s2.2": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.151,
+          "thinking": 0
+        },
+        "s3.1": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 1.656,
+          "thinking": 0
+        },
+        "s3.2": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 1.441,
+          "thinking": 0
+        },
+        "s4.1": {
+          "calls": 1,
+          "delivered": true,
+          "images": 2,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.359,
+          "thinking": 0
+        },
+        "s4.2": {
+          "calls": 1,
+          "delivered": true,
+          "images": 2,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            1,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.223,
+          "thinking": 0
+        },
+        "s5.1": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 1.709,
+          "thinking": 0
+        },
+        "s5.2": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 1.661,
+          "thinking": 0
+        },
+        "s6.1": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.806,
+          "thinking": 0
+        },
+        "s6.2": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.241,
+          "thinking": 0
+        },
+        "s7.1": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            1,
+            0
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 1.406,
+          "thinking": 0
+        },
+        "s7.2": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 1.537,
+          "thinking": 0
+        },
+        "s8.1": {
+          "calls": 1,
+          "delivered": true,
+          "images": 1,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            1,
+            2
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.058,
+          "thinking": 0
+        },
+        "s8.2": {
+          "calls": 1,
+          "delivered": true,
+          "images": 2,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            1,
+            1
+          ],
+          "reasoning_tokens": 0,
+          "seconds": 2.414,
+          "thinking": 0
+        }
+      },
+      "usage": {
+        "calls": 16,
+        "completion_tokens": 5700,
+        "longest_turn_seconds": 2.806,
+        "median_seconds": 1.938,
+        "median_turn_seconds": 1.938,
+        "no_cache_nano_usd": 42137100,
+        "peak_nano_usd": 25165068,
+        "prompt_cache_hit_tokens": 57728,
+        "prompt_cache_miss_tokens": 59929,
+        "prompt_tokens": 117657,
+        "reasoning_tokens": 0,
+        "thinking_calls": 0
+      }
+    },
+    "V": {
+      "assigned": 16,
+      "both": 16,
+      "both_by_group": {
+        "complex": 8,
+        "courses": [
+          4,
+          4,
+          4,
+          4
+        ],
+        "first": 8,
+        "follow_up": 8,
+        "simple": 8
+      },
+      "delivered": 16,
+      "facts": 16,
+      "paired": 8,
+      "teaching": 16,
+      "turns": {
+        "s1.1": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s1.2": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s2.1": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s2.2": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s3.1": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s3.2": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s4.1": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s4.2": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s5.1": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s5.2": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s6.1": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s6.2": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s7.1": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s7.2": {
+          "delivered": true,
+          "kind": "simple",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s8.1": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        },
+        "s8.2": {
+          "delivered": true,
+          "kind": "complex",
+          "outcome": "direct",
+          "quality": [
+            2,
+            2
+          ]
+        }
+      }
+    }
+  }
+}
