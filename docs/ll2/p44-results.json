@@ -1,0 +1,1886 @@
+{
+  "baseline": "7fcf595bff9d53855c70ae2511d7c7764fbf5a51",
+  "baseline_build": "b16e05630d1bdbab381c1532fcfbb10e51e284b562367aa7cd44c619e4bf7949",
+  "browser": {
+    "cost": {
+      "calls": 4,
+      "completion_tokens": 451,
+      "median_seconds": 1.001,
+      "peak_nano_usd": 3965592,
+      "prompt_cache_hit_tokens": 2432,
+      "prompt_cache_miss_tokens": 11366,
+      "prompt_tokens": 13798
+    },
+    "interaction": [
+      {
+        "elapsed": 4339,
+        "label": "auto",
+        "overflow": 0
+      },
+      {
+        "elapsed": 5347,
+        "label": "follow",
+        "overflow": 0
+      }
+    ],
+    "restored_with_controls": {
+      "count": 2,
+      "match": [
+        false,
+        true
+      ],
+      "overflow": 0
+    },
+    "seek": {
+      "preview": 0,
+      "t": 235.243
+    },
+    "turns": [
+      {
+        "calls": 2,
+        "error": null,
+        "from_history": null,
+        "from_history_next": null,
+        "initial": null,
+        "observed": [
+          177560,
+          186610,
+          196915
+        ],
+        "ordinal": 1,
+        "outcome": "answered",
+        "status": "completed"
+      },
+      {
+        "calls": 2,
+        "error": null,
+        "from_history": null,
+        "from_history_next": null,
+        "initial": null,
+        "observed": [
+          235243,
+          257205,
+          271455
+        ],
+        "ordinal": 2,
+        "outcome": "answered",
+        "status": "completed"
+      }
+    ]
+  },
+  "build": "3adae97d707718fc02a1967b3bfaa629eae51930d8a3889de78789ce2bec5349",
+  "candidate": "e17a675a3c7238b62c25c52e58e77bc117fb5a7c",
+  "flash": {
+    "calls": 111,
+    "completion_tokens": 28985,
+    "median_seconds": 1.792,
+    "peak_nano_usd": 285865704,
+    "prompt_cache_hit_tokens": 173184,
+    "prompt_cache_miss_tokens": 833482,
+    "prompt_tokens": 1006666
+  },
+  "harness": "db2de52efdc10a1050da3eb6771a8e538f6222c85afbca6547905da0047e25c8",
+  "history": {
+    "cost": {
+      "calls": 37,
+      "completion_tokens": 9450,
+      "median_seconds": 1.753,
+      "peak_nano_usd": 100258824,
+      "prompt_cache_hit_tokens": 63104,
+      "prompt_cache_miss_tokens": 295134,
+      "prompt_tokens": 358238
+    },
+    "decoded": 37,
+    "scores": {
+      "F": {
+        "complete_sessions": 0,
+        "delivered": 8,
+        "frames": 23,
+        "full_scores": [
+          2,
+          4
+        ],
+        "passed": 2,
+        "probes": 0,
+        "turn_median_s": 2.5115,
+        "unique_sends": {
+          "calls": 7,
+          "completion_tokens": 2446,
+          "median_seconds": 2.42,
+          "peak_nano_usd": 13213464,
+          "prompt_cache_hit_tokens": 22144,
+          "prompt_cache_miss_tokens": 33818,
+          "prompt_tokens": 55962
+        }
+      },
+      "G": {
+        "complete_sessions": 0,
+        "delivered": 8,
+        "frames": 23,
+        "full_scores": [
+          2,
+          3
+        ],
+        "passed": 2,
+        "probes": 0,
+        "turn_median_s": 2.141,
+        "unique_sends": {
+          "calls": 8,
+          "completion_tokens": 2432,
+          "median_seconds": 2.141,
+          "peak_nano_usd": 13609944,
+          "prompt_cache_hit_tokens": 29824,
+          "prompt_cache_miss_tokens": 35042,
+          "prompt_tokens": 64866
+        }
+      },
+      "J": {
+        "complete_sessions": 0,
+        "delivered": 8,
+        "frames": 22,
+        "full_scores": [
+          2,
+          3
+        ],
+        "passed": 2,
+        "probes": 0,
+        "turn_median_s": 2.201,
+        "unique_sends": {
+          "calls": 3,
+          "completion_tokens": 718,
+          "median_seconds": 1.518,
+          "peak_nano_usd": 7202412,
+          "prompt_cache_hit_tokens": 1152,
+          "prompt_cache_miss_tokens": 21113,
+          "prompt_tokens": 22265
+        }
+      },
+      "K": {
+        "complete_sessions": 0,
+        "delivered": 8,
+        "frames": 23,
+        "full_scores": [
+          2,
+          3
+        ],
+        "passed": 2,
+        "probes": 0,
+        "turn_median_s": 2.5115,
+        "unique_sends": {
+          "calls": 3,
+          "completion_tokens": 982,
+          "median_seconds": 1.652,
+          "peak_nano_usd": 7611612,
+          "prompt_cache_hit_tokens": 1152,
+          "prompt_cache_miss_tokens": 21421,
+          "prompt_tokens": 22573
+        }
+      },
+      "N": {
+        "complete_sessions": 1,
+        "delivered": 8,
+        "frames": 22,
+        "full_scores": [
+          3,
+          3
+        ],
+        "passed": 3,
+        "probes": 0,
+        "turn_median_s": 3.027,
+        "unique_sends": {
+          "calls": 16,
+          "completion_tokens": 2872,
+          "median_seconds": 1.341,
+          "peak_nano_usd": 58621392,
+          "prompt_cache_hit_tokens": 8832,
+          "prompt_cache_miss_tokens": 183740,
+          "prompt_tokens": 192572
+        }
+      }
+    },
+    "turns": {
+      "s1.1.F": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          7600,
+          1400
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.423
+      },
+      "s1.1.G": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          20635,
+          21655
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.55
+      },
+      "s1.1.J": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          7600,
+          1400
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.423
+      },
+      "s1.1.K": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          20635,
+          21655
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.55
+      },
+      "s1.1.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          4645,
+          1400
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 2.366
+      },
+      "s1.2.F": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1400,
+          7000,
+          3655
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.734
+      },
+      "s1.2.G": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1400,
+          7000,
+          3655
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.734
+      },
+      "s1.2.J": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1400,
+          7000,
+          3655
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.734
+      },
+      "s1.2.K": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1400,
+          7000,
+          3655
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.734
+      },
+      "s1.2.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          1400,
+          310,
+          9310
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 3.282
+      },
+      "s2.1.F": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          4819,
+          7600
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.389
+      },
+      "s2.1.G": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          245,
+          8755
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.404
+      },
+      "s2.1.J": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          245,
+          8755
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.288
+      },
+      "s2.1.K": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          4819,
+          7600
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.498
+      },
+      "s2.1.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          245,
+          965
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.943
+      },
+      "s2.2.F": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          6880,
+          5540,
+          3460
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.603
+      },
+      "s2.2.G": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          6880,
+          35,
+          8965
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.809
+      },
+      "s2.2.J": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          6880,
+          35,
+          8965
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.809
+      },
+      "s2.2.K": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          6880,
+          5540,
+          3460
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.603
+      },
+      "s2.2.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          45035,
+          35,
+          1115
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 2.925
+      },
+      "s3.1.F": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          2190,
+          623
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.753
+      },
+      "s3.1.G": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          2190,
+          623
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.536
+      },
+      "s3.1.J": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          2190,
+          623
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.518
+      },
+      "s3.1.K": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          2190,
+          18264
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.652
+      },
+      "s3.1.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          2040,
+          623
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.751
+      },
+      "s3.2.F": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          18740,
+          6285
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 2.42
+      },
+      "s3.2.G": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          0
+        ],
+        "nearest_ms": [
+          18740,
+          5025
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.704
+      },
+      "s3.2.J": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          0
+        ],
+        "nearest_ms": [
+          18740,
+          5025
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.704
+      },
+      "s3.2.K": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          18740,
+          6285
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 2.42
+      },
+      "s3.2.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          24020,
+          10339
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.313
+      },
+      "s4.1.F": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1810,
+          1890
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.836
+      },
+      "s4.1.G": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1810,
+          5
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.473
+      },
+      "s4.1.J": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1810,
+          5
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.593
+      },
+      "s4.1.K": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1810,
+          1890
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.343
+      },
+      "s4.1.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          2339,
+          5
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.62
+      },
+      "s4.2.F": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          2210,
+          9320,
+          2765
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.819
+      },
+      "s4.2.G": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2210,
+          195,
+          2765
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 3.714
+      },
+      "s4.2.J": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2210,
+          195,
+          2765
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 3.714
+      },
+      "s4.2.K": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          2210,
+          9320,
+          2765
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.819
+      },
+      "s4.2.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          2210,
+          195,
+          2765
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.111
+      }
+    }
+  },
+  "manifests": {
+    "course1_input": "c8895f51d193b98cd007631954cb5246113115b0ac08dc9332300ecd77c2e1ec",
+    "course1_output": "c2516c9d17a49eb4ec21754ef5a405258a419d44f9fcad1f8de16ac43ce1e8fd",
+    "course2_input": "c731d1632450216986a07d83cdb9676a1e8a406563822d4b4e8a21174ca69a14",
+    "course2_output": "57163148ed3f004ddd2e1728f12093193019d8b75c328601888116b5bde82388",
+    "freeze": "763c2cbb049fd728a1d837a0bb4fa72bfdcb94455ee741042813be0e4943fd4f",
+    "frozen": "195d7de994b44281c1c9b270b36d9907a670944502697c7c4e000626bee210f2",
+    "historical_marks": "6a4e0c1b5af38845b100af0425ec0f8c39a5335c7a51cebad39c802b7086b253",
+    "masked": "881d346b32ad25f8c29ce5ca021b178e6dfa851e77c2dd6b315291ca6fd5733a",
+    "materials": "dfb6abcd680e4774f0e2fcb104c2518e985c1726ab613739639fb8b802b9ae7f",
+    "quality": "2a48708c5f585b9be8499e53196b584623b832e1184d8093b560ad1f4abad7ed",
+    "review": "f50b2907e5fee984c4e5c372af8b9c7073c40e38e09678eef5307ab6d718a6e5"
+  },
+  "platform_usage": "UNKNOWN",
+  "trial": {
+    "cost": {
+      "calls": 70,
+      "completion_tokens": 19084,
+      "median_seconds": 1.802,
+      "peak_nano_usd": 181641288,
+      "prompt_cache_hit_tokens": 107648,
+      "prompt_cache_miss_tokens": 526982,
+      "prompt_tokens": 634630
+    },
+    "decoded": 60,
+    "scores": {
+      "A": {
+        "complete_sessions": 4,
+        "delivered": 8,
+        "frames": 8,
+        "full_scores": [
+          8,
+          8
+        ],
+        "passed": 8,
+        "probes": 0
+      },
+      "B": {
+        "complete_sessions": 0,
+        "delivered": 8,
+        "frames": 23,
+        "full_scores": [
+          2,
+          5,
+          7,
+          6
+        ],
+        "passed": 1,
+        "probes": 30,
+        "turn_median_s": 4.3015,
+        "unique_sends": {
+          "calls": 22,
+          "completion_tokens": 3876,
+          "median_seconds": 1.041,
+          "peak_nano_usd": 64025388,
+          "prompt_cache_hit_tokens": 21248,
+          "prompt_cache_miss_tokens": 197489,
+          "prompt_tokens": 218737
+        }
+      },
+      "D": {
+        "complete_sessions": 0,
+        "delivered": 8,
+        "frames": 0,
+        "full_scores": [
+          0,
+          0
+        ],
+        "passed": 0,
+        "probes": 0,
+        "turn_median_s": 2.4485,
+        "unique_sends": {
+          "calls": 8,
+          "completion_tokens": 3181,
+          "median_seconds": 2.449,
+          "peak_nano_usd": 4112244,
+          "prompt_cache_hit_tokens": 1024,
+          "prompt_cache_miss_tokens": 963,
+          "prompt_tokens": 1987
+        }
+      },
+      "N": {
+        "complete_sessions": 1,
+        "delivered": 8,
+        "frames": 23,
+        "full_scores": [
+          5,
+          6,
+          7,
+          6
+        ],
+        "passed": 4,
+        "probes": 0,
+        "turn_median_s": 3.39,
+        "unique_sends": {
+          "calls": 16,
+          "completion_tokens": 3636,
+          "median_seconds": 1.232,
+          "peak_nano_usd": 61508472,
+          "prompt_cache_hit_tokens": 19712,
+          "prompt_cache_miss_tokens": 190090,
+          "prompt_tokens": 209802
+        }
+      },
+      "R": {
+        "complete_sessions": 1,
+        "delivered": 8,
+        "frames": 8,
+        "full_scores": [
+          6,
+          6
+        ],
+        "passed": 4,
+        "probes": 0,
+        "turn_median_s": 1.9245,
+        "unique_sends": {
+          "calls": 8,
+          "completion_tokens": 2424,
+          "median_seconds": 1.925,
+          "peak_nano_usd": 11846628,
+          "prompt_cache_hit_tokens": 28288,
+          "prompt_cache_miss_tokens": 29227,
+          "prompt_tokens": 57515
+        }
+      },
+      "X": {
+        "complete_sessions": 1,
+        "delivered": 8,
+        "frames": 23,
+        "full_scores": [
+          5,
+          5
+        ],
+        "passed": 4,
+        "probes": 0,
+        "turn_median_s": 2.0265,
+        "unique_sends": {
+          "calls": 8,
+          "completion_tokens": 2926,
+          "median_seconds": 2.026,
+          "peak_nano_usd": 13838328,
+          "prompt_cache_hit_tokens": 28288,
+          "prompt_cache_miss_tokens": 33858,
+          "prompt_tokens": 62146
+        }
+      },
+      "Y": {
+        "complete_sessions": 0,
+        "delivered": 8,
+        "frames": 23,
+        "full_scores": [
+          1,
+          6
+        ],
+        "passed": 1,
+        "probes": 0,
+        "turn_median_s": 2.3484999999999996,
+        "unique_sends": {
+          "calls": 8,
+          "completion_tokens": 3041,
+          "median_seconds": 2.348,
+          "peak_nano_usd": 26310228,
+          "prompt_cache_hit_tokens": 9088,
+          "prompt_cache_miss_tokens": 75355,
+          "prompt_tokens": 84443
+        }
+      }
+    },
+    "turns": {
+      "s1.1.A": {
+        "calls": null,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": null
+      },
+      "s1.1.B": {
+        "calls": 3,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          675
+        ],
+        "passed": false,
+        "probes": 6,
+        "seconds": 4.527
+      },
+      "s1.1.D": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 0,
+        "grades": [
+          0,
+          1
+        ],
+        "nearest_ms": [],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.481
+      },
+      "s1.1.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          3090
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 4.113
+      },
+      "s1.1.R": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.381
+      },
+      "s1.1.X": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          3090
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.816
+      },
+      "s1.1.Y": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          3090
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.522
+      },
+      "s1.2.A": {
+        "calls": null,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": null
+      },
+      "s1.2.B": {
+        "calls": 3,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2770
+        ],
+        "passed": false,
+        "probes": 6,
+        "seconds": 4.289
+      },
+      "s1.2.D": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 0,
+        "grades": [
+          0,
+          1
+        ],
+        "nearest_ms": [],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.376
+      },
+      "s1.2.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2428
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 3.544
+      },
+      "s1.2.R": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.792
+      },
+      "s1.2.X": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2428
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.732
+      },
+      "s1.2.Y": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          2428
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.688
+      },
+      "s2.1.A": {
+        "calls": null,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": null
+      },
+      "s2.1.B": {
+        "calls": 3,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          1,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2590
+        ],
+        "passed": false,
+        "probes": 6,
+        "seconds": 3.593
+      },
+      "s2.1.D": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 0,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.515
+      },
+      "s2.1.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          1,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          1476
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.282
+      },
+      "s2.1.R": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          1
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.315
+      },
+      "s2.1.X": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1476
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.461
+      },
+      "s2.1.Y": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          1476
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.682
+      },
+      "s2.2.A": {
+        "calls": null,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": null
+      },
+      "s2.2.B": {
+        "calls": 3,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          6053
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 5.181
+      },
+      "s2.2.D": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 0,
+        "grades": [
+          0,
+          1
+        ],
+        "nearest_ms": [],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.078
+      },
+      "s2.2.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          9893
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 3.386
+      },
+      "s2.2.R": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          1
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.335
+      },
+      "s2.2.X": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          1
+        ],
+        "nearest_ms": [
+          9893
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.559
+      },
+      "s2.2.Y": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          9893
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.061
+      },
+      "s3.1.A": {
+        "calls": null,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": null
+      },
+      "s3.1.B": {
+        "calls": 3,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2,
+          2,
+          1
+        ],
+        "nearest_ms": [
+          500
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 4.314
+      },
+      "s3.1.D": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 0,
+        "grades": [
+          0,
+          0
+        ],
+        "nearest_ms": [],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.608
+      },
+      "s3.1.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2,
+          2,
+          1
+        ],
+        "nearest_ms": [
+          2000
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.605
+      },
+      "s3.1.R": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.546
+      },
+      "s3.1.X": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          2000
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.094
+      },
+      "s3.1.Y": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          2000
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.175
+      },
+      "s3.2.A": {
+        "calls": null,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": null
+      },
+      "s3.2.B": {
+        "calls": 3,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2380
+        ],
+        "passed": false,
+        "probes": 6,
+        "seconds": 5.489
+      },
+      "s3.2.D": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 0,
+        "grades": [
+          0,
+          0
+        ],
+        "nearest_ms": [],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.787
+      },
+      "s3.2.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          1280
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 3.258
+      },
+      "s3.2.R": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 2.25
+      },
+      "s3.2.X": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          1280
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 2.673
+      },
+      "s3.2.Y": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          1280
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.906
+      },
+      "s4.1.A": {
+        "calls": null,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": null
+      },
+      "s4.1.B": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          1,
+          1,
+          1,
+          0
+        ],
+        "nearest_ms": [
+          6845
+        ],
+        "passed": false,
+        "probes": 6,
+        "seconds": 2.628
+      },
+      "s4.1.D": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 0,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.358
+      },
+      "s4.1.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "nearest_ms": [
+          2045
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.875
+      },
+      "s4.1.R": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.057
+      },
+      "s4.1.X": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [
+          2045
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.237
+      },
+      "s4.1.Y": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 2,
+        "grades": [
+          1,
+          2
+        ],
+        "nearest_ms": [
+          2045
+        ],
+        "passed": false,
+        "probes": 0,
+        "seconds": 1.879
+      },
+      "s4.2.A": {
+        "calls": null,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": null
+      },
+      "s4.2.B": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2185
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 2.621
+      },
+      "s4.2.D": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 0,
+        "grades": [
+          1,
+          1
+        ],
+        "nearest_ms": [],
+        "passed": false,
+        "probes": 0,
+        "seconds": 2.521
+      },
+      "s4.2.N": {
+        "calls": 2,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2185
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 3.394
+      },
+      "s4.2.R": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 1,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          0
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.718
+      },
+      "s4.2.X": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2185
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.75
+      },
+      "s4.2.Y": {
+        "calls": 1,
+        "delivered": true,
+        "frames": 3,
+        "grades": [
+          2,
+          2
+        ],
+        "nearest_ms": [
+          2185
+        ],
+        "passed": true,
+        "probes": 0,
+        "seconds": 1.798
+      }
+    }
+  }
+}
