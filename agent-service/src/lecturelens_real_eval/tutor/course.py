@@ -332,8 +332,12 @@ class CourseTutor(LightTutorRuntime):
             moments=times,
             after_gap=state["searches"][0].get("after_gap", ()) if state["searches"] else (),
         )
-        if state.get("temporal"):
-            if times and len(times) < inquiry.MAX_FRAMES and len(state["steps"]) + 1 < state["call_limit"]:
+        if (
+            state.get("temporal")
+            and len(times) < inquiry.MAX_FRAMES
+            and len(state["steps"]) + 1 < state["call_limit"]
+        ):
+            if times:
                 data["nearby"] = inquiry.neighboring_times(data, times)
             data["reopen"] = {
                 f"p{ms}": ms
@@ -342,6 +346,8 @@ class CourseTutor(LightTutorRuntime):
                 for ms in prev.get("frame_times", {}).values()
                 if ms not in times
             }
+            if inquiry.refining(state):
+                data["pending_ref"] = state["steps"][-1]["pending_ref"]
         if times:
             data["observed_ms"] = times
             data["pinned_ms"] = state["visual"]["frame_ms"]
@@ -400,6 +406,12 @@ class CourseTutor(LightTutorRuntime):
 
             data = json.loads(state["messages"][-1]["content"])
             obs["times"], prior, probes = temporal.scan(data, obs["times"], read)
+        elif state["steps"] and (previous_scan := state["steps"][-1].get("probes")):
+            # Only one slot remains after a scan. A previously probed
+            # instant must still resolve to the exact same pixels.
+            for ms in obs.get("times", []):
+                if ms in previous_scan["times"]:
+                    prior.append(previous_scan["ids"][previous_scan["times"].index(ms)])
         times = [*state["observed_ms"], *obs.get("times", [])]
         searches = state["searches"].copy()
         if obs["tool"] == "find":
@@ -425,6 +437,13 @@ class CourseTutor(LightTutorRuntime):
         )
         if probes:
             record["probes"] = probes
+            if len(probes["anchors"]) == inquiry.MAX_FRAMES:
+                # The model requested a third observation. Let it revise that
+                # choice after seeing the endpoints, within the original cap.
+                middle = probes["anchors"][1]
+                record["pending_ref"] = next(
+                    ref for ref, start, end, _ in data["speech"] if (start + end) // 2 == middle
+                )
         fresh = {
             k: state[k]
             for k in (

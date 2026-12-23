@@ -407,3 +407,44 @@ def test_followup_can_resolve_subtitle_interior_but_not_arbitrary_time(lab, monk
     assert context["nearby"] == {"before_e101": 250, "after_e101": 750}
     assert "nearby" not in json.loads(calls[0]["messages"][1]["content"])
     assert inquiry.neighboring_times({"speech": [["a", 0, 1, ""]]}, [0]) == {}
+
+
+def test_model_can_replace_deferred_middle_after_seeing_endpoints(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"refs": ["e103", "e101", "e102"]}, {"refs": ["e104"]}, answer("f3500"))
+    ask(lab, find_frames=True)
+    turn = execute(lab)
+    assert turn["status"] == "completed"
+    assert turn["observed_ms"] == [500, 2500, 3500]
+    assert json.loads(calls[1]["messages"][1]["content"][0]["text"])["pending_ref"] == "e102"
+    assert [t["function"]["name"] for t in calls[1]["tools"]] == ["look"]
+    assert "tools" not in calls[2]
+
+
+def test_two_call_budget_inspects_all_requested_anchors_directly(lab, monkeypatch):
+    lab[0].daily_calls = 2
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"refs": ["e103", "e101", "e102"]}, answer("f1500"))
+    ask(lab, find_frames=True)
+    turn = execute(lab)
+    assert turn["observed_ms"] == [500, 1500, 2500]
+    assert "tools" not in calls[1] and turn["status"] == "completed"
+
+
+def test_deferred_frame_still_bound_to_original_probe(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"refs": ["e101", "e102", "e103"]}, {"refs": ["e102"]})
+    ask(lab, find_frames=True)
+    cid = lab[0].candidates()[0]["turn_id"]
+    assert lab[2].generation_step(cid)
+    assert lab[2].generation_step(cid)
+
+    def changed(*args, **kwargs):
+        rows, images = screencast(*args, **kwargs)
+        assert rows[-1]["start_ms"] == 1500
+        rows[-1]["evidence_id"] = "b" * 64
+        return rows, images
+
+    monkeypatch.setattr(course, "read_frames", changed)
+    assert execute(lab)["error_code"] == "TUTOR_CITATION_MISMATCH"
+    assert len(calls) == 2
