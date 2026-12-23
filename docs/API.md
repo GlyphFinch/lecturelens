@@ -1568,7 +1568,7 @@ rating 严格为 Again/Hard/Good/Easy；客户端不提交时间。重复 key �
 
 | 请求 | 用途 |
 | --- | --- |
-| `POST {session}/investigation-turns` | 个人连接返回 `investigation_calls` 时可用。发送 `client_turn_id, text, socratic, visual_revision, frame_ms, find_frames`。无图传空数组和 false。仅 true 允许另选图。整课范围，不兼容选区、仅画面、计划、播放位置或片段限制。返回轮次的 `investigate` 标记此次授权，`checks` 按序提供取图时间、补读数量或核算步骤。逐次占用对话及每日额度。[查证机制](ll2/p4.md) |
+| `POST {session}/investigation-turns` | 个人连接返回 `investigation_calls` 时可用。发送 `client_turn_id, text, socratic, visual_revision, frame_ms, find_frames`。无图传空数组和 false。仅 true 允许另选图。整课范围，不兼容选区、仅画面、计划、播放位置或片段限制。返回轮次的 `investigate` 标记此次授权，`checks` 按序提供取图时间、补读数量或核算步骤。逐次占用对话及每日额度。[查证机制](ll2/p41.md) |
 | `POST {session}/visual-turns`、`{session}/frames-only-turns`、`{session}/region-turns` | 分别按图文、仅画面或画面选区发问。仅画面和选区不带字幕和历史。 |
 | `POST {base}/frame-preview`、`POST {base}/frame-search`，`GET {base}/filmstrip` | 预览、查找候选时刻、浏览画面。 |
 | `GET {base}/frames/{id}?revision=…&at=…` | 重新校验出处，取相应时间的图像。需要登录，地址本身不构成授权。 |
