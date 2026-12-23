@@ -173,3 +173,53 @@ def test_restrictions_cannot_be_combined_with_investigation():
                 investigate=True,
                 **fields,
             )
+
+
+def test_authorized_search_must_observe_before_teaching(lab):
+    calls = scripted(lab, answer(label(1, 0)))
+    ask(lab, find_frames=True)
+    assert execute(lab)["error_code"] == "TUTOR_FRAME_NOT_CITED"
+    assert len(calls) == 1
+
+
+def test_followup_can_challenge_a_claim_without_sending_any_pixels(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", still("a" * 64))
+    calls = scripted(lab, {"look": ["e101"]}, answer("f500"))
+    ask(lab, find_frames=True)
+    assert execute(lab)["status"] == "completed"
+    assert len(calls) == 2
+    lab[0].transport = httpx.MockTransport(lab[1].wire)
+    command(lab, "TURN", client_turn_id="r", text="Clarify.")
+    result = execute(lab)
+    assert result["status"] == "completed"
+    previous = lab[1].requests[0]["dialogue"][0]
+    assert previous["earlier_claim"] == {"image_times_ms": [500], "text": "Check the boundary here."}
+    assert previous["answer"] == [{"text": "", "sources": []}]
+    assert previous["previous_images_in_order"] == [None]
+
+
+def test_unknown_second_result_is_not_dispatched_again(lab):
+    def disconnect():
+        raise httpx.ReadError("offline simulated loss")
+
+    calls = scripted(lab, {"compute": "2+3"}, disconnect)
+    ask(lab)
+    first = execute(lab)
+    assert first["status"] == "failed" and len(calls) == 2
+    assert ask(lab)["replayed"]
+    assert command(lab, "GET")["personal"]["unsettled"]
+    with lab[0].connect() as conn:
+        rows = conn.execute("SELECT received_at FROM tutor_personal_call ORDER BY call_no").fetchall()
+        assert rows[0]["received_at"] and not rows[1]["received_at"]
+    assert not lab[0].candidates()
+
+
+def test_find_expands_only_matching_omitted_originals(lab):
+    auth = lab[1]
+    rows = auth.rows
+    selected = [rows[0], rows[-1]]
+    obs = {"tool": "find", "term": "Step 25"}
+    expanded = inquiry.expand(selected, rows, obs)
+    assert rows[25] in expanded and expanded[0] == rows[0] and expanded[-1] == rows[-1]
+    assert obs["added"] == len(expanded) - len(selected)
+    assert inquiry.expand(selected, rows, {"term": "no such activity"}) == selected

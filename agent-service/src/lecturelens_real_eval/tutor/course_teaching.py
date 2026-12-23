@@ -241,6 +241,11 @@ def conversation(data, turn):
         blocks.append("Derived rows are navigation aids only. Verify against speech.")
     if history:
         blocks.append(_HISTORY)
+        if any("earlier_claim" in item for item in history):
+            blocks.append(
+                "earlier_claim records what you said about previous pictures. Use it to resolve "
+                "questions about your answer only. The old numbering and pixels are not evidence."
+            )
         if any("previous_prompt" in item for item in history):
             blocks.append(
                 "previous_prompt is the question the learner was responding to. Its images are unavailable. "

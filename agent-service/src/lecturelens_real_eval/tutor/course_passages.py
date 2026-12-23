@@ -145,6 +145,23 @@ def _exchange(previous, links, sources, moments):
             result["previous_to_current"] = [
                 moments.index(ms) + 1 if ms in reselected else None for ms in order
             ]
+    # A student may challenge an investigation without attaching its pictures.
+    # Preserve the published claim separately from evidence and from this
+    # turn's image numbering. Never copy a crop or an imported exchange.
+    if (
+        previous.get("investigated")
+        and previous.get("outcome") == "answered"
+        and not previous.get("frames_only")
+        and not previous.get("selected_exchange")
+        and visual_ids
+        and visual_ids.issubset(frames)
+        and order
+        and not stable
+    ):
+        result["earlier_claim"] = {
+            "image_times_ms": order,
+            "text": re.sub(r"\[[a-f0-9]{64}\]", "", answer).strip(),
+        }
     if previous.get("outcome") == "socratic_prompt":
         result["self_check"] = True
         # Preserve what the tutor asked a learner to do, not the prior

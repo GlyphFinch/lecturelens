@@ -82,7 +82,7 @@ class CourseTutor(LightTutorRuntime):
         # An abandoned or failed draft must never silently decide future assumptions.
         rows = conn.execute(
             """SELECT learner_text, answer, outcome, anchor_ms, citations, checkpoint->'observed_ms' AS images,
-                      checkpoint->'visual'->'frames_only' AS frames_only
+                      checkpoint->'visual'->'frames_only' AS frames_only, checkpoint->'investigate' AS investigated
                FROM tutor_turn
                WHERE session_id=%s AND ordinal<%s AND status='completed'
                  AND checkpoint->>'guided' IS NULL ORDER BY ordinal""",
@@ -336,7 +336,7 @@ class CourseTutor(LightTutorRuntime):
             data["pinned_ms"] = state["visual"]["frame_ms"]
         # A first text-only lookup can cheaply choose an inspection. Once
         # pixels or a calculation arrive, reason about them before teaching.
-        locate = (state["visual"] or {}).get("find_frames") and not times and not state["steps"]
+        locate = inquiry.locating(state)
         return {
             **state,
             "phase": "prepared",
