@@ -533,16 +533,21 @@ def test_broad_first_read_then_distant_windows_with_local_addresses(lab, monkeyp
 
     lab[1].rows = [line(i, f"Scene {i} " + "spoken material " * 5 + "ends.") for i in range(900)]
     monkeypatch.setattr(course, "read_frames", screencast)
-    calls = scripted(lab, {"look": ["e102", "e10452", "e10899"]}, answer("f898500"))
+    calls = scripted(lab, {"look": ["e102", "e10452", "e10899"]}, {"look": ["e10453"]}, answer("f898500"))
     ask(lab, find_frames=True)
     turn = execute(lab)
     assert turn["status"] == "completed", turn.get("error_code")
-    assert turn["observed_ms"] == [1500, 451500, 898500]
-    assert len(calls) == 2
+    assert turn["observed_ms"] == [1500, 898500, 452500]
+    assert len(calls) == 3
+    detail = json.loads(calls[1]["messages"][1]["content"][0]["text"])
+    assert detail["pending_ref"] == "e10452"
+    assert any(x[0] == "e10453" for x in detail["speech"])
+    assert len(detail["after_gap"]) == 2
+    assert "Scene 200 " not in str(detail["speech"])
     initial = json.loads(calls[0]["messages"][1]["content"])
     assert initial["coverage"] == "transcript" and initial["grouped"]
     assert "Scene 0 " in initial["speech"][0][-1] and "Scene 899 " in initial["speech"][-1][-1]
-    data = json.loads(calls[1]["messages"][1]["content"][0]["text"])
+    data = json.loads(calls[2]["messages"][1]["content"][0]["text"])
     assert data["coverage"] == "windows" and len(data["after_gap"]) == 2
     assert all(data["overlapping_speech"].values())
     assert "Scene 200 " not in str(data["speech"])
@@ -578,3 +583,20 @@ def test_locator_rejects_unlisted_group_member(lab, monkeypatch):
     ask(lab, find_frames=True)
     assert execute(lab)["error_code"] == "TUTOR_CITATION_MISMATCH"
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("missing", [[], ["Can we verify this?"], None])
+def test_empty_point_missing_only_on_new_inquiry(lab, monkeypatch, missing):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    value = answer("f500")
+    value["points"][0]["missing"] = missing
+    with pytest.raises(StudyError, match="TUTOR_PROTOCOL_FAILURE"):
+        course.checked_text(json.dumps(value), [], {"ordinal": 1}, protocol="inquiry-json-v2")
+    calls = scripted(lab, {"look": ["e101"]}, value)
+    ask(lab, find_frames=True)
+    turn = execute(lab)
+    assert len(calls) == 2
+    if missing == []:
+        assert turn["status"] == "completed"
+    else:
+        assert turn["error_code"] == "TUTOR_PROTOCOL_FAILURE"

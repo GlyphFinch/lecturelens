@@ -356,8 +356,12 @@ class CourseTutor(LightTutorRuntime):
                 if ms not in times
             }
             if index.get("map"):
-                if not times or inquiry.refining(state):
+                if not times:
                     course_map.compact(data)
+                elif inquiry.refining(state):
+                    step = state["steps"][-1]
+                    anchors = step["probes"]["anchors"] if "probes" in step else step["anchors"]
+                    course_map.refine(data, [*anchors, *times])
                 if index.get("screen_hash"):
                     occupied = set(times).union(data["reopen"].values())
                     data["captures"] = {
@@ -413,7 +417,18 @@ class CourseTutor(LightTutorRuntime):
         speech = [r for r in rows if r["source_type"] != "FRAME"]
         prior = [r["evidence_id"] for r in rows if r["source_type"] == "FRAME"]
         probes = None
-        if (
+        separate = (
+            obs.get("exact") == "separate"
+            and inquiry.locating(state)
+            and len(obs["times"]) == inquiry.MAX_FRAMES
+            and len(state["steps"]) + 2 < state["call_limit"]
+        )
+        if separate:
+            # Preserve both distant endpoints without moving either across
+            # a cut. Do not spend the last slot until the model sees them.
+            anchors = obs["times"]
+            obs["times"] = [anchors[0], anchors[-1]]
+        elif (
             state.get("temporal")
             and inquiry.locating(state)
             and len(obs.get("times", [])) >= 2
@@ -440,7 +455,7 @@ class CourseTutor(LightTutorRuntime):
         mapping = searches and searches[0].get("map")
         # A pending middle address belongs to the current map. Keep its
         # alphabet stable until the model confirms or replaces it.
-        defer = probes and len(probes["anchors"]) == inquiry.MAX_FRAMES
+        defer = separate or (probes and len(probes["anchors"]) == inquiry.MAX_FRAMES)
         if obs["tool"] == "find" or (mapping and obs["tool"] == "look" and not defer):
             screens = {} if mapping and searches[0].get("screen_hash") else None
             full = timeline(self.search_authority, session, screens=screens)
@@ -473,13 +488,14 @@ class CourseTutor(LightTutorRuntime):
         )
         if probes:
             record["probes"] = probes
-            if len(probes["anchors"]) == inquiry.MAX_FRAMES:
-                # The model requested a third observation. Let it revise that
-                # choice after seeing the endpoints, within the original cap.
-                middle = probes["anchors"][1]
-                record["pending_ref"] = next(
-                    ref for ref, start, end, _ in data["speech"] if (start + end) // 2 == middle
-                )
+        if separate:
+            record["anchors"] = anchors
+        if defer:
+            middle = (anchors if separate else probes["anchors"])[1]
+            speech_map = json.loads(state["messages"][-1]["content"])["speech"]
+            record["pending_ref"] = next(
+                ref for ref, start, end, _ in speech_map if (start + end) // 2 == middle
+            )
         fresh = {
             k: state[k]
             for k in (

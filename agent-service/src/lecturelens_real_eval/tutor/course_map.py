@@ -101,3 +101,29 @@ def reading(rows, times, focus, history, ordinal):
     left = _neighborhoods(anchors, costs, selected, share)
     _neighborhoods([*anchors, *prior], costs, selected, TRANSCRIPT_BYTES - share + left)
     return [rows[i] for i in sorted(selected)]
+
+
+def refine(data, anchors):
+    """Expose the original address space around each proposed screen.
+
+    Keep the ordinal labels of the full selection. Re-numbering a narrowed
+    window here would change the pending choice after a crash or replay.
+    """
+    rows = data["speech"]
+    costs = [len(encode(row).encode()) + 1 for row in rows]
+    centers = [
+        min(range(len(rows)), key=lambda i: abs((rows[i][1] + rows[i][2]) // 2 - ms)) for ms in anchors
+    ]
+    selected = set(centers)
+    # Spend one local reading window on verification, not another map.
+    _neighborhoods(centers, costs, selected, FRAME_WINDOW_BYTES - sum(costs[i] for i in selected))
+    original = set(data.get("after_gap", ()))
+    data["speech"] = [row for i, row in enumerate(rows) if i in selected]
+    data["after_gap"] = [
+        row[0]
+        for i, row in enumerate(rows)
+        if i in selected and (row[0] in original or (i and i - 1 not in selected))
+    ]
+    if len(selected) < len(rows):
+        data["coverage"] = "windows"
+    data.pop("term_refs", None)

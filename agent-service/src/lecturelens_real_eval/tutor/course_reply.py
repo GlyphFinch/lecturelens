@@ -23,12 +23,12 @@ SCREEN_CHECK = "screen-check-json-v3"
 _SCREEN_CHECKS = ("screen-check-json-v1", "screen-check-json-v2", SCREEN_CHECK)
 _SCREEN_ANSWERS = ("screen-json-v1", "screen-json-v2", SCREEN_ANSWER)
 SCREEN_FORMATS = (*_SCREEN_ANSWERS, *_SCREEN_CHECKS)
-INQUIRY_ANSWER = "inquiry-json-v2"
-INQUIRY_CHECK = "inquiry-check-json-v2"
-_INQUIRY_ANSWERS = ("inquiry-json-v1", INQUIRY_ANSWER)
-_INQUIRY_CHECKS = ("inquiry-check-json-v1", INQUIRY_CHECK)
+INQUIRY_ANSWER = "inquiry-json-v3"
+INQUIRY_CHECK = "inquiry-check-json-v3"
+_INQUIRY_ANSWERS = ("inquiry-json-v1", "inquiry-json-v2", INQUIRY_ANSWER)
+_INQUIRY_CHECKS = ("inquiry-check-json-v1", "inquiry-check-json-v2", INQUIRY_CHECK)
 INQUIRY_FORMATS = (*_INQUIRY_ANSWERS, *_INQUIRY_CHECKS)
-_CURRENT_JSON = (SCREEN_ANSWER, SCREEN_CHECK, INQUIRY_ANSWER, INQUIRY_CHECK)
+_CURRENT_JSON = (SCREEN_ANSWER, SCREEN_CHECK, *_INQUIRY_ANSWERS[1:], *_INQUIRY_CHECKS[1:])
 _JSON_FORMATS = (*SCREEN_FORMATS, *INQUIRY_FORMATS)
 SCREEN_PROTOCOL = "screen-speech-v1"
 PREVIOUS = "passages-v1"
@@ -289,7 +289,17 @@ class ScreenAnswerWithSpeech(Contract):
     missing: list[str] = Field(default_factory=list)
 
 
-def _screen_points(content, *, separate_speech, local_union):
+class InquiryPoint(ScreenPointWithSpeech):
+    # Flash sometimes emits an explicit empty list on every point. Only
+    # the answer-level field can declare an unsupported subquestion.
+    missing: list[str] = Field(default_factory=list, max_length=0)
+
+
+class InquiryAnswer(ScreenAnswerWithSpeech):
+    points: list[InquiryPoint] = Field(min_length=1)
+
+
+def _screen_points(content, *, separate_speech, local_union, inquiry=False):
     # Keep the source channel separate. Never parse model prose as extra
     # permissions to cite a frame, even when it resembles an old header.
     try:
@@ -297,7 +307,7 @@ def _screen_points(content, *, separate_speech, local_union):
         if value in ({"status": "UNSUPPORTED"}, {"status": "NEED_DIALOGUE"}):
             return value["status"]
         schema = ScreenAnswerWithSpeech if separate_speech is not None else ScreenAnswer
-        answer = schema.model_validate(value)
+        answer = (InquiryAnswer if inquiry else schema).model_validate(value)
     except (ValueError, RecursionError) as exc:
         raise StudyError("TUTOR_PROTOCOL_FAILURE") from exc
     items = []
@@ -337,7 +347,12 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
         spoken = None
         if protocol not in ("screen-json-v1", "screen-check-json-v1"):
             spoken = {ref for ref, unit in allowed.items() if unit.source == "SUBTITLE"}
-        result = _screen_points(content, separate_speech=spoken, local_union=protocol in _CURRENT_JSON)
+        result = _screen_points(
+            content,
+            separate_speech=spoken,
+            local_union=protocol in _CURRENT_JSON,
+            inquiry=protocol in (INQUIRY_ANSWER, INQUIRY_CHECK),
+        )
         if isinstance(result, str):
             content = result
         else:
