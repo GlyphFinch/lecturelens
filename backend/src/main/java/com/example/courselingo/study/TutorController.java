@@ -112,6 +112,21 @@ public class TutorController {
                 body.anchor_ms(), body.passage_revision());
     }
 
+    // Separate path makes consent to extra calls explicit. Automatic image
+    // access is independent, even when the learner asks for verification.
+    @PostMapping("/sessions/{sessionId}/investigation-turns")
+    public ApiResponse<JsonNode> investigate(@PathVariable String taskId, @PathVariable String sessionId,
+            @RequestHeader(value="Authorization", required=false) String auth, @RequestBody VisualTurn body) {
+        if (body.visual_revision() == null || body.visual_revision() < 0 || body.find_frames() == null
+                || body.frame_ms() == null || !TutorFrames.validPositions(body.frame_ms()))
+            throw new BusinessException(ErrorCode.COMMON_BAD_REQUEST);
+        var fields = turnFields(new Turn(body.client_turn_id(), body.text(), body.socratic()));
+        fields.put("investigate", true);
+        fields.put("frame_ms", body.frame_ms());
+        fields.put("find_frames", body.find_frames());
+        return invoke(taskId, auth, "TURN", sessionId, fields, body.visual_revision());
+    }
+
     // An older gateway must never convert a request about an image into a text-only turn.
     @PostMapping("/sessions/{sessionId}/visual-turns")
     public ApiResponse<JsonNode> visualTurn(@PathVariable String taskId, @PathVariable String sessionId,

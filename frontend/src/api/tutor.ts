@@ -12,6 +12,9 @@ export interface TutorSession {
   model_calls: number; max_calls: number; max_turns?: number; engine?: "p8" | "light";
 }
 export interface TutorTurn {
+  investigate?: boolean;
+  checks?: Array<{ tool: "look"; times: number[] } | { tool: "find"; added: number }
+    | { tool: "compute"; expression?: string; value?: number }>;
   anchor_ms?: number | null;
   passage_only?: boolean;
   frame_ms?: number[];
@@ -61,6 +64,7 @@ export interface TutorPractice {
 export type TutorProviderMode = "deepseek-flash" | "mock-http" | "personal-flash";
 export interface PersonalTutor {
   max_frames?: number;
+  investigation_calls?: number;
   configured: boolean;
   remaining: number;
   unsettled: boolean;
@@ -112,13 +116,21 @@ export async function getTutorSession(taskId: string, sessionId: string): Promis
 export async function submitTutorTurn(taskId: string, sessionId: string, turn: {
   client_turn_id: string; text: string; socratic: boolean; anchor_ms?: number; passage_revision?: number;
   frame_ms?: number[]; find_frames?: boolean; visual_revision?: number; frames_only?: boolean;
-  frame_crop?: FrameCrop; guidance?: Guidance;
+  frame_crop?: FrameCrop; guidance?: Guidance; investigation_revision?: number;
 }): Promise<TutorView> {
   // An older gateway must fail closed instead of silently adding speech or history.
   if (turn.frames_only && (turn.visual_revision === undefined || turn.guidance || turn.anchor_ms !== undefined ||
     turn.passage_revision !== undefined || !(turn.frame_ms?.length || turn.find_frames))) throw Error("Invalid frame scope");
   if (turn.frame_crop !== undefined && (!turn.frames_only || turn.find_frames !== false ||
     !validCrop(turn.frame_crop, turn.frame_ms))) throw Error("Invalid region scope");
+  if (turn.investigation_revision !== undefined) {
+    if (turn.guidance || turn.frames_only || turn.frame_crop || turn.passage_revision !== undefined ||
+        turn.anchor_ms !== undefined || (turn.visual_revision !== undefined && turn.visual_revision !== turn.investigation_revision))
+      throw Error("Invalid investigation scope");
+    const { client_turn_id, text, socratic, frame_ms = [], find_frames = false, investigation_revision } = turn;
+    return (await http.post<ApiResponse<TutorView>>(base(taskId) + "/" + encodeURIComponent(sessionId) + "/investigation-turns",
+      { client_turn_id, text, socratic, frame_ms, find_frames, visual_revision: investigation_revision }, { headers: authHeader() })).data.data;
+  }
   if (turn.guidance) {
     const { client_turn_id, text, guidance: { topic_id, expected_version, revision } } = turn;
     // Older gateways cannot discard a new restriction and fall back to sending the saved answer.

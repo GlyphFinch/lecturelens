@@ -5,7 +5,7 @@ from psycopg.types.json import Jsonb
 from lecturelens_agent.study.errors import StudyError
 from lecturelens_agent.study.models import Bindings
 
-from . import learning
+from . import inquiry, learning
 from .contracts import MAX_FRAMES
 from .course_sections import sections
 from .flash_provider import MODEL, RATES, FlashProvider, digest
@@ -21,12 +21,25 @@ CREATE TABLE IF NOT EXISTS tutor_personal_call (
  response_sha256 text, fingerprint text, usage jsonb, peak_nano_usd bigint,
  error_code text
 );
+-- The historical single request is step 1. Upgrade under initialize's
+-- advisory lock, preserving every prior debit, including unresolved sends.
+DO $migration$
+BEGIN
+ IF NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid='tutor_personal_call'::regclass
+                AND attname='call_no' AND NOT attisdropped) THEN
+   ALTER TABLE tutor_personal_call ADD COLUMN call_no integer NOT NULL DEFAULT 1 CHECK (call_no > 0),
+     DROP CONSTRAINT tutor_personal_call_pkey, ADD PRIMARY KEY (turn_id,call_no),
+     ADD UNIQUE (turn_id,request_sha256);
+ END IF;
+END $migration$;
 CREATE INDEX IF NOT EXISTS tutor_personal_by_owner ON tutor_personal_call(owner_id, reserved_at);
 CREATE INDEX IF NOT EXISTS tutor_personal_pending ON tutor_personal_call(owner_id) WHERE received_at IS NULL;
 """
 
 
 class PersonalStore(TutorStore):
+    supports_investigation = True
+
     def __init__(self, dsn, registry, daily_calls, *, transport=None):
         super().__init__(dsn, engine="light", experiment="personal-course-v1")
         if daily_calls < 1:
@@ -113,6 +126,7 @@ class PersonalStore(TutorStore):
                 "configured": configured,
                 **allowance,
                 "max_frames": MAX_FRAMES,
+                "investigation_calls": inquiry.MAX_CALLS,
             },
         }
 
@@ -194,7 +208,11 @@ class PersonalStore(TutorStore):
             # Reject a stale selection before consuming a conversation turn.
             # The worker still resolves the immutable source again at dispatch.
             learning.coaching_context(conn, scope, guided)
-        return {"phase": "ready", "binding": binding, "visual": command.visual, "guided": guided}
+        state = {"phase": "ready", "binding": binding, "visual": command.visual, "guided": guided}
+        if command.investigate:
+            state["investigate"] = True
+            state["call_limit"] = min(self.allowance(conn, command.owner_id)["remaining"], inquiry.MAX_CALLS)
+        return state
 
     def purge_deleted(self):
         super().purge_deleted()
@@ -226,8 +244,8 @@ class PersonalStore(TutorStore):
         if not allowance["remaining"]:
             raise StudyError("TUTOR_DAILY_LIMIT")
         conn.execute(
-            "INSERT INTO tutor_personal_call(turn_id,owner_id,request_sha256) VALUES(%s,%s,%s)",
-            (turn["turn_id"], owner, request_sha),
+            "INSERT INTO tutor_personal_call(turn_id,owner_id,request_sha256,call_no) VALUES(%s,%s,%s,%s)",
+            (turn["turn_id"], owner, request_sha, turn["model_calls"] + 1),
         )
 
     def dispatch(self, turn_id, state, body, timeout):
@@ -306,6 +324,9 @@ class PersonalStore(TutorStore):
     @staticmethod
     def public_turn(row):
         turn = TutorStore.public_turn(row)
+        if row["checkpoint"].get("investigate"):
+            turn["investigate"] = True
+            turn["checks"] = inquiry.public_checks(row)
         if guided := row["checkpoint"].get("guided"):
             turn.update(
                 guided=guided,

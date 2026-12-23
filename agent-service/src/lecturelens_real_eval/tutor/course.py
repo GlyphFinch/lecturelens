@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 from lecturelens_agent.study.errors import StudyError
 
+from . import inquiry
 from .coaching import COACH, COACHING_VERSION, checked_guidance, coaching_request
 from .course_answer import checked_answer
 from .course_context import (
@@ -17,6 +18,7 @@ from .course_context import (
     encode,
     fallback_ids,
     related_speech,
+    stated_times,
     timeline,
 )
 from .course_frames import IMAGE_TOKENS, model_input, read_frames, select_frames
@@ -24,6 +26,8 @@ from .course_navigation import course_queries, screen_search
 from .course_passages import lesson_data
 from .course_reply import (
     CHECK_PROTOCOL,
+    INQUIRY_ANSWER,
+    INQUIRY_CHECK,
     POINT_PROTOCOLS,
     PREVIOUS,
     PROTOCOL,
@@ -214,13 +218,42 @@ class CourseTutor(LightTutorRuntime):
                 rows, at, searches, timeline_hash, coverage = [], None, [], None, "frames"
             else:
                 rows, at, searches, timeline_hash, coverage = self.select(session, turn, history)
-            times = select_frames(
-                visual, rows, turn["learner_text"], history, searches, self.search_authority, session
-            )
+            if turn["checkpoint"].get("investigate") and rows:
+                # Pins and explicit timestamps are binding. The agent can add
+                # frames only with separate automatic search consent.
+                times = list((visual or {}).get("frame_ms", []))
+                if visual and visual["find_frames"]:
+                    times = list(dict.fromkeys([*times, *stated_times(turn["learner_text"])]))
+                if len(times) > inquiry.MAX_FRAMES:
+                    raise StudyError("TUTOR_FRAME_LIMIT")
+            else:
+                times = select_frames(
+                    visual, rows, turn["learner_text"], history, searches, self.search_authority, session
+                )
             if frames_only:
                 # Speech may locate a frame locally, never cross this boundary
                 # or become selectable evidence for the model's response.
                 rows, at, coverage = [], None, "frames"
+        if turn["checkpoint"].get("investigate"):
+            limit = min(turn["checkpoint"]["call_limit"], session["max_calls"] - session["model_calls"])
+            if limit < 2:
+                raise StudyError("TUTOR_INVESTIGATION_BUDGET")
+            state = dict(
+                investigate=True,
+                visual=visual,
+                steps=[],
+                call_limit=limit,
+                searches=searches,
+                coverage=coverage,
+                timeline_hash=timeline_hash,
+                binding=turn["checkpoint"]["binding"],
+                observed_ms=times,
+                focus=at,
+                frame_ids=[],
+                region=None,
+                guided=None,
+            )
+            return self.inquiry_step(state, turn, history, rows)
         data = (
             course_data(rows, turn, at, coverage)
             if guided
@@ -286,6 +319,104 @@ class CourseTutor(LightTutorRuntime):
             + len(times) * IMAGE_TOKENS,
         }
 
+    @staticmethod
+    def inquiry_step(state, turn, history, speech):
+        times = state["observed_ms"]
+        data = lesson_data(
+            speech,
+            turn,
+            history,
+            state["focus"],
+            state["coverage"],
+            moments=times,
+            after_gap=state["searches"][0].get("after_gap", ()) if state["searches"] else (),
+        )
+        if times:
+            data["observed_ms"] = times
+            data["pinned_ms"] = state["visual"]["frame_ms"]
+        # A first text-only lookup can cheaply choose an inspection. Once
+        # pixels or a calculation arrive, reason about them before teaching.
+        locate = (state["visual"] or {}).get("find_frames") and not times and not state["steps"]
+        return {
+            **state,
+            "phase": "prepared",
+            "reason": not locate,
+            "messages": inquiry.messages(state, data),
+            "abstention": LIGHT_ABSTENTION,
+            "lesson_protocol": INQUIRY_CHECK if turn["socratic"] else INQUIRY_ANSWER,
+            "screen_layout": "single" if len(times) == 1 else "diagram",
+            "calculation": data.get("calculation"),
+            "reference_check": data.get("reference_check"),
+            "prior_frames": {
+                eid: ms for prev in history for eid, ms in prev.get("frame_times", {}).items() if ms in times
+            },
+            "evidence": speech,
+            "selected": [e["evidence_id"] for e in speech],
+        }
+
+    def previous_calls(self, state):
+        if not state.get("investigate"):
+            return 0
+        count = len(state["steps"])
+        if not count < state["call_limit"] <= inquiry.MAX_CALLS:
+            raise StudyError("TUTOR_INVESTIGATION_BUDGET")
+        return count
+
+    def next_generation(self, session, turn, state, history):
+        if not state.get("investigate") or not (obs := inquiry.action(state, turn)):
+            return None
+        self.guard(session, turn)
+        if turn["model_calls"] != self.previous_calls(state) + 1:
+            raise StudyError("TUTOR_UNKNOWN_MODEL_OUTCOME")
+        rows = self.unchanged(session, state)
+        speech = [r for r in rows if r["source_type"] != "FRAME"]
+        prior = [r["evidence_id"] for r in rows if r["source_type"] == "FRAME"]
+        times = [*state["observed_ms"], *obs.get("times", [])]
+        searches = state["searches"].copy()
+        if obs["tool"] == "find":
+            full = timeline(self.search_authority, session)
+            if not full or digest_rows(full) != state["timeline_hash"]:
+                raise StudyError("COURSE_UNAVAILABLE_OR_CHANGED")
+            speech = inquiry.expand(speech, full, obs)
+            included = {r["evidence_id"] for r in speech}
+            gaps = [
+                b["evidence_id"]
+                for a, b in pairwise(full)
+                if a["evidence_id"] not in included and b["evidence_id"] in included
+            ]
+            searches[0] = {**searches[0], "included": len(speech), "after_gap": gaps}
+        # Retain the decision and immutable observation bindings, not image
+        # bytes, provider reasoning, or a second copy of the transcript.
+        record = dict(
+            request_sha=state["request_sha"],
+            response=state["response"],
+            observation=obs,
+            selected=state["selected"],
+            reason=state["reason"],
+        )
+        fresh = {
+            k: state[k]
+            for k in (
+                "investigate",
+                "call_limit",
+                "binding",
+                "coverage",
+                "timeline_hash",
+                "focus",
+                "visual",
+                "region",
+                "guided",
+            )
+        }
+        fresh.update(
+            steps=[*state["steps"], record],
+            observed_ms=times,
+            frame_ids=[],
+            inspected=prior,
+            searches=[*searches, obs],
+        )
+        return self.inquiry_step(fresh, turn, history, speech)
+
     def verify_text(self, session, state):
         speech = [e for e in state["evidence"] if e["source_type"] != "FRAME"]
         ids = [e["evidence_id"] for e in speech]
@@ -322,6 +453,11 @@ class CourseTutor(LightTutorRuntime):
             frames, images = read_frames(
                 self.search_authority, session, times, expected_ids=state.get("frame_ids")
             )
+            if (
+                state.get("inspected")
+                and [f["evidence_id"] for f in frames[: len(state["inspected"])]] != state["inspected"]
+            ):
+                raise StudyError("TUTOR_CITATION_MISMATCH")
             observed = {frame["evidence_id"]: frame["start_ms"] for frame in frames}
             if any(observed.get(eid) != ms for eid, ms in state.get("prior_frames", {}).items()):
                 raise StudyError("TUTOR_CITATION_MISMATCH")
@@ -376,23 +512,30 @@ class CourseTutor(LightTutorRuntime):
             messages = [system, {**user, "content": encode(data)}]
         protocol = state.get("lesson_protocol")
         hues = []
-        body, image_bytes = model_input(
-            messages,
-            images,
-            lesson_text=(bool(guided) and state.get("adaptive_version") not in (3, 4))
-            or (protocol in TEXT_PROTOCOLS and protocol not in SCREEN_FORMATS),
-            screen_json=protocol in SCREEN_FORMATS,
-            mark_images=protocol in TEXT_PROTOCOLS and protocol != PREVIOUS,
-            method_images=bool(guided),
-            layout=state.get("screen_layout", False),
-            question_after_images=state.get("question_after_images", False),
-            region=state.get("region"),
-            fill_hues=hues,
-            reason=state.get("reason", False),
-            compare_detail=state.get("compare_detail", False),
-        )
-        if hues:
-            state["fill_hues"] = hues
+        if state.get("investigate"):
+            if images:
+                messages, image_bytes = inquiry.multimodal(messages, images, state["observed_ms"])
+            else:
+                image_bytes = 0
+            body = payload(messages, structured=True, reason=state["reason"])
+        else:
+            body, image_bytes = model_input(
+                messages,
+                images,
+                lesson_text=(bool(guided) and state.get("adaptive_version") not in (3, 4))
+                or (protocol in TEXT_PROTOCOLS and protocol not in SCREEN_FORMATS),
+                screen_json=protocol in SCREEN_FORMATS,
+                mark_images=protocol in TEXT_PROTOCOLS and protocol != PREVIOUS,
+                method_images=bool(guided),
+                layout=state.get("screen_layout", False),
+                question_after_images=state.get("question_after_images", False),
+                region=state.get("region"),
+                fill_hues=hues,
+                reason=state.get("reason", False),
+                compare_detail=state.get("compare_detail", False),
+            )
+            if hues:
+                state["fill_hues"] = hues
         # Include the actual per-image captions and any refreshed coaching
         # instructions. Base64 data URLs are ASCII and unescaped on this wire.
         # The visual token reservation replaces just those URL bytes.

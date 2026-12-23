@@ -1341,3 +1341,23 @@ it("keeps local arithmetic distinct from the tutor text and collapsed on reload"
   expect(w.text()).toContain("I got 46");
   expect(submitTutorTurn).not.toHaveBeenCalled();
 });
+
+it("asks for an investigation only on a separate click and shows the tutor's computation", async () => {
+  const personal = { configured: true, remaining: 5, unsettled: false, max_frames: 3, investigation_calls: 3 };
+  vi.mocked(listTutorSessions).mockResolvedValue({ sessions: [session], revision: 7, supports_focus: true,
+    supports_passage: true, provider_mode: "personal-flash", personal });
+  const w = mount(CourseTutorPanel, { props: { taskId: "check", lesson: true } });
+  wrappers.push(w);
+  await flushPromises();
+  vi.mocked(submitTutorTurn).mockResolvedValue({ session, personal, turns: [{ ...turn, investigate: true,
+    checks: [{ tool: "compute", expression: "5+3", value: 8 }] }] });
+  await w.get("textarea").setValue("Please verify");
+  await w.get(".investigate").trigger("click");
+  await flushPromises();
+  expect(vi.mocked(submitTutorTurn).mock.lastCall![2]).toMatchObject({ investigation_revision: 7 });
+  expect(w.get(".course-checks").text()).toContain("5+3 = 8");
+  await w.get("textarea").setValue("What next?");
+  await w.get("form").trigger("submit");
+  await flushPromises();
+  expect(vi.mocked(submitTutorTurn).mock.lastCall![2]).not.toHaveProperty("investigation_revision");
+});

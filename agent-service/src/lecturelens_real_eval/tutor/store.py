@@ -98,7 +98,11 @@ class TutorStore(StudyStore):
     def prior_question(self, conn, session, *, with_answer=False):
         raise StudyError("TUTOR_CONTINUATION_UNSUPPORTED", 422)
 
+    supports_investigation = False
+
     def command(self, command):
+        if command.investigate and not self.supports_investigation:
+            raise StudyError("TUTOR_INVESTIGATION_UNSUPPORTED", 422)
         error = None
         with self.connect() as conn:
             self.fence(conn, command.model_dump())
@@ -198,6 +202,7 @@ class TutorStore(StudyStore):
                         prior["passage_only"],
                         prior["checkpoint"].get("visual"),
                         prior["checkpoint"].get("guided"),
+                        prior["checkpoint"].get("investigate", False),
                     ) != (
                         command.text,
                         command.socratic,
@@ -205,6 +210,7 @@ class TutorStore(StudyStore):
                         command.passage_only,
                         command.visual,
                         command.guided.identity() if command.guided else None,
+                        command.investigate,
                     ):
                         raise StudyError("REQUEST_KEY_CONFLICT")
                     return {**self.view(conn, session), "replayed": True}

@@ -26,6 +26,18 @@ class TutorControllerTest {
         when(transport.tutor(anyMap())).thenReturn(new ObjectMapper().createObjectNode());
     }
 
+    @Test void investigationDoesNotGrantAutomaticImageAccessOrBypassRevision() {
+        controller.investigate("course", "s", "Bearer owner",
+                new TutorController.VisualTurn("q", "Check this", false, java.util.List.of(), false, 7L));
+        verify(transport).tutor(argThat(p -> Boolean.TRUE.equals(p.get("investigate"))
+                && Boolean.FALSE.equals(p.get("find_frames")) && p.get("frame_ms").equals(java.util.List.of())
+                && p.get("owner_id").equals(42L) && p.get("revision").equals(7L)));
+        assertThatThrownBy(() -> controller.investigate("course", "s", "Bearer owner",
+                new TutorController.VisualTurn("r", "Check", false, java.util.List.of(10L), true, 6L)))
+                .isInstanceOf(BusinessException.class);
+        verifyNoMoreInteractions(transport);
+    }
+
     @Test void authenticatedScopeForwardedForCreateListGetTurnAndCancel() {
         controller.create("course","Bearer owner",new TutorController.Create("request"));
         controller.list("course","Bearer owner");

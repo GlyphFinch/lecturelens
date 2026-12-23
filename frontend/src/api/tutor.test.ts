@@ -62,3 +62,13 @@ it("never sends a restricted region through a route that may ignore the crop", a
   await expect(submitTutorTurn("t", "s", { ...body, frames_only: true, find_frames: true })).rejects.toThrow();
   await expect(submitTutorTurn("t", "s", { ...body, frames_only: true, frame_ms: [0, 1] })).rejects.toThrow();
 });
+
+it("binds investigations to one revision and keeps automatic images opt-in", async () => {
+  vi.mocked(http.post).mockResolvedValue({ data: { data: {} } });
+  const base = { client_turn_id: "c", text: "Check", socratic: false };
+  await submitTutorTurn("t", "s", { ...base, investigation_revision: 0 });
+  expect(http.post).toHaveBeenLastCalledWith("/api/tasks/t/tutor/sessions/s/investigation-turns",
+    { ...base, frame_ms: [], find_frames: false, visual_revision: 0 }, { headers: {} });
+  await expect(submitTutorTurn("t", "s", { ...base, investigation_revision: 0, visual_revision: 1,
+    find_frames: true })).rejects.toThrow();
+});

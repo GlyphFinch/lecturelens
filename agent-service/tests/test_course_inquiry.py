@@ -1,0 +1,175 @@
+"""Exercise the real journal and scope fences with a local model transport."""
+
+import json
+
+import httpx
+import pytest
+from test_course_tutor import lab as course_lab
+from test_tutor import command, offline  # noqa: F401
+from test_tutor_flash import envelope
+
+from lecturelens_agent.study.errors import StudyError
+from lecturelens_real_eval.tutor import course, inquiry
+from lecturelens_real_eval.tutor.contracts import Command
+from lecturelens_real_eval.tutor.course_context import label
+
+lab = course_lab
+
+
+def ask(lab, **fields):
+    return command(lab, "TURN", text="Can we verify this?", client_turn_id="q", investigate=True, **fields)
+
+
+def scripted(lab, *replies):
+    calls = []
+
+    def send(request):
+        payload = json.loads(request.content)
+        calls.append(payload)
+        result = replies[len(calls) - 1]
+        if callable(result):
+            result = result()
+        message = dict(content=json.dumps(result))
+        return httpx.Response(200, json=envelope(choices=[dict(finish_reason="stop", message=message)]))
+
+    lab[0].transport = httpx.MockTransport(send)
+    return calls
+
+
+def execute(lab):
+    lab[2].execute(lab[0].candidates()[0])
+    return command(lab, "GET")["turns"][-1]
+
+
+def answer(ref):
+    return {"points": [{"text": "Check the boundary here.", "refs": [ref]}]}
+
+
+def still(fingerprint):
+    def frames(authority, session, times, **kw):
+        assert times == [500]
+        return [dict(evidence_id=fingerprint, start_ms=500, end_ms=500, source_type="FRAME", text="")], [
+            {"type": "text", "text": "frame_ms=500"},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AA=="}},
+        ]
+
+    return frames
+
+
+def test_observe_then_check_then_teach_under_one_id(lab, monkeypatch):
+    store, _, runtime, _ = lab
+    monkeypatch.setattr(course, "read_frames", still("d" * 64))
+    calls = scripted(lab, {"look": [label(1, 0)]}, {"compute": "(38+13)%9"}, answer("f500"))
+    ask(lab, find_frames=True)
+    candidate = store.candidates()[0]
+    # Simulate loss of the worker once an action has been checkpointed.
+    assert runtime.generation_step(candidate["turn_id"])
+    runtime.initialize()
+    turn = execute(lab)
+    assert turn["status"] == "completed", turn
+    assert turn["model_calls"] == len(turn["usage"]) == len(calls) == inquiry.MAX_CALLS
+    assert calls[0]["thinking"]["type"] == "disabled"
+    assert calls[1]["thinking"]["type"] == "enabled"
+    context = json.loads(calls[-1]["messages"][1]["content"][0]["text"])
+    assert (
+        context["observations"]
+        == turn["checks"]
+        == [{"tool": "look", "times": [500]}, {"tool": "compute", "expression": "(38+13)%9", "value": 6}]
+    )
+    assert turn["observed_ms"] == [500] and "image_url" not in str(turn)
+    assert command(lab, "GET")["personal"]["remaining"] == 0
+    assert ask(lab, find_frames=True)["replayed"]
+    with pytest.raises(StudyError, match="REQUEST_KEY_CONFLICT"):
+        command(lab, "TURN", text="Can we verify this?", client_turn_id="q", find_frames=True)
+    with store.connect() as conn:
+        journal = conn.execute(
+            "SELECT call_no,received_at,request_sha256 FROM tutor_personal_call ORDER BY call_no"
+        ).fetchall()
+        assert [row["call_no"] for row in journal] == [1, 2, 3]
+        assert all(row["received_at"] for row in journal)
+        _, saved = store.rows(conn, candidate["turn_id"])
+        assert "image_url" not in str(saved["checkpoint"])
+
+
+def test_text_only_and_no_extra_call_when_answer_ready(lab):
+    calls = scripted(lab, answer(label(1, 1)))
+    ask(lab)
+    turn = execute(lab)
+    assert turn["status"] == "completed" and len(calls) == 1
+    assert turn["checks"] == [] and '"look"' not in calls[0]["messages"][0]["content"]
+
+
+@pytest.mark.parametrize(
+    "args,first",
+    [
+        ({}, {"look": ["e101"]}),
+        ({"find_frames": True}, {"look": ["e201"]}),
+        ({"socratic": True}, {"compute": "4*3"}),
+        ({}, {"compute": "__import__('os')"}),
+        ({}, {"compute": "3+4", "points": []}),
+        ({}, {"find": "more"}),
+    ],
+)
+def test_no_tool_outside_the_contract(lab, args, first):
+    calls = scripted(lab, first)
+    ask(lab, **args)
+    assert execute(lab)["status"] == "failed"
+    assert len(calls) == 1
+
+
+def test_cancel_between_observation_and_redispatch(lab):
+    def interrupt():
+        command(lab, "CANCEL", client_turn_id="q")
+        return {"compute": "4*3"}
+
+    calls = scripted(lab, interrupt)
+    ask(lab)
+    assert execute(lab)["status"] == "cancelled" and len(calls) == 1
+    assert not command(lab, "GET")["personal"]["unsettled"]
+
+
+def test_changed_image_stops_before_next_send(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", still("d" * 64))
+    calls = scripted(lab, {"look": ["e101"]}, {"compute": "8+2"})
+    ask(lab, find_frames=True)
+    cid = lab[0].candidates()[0]["turn_id"]
+    assert lab[2].generation_step(cid)
+    assert lab[2].generation_step(cid)
+    monkeypatch.setattr(course, "read_frames", still("a" * 64))
+    assert execute(lab)["error_code"] == "TUTOR_CITATION_MISMATCH" and len(calls) == 2
+
+
+def test_repeated_decision_does_not_allow_third_call(lab):
+    calls = scripted(lab, {"compute": "4*3"}, {"compute": "4*3"})
+    ask(lab)
+    turn = execute(lab)
+    assert turn["status"] == "failed" and len(calls) == 2
+
+
+def test_last_slot_is_reserved_for_answer(lab):
+    store = lab[0]
+    store.daily_calls = 2
+    calls = scripted(lab, {"compute": "4*3"}, {"compute": "3+4"})
+    ask(lab)
+    assert execute(lab)["status"] == "failed"
+    assert len(calls) == 2 and "No more tools" in calls[1]["messages"][0]["content"]
+
+
+def test_restrictions_cannot_be_combined_with_investigation():
+    for fields in [
+        dict(anchor_ms=0),
+        dict(frames_only=True, frame_ms=[0]),
+        dict(anchor_ms=3, passage_only=True),
+    ]:
+        with pytest.raises(ValueError):
+            Command(
+                operation="TURN",
+                owner_id=1,
+                course_id="x",
+                revision=1,
+                session_id="s",
+                client_turn_id="t",
+                text="q",
+                investigate=True,
+                **fields,
+            )

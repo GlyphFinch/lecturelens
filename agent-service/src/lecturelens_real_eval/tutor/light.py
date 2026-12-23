@@ -1,4 +1,4 @@
-"""One-shot course teaching on the Tutor journal and Java authority."""
+"""Course teaching on the Tutor journal and Java authority."""
 
 import json
 import re
@@ -305,6 +305,18 @@ class LightTutorRuntime(TutorRuntime):
         return self.generate(turn, state, timeout)
 
     def loop(self, turn_id):
+        while self.generation_step(turn_id):
+            # Re-enter through the durable checkpoint, including cancellation,
+            # deadline, authorization and the current session debit.
+            pass
+
+    def next_generation(self, session, turn, state, history):
+        return None
+
+    def previous_calls(self, state):
+        return 0
+
+    def generation_step(self, turn_id):
         with self.store.connect() as conn:
             session, turn = self.store.rows(conn, turn_id)
             if turn["status"] not in {"queued", "running"}:
@@ -342,7 +354,7 @@ class LightTutorRuntime(TutorRuntime):
                     session, turn = self.store.rows(conn, turn_id)
                     self.guard(session, turn)
                     self.store.fence(conn, session)
-                    if turn["model_calls"]:
+                    if turn["model_calls"] != self.previous_calls(state):
                         raise StudyError("TUTOR_UNKNOWN_MODEL_OUTCOME")
                     self.reserve_generation(conn, session, turn, state)
                     self.store.checkpoint(conn, turn_id, {**state, "phase": "reserved"})
@@ -368,9 +380,17 @@ class LightTutorRuntime(TutorRuntime):
                 if isinstance(usage, dict) and all(type(v) is int and v >= 0 for v in usage.values()):
                     conn.execute(
                         "UPDATE tutor_turn SET usage=%s WHERE turn_id=%s",
-                        (Jsonb([usage]) if turn["model_calls"] else Jsonb([]), turn_id),
+                        (Jsonb([*turn["usage"], usage]) if turn["model_calls"] else Jsonb([]), turn_id),
                     )
+        if following := self.next_generation(session, turn, state, history):
+            with self.store.connect() as conn:
+                session, turn = self.store.rows(conn, turn_id)
+                self.guard(session, turn)
+                self.store.fence(conn, session)
+                self.store.checkpoint(conn, turn_id, following)
+            return True
         self.publish(turn_id, state)
+        return False
 
     def publication_committed(self, conn, turn_id):
         pass
@@ -439,7 +459,7 @@ class LightTutorRuntime(TutorRuntime):
                     reply.outcome,
                     reply.text,
                     Jsonb(citations),
-                    Jsonb([usage]) if turn["model_calls"] else Jsonb([]),
+                    Jsonb(turn["usage"] or ([usage] if turn["model_calls"] else [])),
                     len(state["searches"]),
                     turn_id,
                 ),

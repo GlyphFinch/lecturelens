@@ -840,11 +840,21 @@ function newConversation() {
   createKey = randomUuid();
   bindEditor("");
 }
-async function send() {
+const investigationLimit = computed(() => {
+  if (!personal.value?.investigation_calls || passageRevision.value === undefined || guide.value ||
+      anchor.value !== undefined || framesOnly.value || crop.value || props.visualOnly) return 0;
+  const session = view.value?.session;
+  return Math.min(personal.value.investigation_calls, personal.value.remaining,
+    session ? session.max_calls - session.model_calls : Infinity);
+});
+
+async function send(investigate = false) {
+  if (investigate && (pending.value || investigationLimit.value < 2)) return;
   if (loading.value || busy.value || activeTurn.value || blocked.value || exhausted.value || (trialEnded.value && !pending.value)) return;
   if (!pending.value) {
     if (!hasQuestion.value || needsFrame.value || passageUnavailable.value || invalidVisual.value || invalidGuide.value || modelBlocked.value) return;
     pending.value = { client_turn_id: randomUuid(), text: outgoing.value, socratic: socratic.value,
+      ...(investigate ? { investigation_revision: passageRevision.value } : {}),
       ...(framesOnly.value ? { frames_only: true } : {}),
       ...(crop.value ? { frame_crop: crop.value } : {}),
       ...(guide.value ? { guidance: guide.value } : {}),
@@ -1023,6 +1033,16 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       <ol v-if="view?.turns.length" class="messages" aria-live="polite">
         <li v-for="turn in view.turns" :key="turn.turn_id" tabindex="-1">
           <p class="learner"><small v-if="turn.guided">计划辅导 · 不带入普通追问</small><small v-if="turn.observed_ms?.length">{{ turn.region ? "只看选区" : turn.frames_only ? "只看画面" : "画面" }} · {{ turn.observed_ms.map(frameClock).join(" / ") }}</small><small v-if="turn.anchor_ms != null">{{ turn.passage_only ? '仅看本段 · ' + anchorClock(turn.anchor_ms) : '围绕 ' + anchorClock(turn.anchor_ms) + ' 提问' }}</small>{{ turn.learner_text }}</p>
+          <div v-if="turn.investigate" class="course-checks">
+            <strong>查证记录</strong>
+            <span v-if="!turn.checks?.length">{{ turn.status === "completed" ? "依据已有材料作答，未调用工具" : "尚无工具结果" }}</span>
+            <template v-for="(check, index) in turn.checks" :key="index">
+              <span v-if="check.tool === 'look'">选取画面 {{ check.times.map(frameClock).join(" / ") }}</span>
+              <span v-else-if="check.tool === 'find'">补读 {{ check.added }} 条原文</span>
+              <span v-else-if="check.value !== undefined">助手列式 <code>{{ check.expression }} = {{ check.value }}</code> · 仅核算数值</span>
+              <span v-else>请求核算，暂无可展示结果</span>
+            </template>
+          </div>
           <div v-if="turn.status === 'completed'" class="answer" :class="{ insufficient: turn.outcome === 'insufficient_evidence' }">
             <strong class="answer-byline"><SparkIcon />{{ turn.outcome === 'socratic_prompt' ? '引导思考' : '学习助手' }}
               <small v-if="turn.coverage === 'windows' && turn.transcript">已查阅 {{ turn.transcript.included }} / {{ turn.transcript.available }} 条原文</small>
@@ -1175,7 +1195,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
             {{ turn.status === 'cancelled' ? '已停止生成。' : failureMessage(turn.error_code) }}
             <button v-if="turn.guided && plan?.enabled.value" type="button" @click="plan.show(turn.guided.topic_id)">回到计划</button>
           </p>
-          <p v-else role="status">{{ turn.frames_only ? "正在核对画面…" : turn.frame_ms?.length || turn.find_frames ? "正在核对画面和讲解…" : "正在查阅课程内容…" }} <span aria-live="off">{{ waitingSeconds }} 秒</span>
+          <p v-else role="status">{{ turn.investigate ? "正在查证并整理回答…" : turn.frames_only ? "正在核对画面…" : turn.frame_ms?.length || turn.find_frames ? "正在核对画面和讲解…" : "正在查阅课程内容…" }} <span aria-live="off">{{ waitingSeconds }} 秒</span>
             <button type="button" @click="cancel">停止生成</button>
             <small v-if="personal">可以继续看课或先写下一问。</small></p>
         </li>
@@ -1196,7 +1216,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       </div>
       <p v-if="exhausted && !trialEnded" role="status">这段对话已达到上限。<template v-if="supportsContinuation && lastCompleted && !lastCompleted.guided && lastCompleted.outcome !== 'insufficient_evidence'">可以选一条回答继续追问，或</template><button type="button" @click="startNew">开启新对话</button></p>
     </div>
-    <form v-if="!trialClosed || pending" class="lesson-compose" @submit.prevent="send">
+    <form v-if="!trialClosed || pending" class="lesson-compose" @submit.prevent="send()">
       <small v-if="proposalNotice" role="status">{{ proposalNotice }}</small>
       <small v-if="latestTurn?.guided && !guide && !pending" class="ordinary-prompt">另问课程 · 不带入计划辅导记录</small>
       <div v-if="guide" class="guide" role="status">
@@ -1277,7 +1297,14 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
           @compositionstart="composing = true" @compositionend="composing = false" @blur="composing = false" />
         <button type="submit" aria-label="发送" :disabled="busy || !!activeTurn || loading || blocked || exhausted || (!pending && (needsFrame || modelBlocked || trialEnded || passageUnavailable || invalidVisual || invalidGuide || !hasQuestion))">{{ pending ? '重试' : '↑' }}</button>
       </div>
-      <label v-if="!guide"><input v-model="socratic" type="checkbox" :disabled="busy || !!pending" /> 用问题引导我</label>
+      <div v-if="!guide" class="ask-options">
+        <label><input v-model="socratic" type="checkbox" :disabled="busy || !!pending" /> 用问题引导我</label>
+        <button v-if="investigationLimit >= 2 && !pending" type="button" class="investigate"
+          :disabled="busy || !!activeTurn || loading || blocked || exhausted || modelBlocked || invalidVisual || !hasQuestion"
+          title="按需补读原文或核算。勾选自动找画面后，助手还可选择课程画面。每次模型调用单独计费。"
+          @click="send(true)">查证后回答 · 最多 {{ investigationLimit }} 次调用</button>
+        <small v-else-if="pending?.investigation_revision !== undefined">上次提交的是查证请求</small>
+      </div>
     </form>
   </section>
   <section v-else class="tutor" aria-labelledby="tutor-title">
@@ -1318,7 +1345,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
       </li>
     </ol>
     <p v-if="exhausted && !trialEnded">本对话预算已用完，请开启新对话。</p>
-    <form v-if="!trialClosed || pending" class="tutor-compose" @submit.prevent="send">
+    <form v-if="!trialClosed || pending" class="tutor-compose" @submit.prevent="send()">
       <label v-if="!guide"><input v-model="socratic" type="checkbox" :disabled="busy || !!pending" /> Socratic · 用问题引导我</label>
       <div v-if="guide" role="status" class="guide">
           <div>{{ guideError || guidePrompt || "正在核对所选记录…" }}
@@ -1467,6 +1494,10 @@ summary { width: fit-content; cursor: pointer; color: var(--color-brand-strong);
 .learner small { display: block; font-weight: 500; color: var(--color-brand); }
 .frame-selection, .pin-frame { display: flex; gap: 6px; align-items: center; }
 .frame-selection { flex-wrap: wrap; font-size: 12px; color: var(--color-ink-soft); }
+.ask-options, .course-checks { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12px; color: var(--color-ink-soft); }
+.ask-options { justify-content: space-between; }
+.ask-options .investigate, .course-checks strong { color: var(--color-brand-strong); }
+.course-checks { border-inline-start: 2px solid var(--color-brand); padding-inline-start: 8px; overflow-wrap: anywhere; }
 .calculation code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .keep-pins { display: inline-flex; align-items: center; color: var(--color-brand-strong); cursor: pointer; }
 .keep-pins input { accent-color: var(--color-brand); }

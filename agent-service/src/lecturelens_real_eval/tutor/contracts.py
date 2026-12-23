@@ -67,6 +67,7 @@ class Command(StudyScope):
     find_frames: Annotated[bool, Field(strict=True)] = False
     frames_only: Annotated[bool, Field(strict=True)] = False
     frame_crop: FrameCrop | None = None
+    investigate: Annotated[bool, Field(strict=True)] = False
     passage_only: Annotated[bool, Field(strict=True)] = False
 
     @property
@@ -83,6 +84,14 @@ class Command(StudyScope):
 
     @model_validator(mode="after")
     def required(self):
+        if self.investigate and (
+            self.operation != "TURN"
+            or self.guided
+            or self.frames_only
+            or self.passage_only
+            or self.anchor_ms is not None
+        ):
+            raise ValueError("Investigation requires an ordinary question and its own explicit image scope")
         if self.prior_turn_id is not None and self.operation != "CREATE":
             raise ValueError("Only a new session can continue a prior question")
         if (self.history is not None) != (self.operation == "HISTORY"):

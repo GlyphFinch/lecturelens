@@ -41,6 +41,8 @@ function validEditor(value: Editor | null, revision: number): value is Editor {
   const { key, turn } = value.sending ?? {};
   return Boolean(typeof key === "string" && key && turn && typeof turn.client_turn_id === "string" && turn.client_turn_id &&
     typeof turn.text === "string" && turn.text.length <= MAX_TUTOR_QUESTION && turn.socratic === value.socratic &&
+    (turn.investigation_revision === undefined || (turn.investigation_revision === revision &&
+      !value.framesOnly && !value.guidance && value.anchor === undefined)) &&
     JSON.stringify(turn.guidance) === JSON.stringify(value.guidance) &&
     (turn.frames_only ?? false) === (value.framesOnly ?? false) &&
     JSON.stringify(turn.frame_crop) === JSON.stringify(value.crop) &&

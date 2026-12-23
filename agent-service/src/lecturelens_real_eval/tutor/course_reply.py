@@ -23,11 +23,22 @@ SCREEN_CHECK = "screen-check-json-v2"
 _SCREEN_CHECKS = ("screen-check-json-v1", SCREEN_CHECK)
 _SCREEN_ANSWERS = ("screen-json-v1", SCREEN_ANSWER)
 SCREEN_FORMATS = (*_SCREEN_ANSWERS, *_SCREEN_CHECKS)
+INQUIRY_ANSWER = "inquiry-json-v1"
+INQUIRY_CHECK = "inquiry-check-json-v1"
+INQUIRY_FORMATS = (INQUIRY_ANSWER, INQUIRY_CHECK)
+_JSON_FORMATS = (*SCREEN_FORMATS, *INQUIRY_FORMATS)
 SCREEN_PROTOCOL = "screen-speech-v1"
 PREVIOUS = "passages-v1"
 CHECK_PROTOCOL = "self-check-v3"
-_CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS)
-_ANNOTATED = ("passages-v9", "passages-v10", *_GROUPED_TEXT, SCREEN_PROTOCOL, *_SCREEN_ANSWERS)
+_CHECKS = ("self-check-v1", "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS, INQUIRY_CHECK)
+_ANNOTATED = (
+    "passages-v9",
+    "passages-v10",
+    *_GROUPED_TEXT,
+    SCREEN_PROTOCOL,
+    *_SCREEN_ANSWERS,
+    INQUIRY_ANSWER,
+)
 _CROSS_REFERENCES = ("passages-v8", *_ANNOTATED)
 _CURRENT_CUES = ("passages-v7", *_CROSS_REFERENCES)
 DIALOGUE_PROTOCOLS = ("passages-v5", "passages-v6", *_CURRENT_CUES, *_CHECKS)
@@ -291,12 +302,13 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
         rows,
         turn["ordinal"],
         clock_suffix=protocol == PREVIOUS,
-        legacy=protocol not in (*_CURRENT_CUES, "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS),
+        legacy=protocol
+        not in (*_CURRENT_CUES, "self-check-v2", CHECK_PROTOCOL, *_SCREEN_CHECKS, INQUIRY_CHECK),
     )
     points = None
-    if protocol in SCREEN_FORMATS:
+    if protocol in _JSON_FORMATS:
         spoken = None
-        if protocol in (SCREEN_ANSWER, SCREEN_CHECK):
+        if protocol in (SCREEN_ANSWER, SCREEN_CHECK, *INQUIRY_FORMATS):
             spoken = {ref for ref, unit in allowed.items() if unit.source == "SUBTITLE"}
         result = _screen_points(content, separate_speech=spoken)
         if isinstance(result, str):
@@ -351,7 +363,7 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
             continue
         if protocol == SCREEN_PROTOCOL and "[[missing]]" in text:
             raise StudyError("TUTOR_PROTOCOL_FAILURE")
-        if protocol in _ANNOTATED and protocol not in SCREEN_FORMATS and "[[f" in text:
+        if protocol in _ANNOTATED and protocol not in _JSON_FORMATS and "[[f" in text:
             text = _image_annotation(text, refs, turn.get("checkpoint", {}))
         if assembled_citation_ids(text) or re.search(r"\[\[?(?:e\d+[-\d]*|f\d+)\b", text):
             raise StudyError("TUTOR_CITATION_MISMATCH")
@@ -391,7 +403,7 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
         return {"outcome": "insufficient_evidence", "text": LIGHT_ABSTENTION}, {}, missing
     if (frames or protocol in SCREEN_FORMATS) and not used:
         raise StudyError("TUTOR_FRAME_NOT_CITED")
-    if protocol in ("passages-v10", *_GROUPED_TEXT) and not frames and not missing:
+    if protocol in ("passages-v10", *_GROUPED_TEXT, INQUIRY_ANSWER) and not frames and not missing:
         _check_conversion(turn, paragraphs)
     outcome = "socratic_prompt" if turn["socratic"] else "answered"
     reply = {"outcome": outcome, "text": "\n\n".join(paragraphs)}
