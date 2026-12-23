@@ -27,7 +27,9 @@
 | [VideoLLaMA3 时间压缩](https://github.com/DAMO-NLP-SG/VideoLLaMA3/blob/05cee23deb854fd6ff82dcff1243a4f682e4d617/videollama3/model/videollama3_arch.py#L202-L239) | 对相邻帧局部求绝对差，保留首帧和最低 token 数。局部变化适合短过程，跨片段使用差分容易把摄像机切换误当成目标变化。限制自动移帧的适用范围。 |
 | [DeepResearch 工具循环](https://github.com/Alibaba-NLP/DeepResearch/blob/f72f75d8c3eb842f2bbbab096a12206ff66e270f/inference/react_agent.py#L148-L193) | 每轮扣减额度，把工具结果重新送回决策。查证沿用三次上限、结构化单动作与只读工具。模型可以用课内术语更新屏幕检索，再选图。一次选够直接进入教学。 |
 
-## 产品中的执行路径
+## SQL 候选 `0153b9b` 的执行路径
+
+[后续版本](p43b.md)在跨片段请求三张图且还有决策预算时，先给两端再确认或调整中间位置。下文保留 SQL 盲评时的行为。
 
 1. 只在学生同时授权自动找图和查证、没有固定图片或明确时刻、课程有原文时间轴时启用。[选材](../../agent-service/src/lecturelens_real_eval/tutor/course_context.py)按全课概览额度估计字幕开销。放不下的长课保留沿全课分布的窗口，并融合事件、对齐文本、检索与历史引用。字幕断点显式标识。
 2. [导航](../../agent-service/src/lecturelens_real_eval/tutor/course_map.py)对较长原文按播放邻域分组，给出中心原句的选图地址。屏幕候选来自同一授权时间轴的可选 OCR。查询命中优先覆盖稀有词，重复命中降低权重，同分保留相隔较远的场景。另一路仅保留也出现在已选原文里的词，按跨模态频率选择有区分度的组合。索引只给定位线索，不能作为引用。没有本地 OCR 仍可按字幕定位。开发栈可在启动时使用现有 `--ocr` 选项。

@@ -24,8 +24,8 @@ BUILD = "ec787601871cccb0c311b76743f0da6cacc9d900ee1bc5218b1edac8335d7aa8"
 FREEZE = "dd38f9c8bc8c20d3f302e397d717cd60cc933501e6ddc2b8fdacbe950e78aaf9"
 
 
-def manifests(folder):
-    require(sha((folder / "freeze.sha256").read_bytes()) == FREEZE, "freeze")
+def manifests(folder, *, freeze=FREEZE):
+    require(sha((folder / "freeze.sha256").read_bytes()) == freeze, "freeze")
     digests = {}
     for name in ("freeze", "materials", "frozen", "masked", "quality", "review"):
         manifest = folder / (name + ".sha256")
@@ -67,12 +67,12 @@ def verify_frames(folder, course, result, addresses):
     )
 
 
-def compare(root, calls):
+def compare(root, calls, *, candidate=CANDIDATE, build=BUILD, freeze=FREEZE):
     folder, trial = root / "holdout", root / "trial"
     plan = load(trial / "plan")
     require(
         (plan["baseline"], plan["git"], plan["build"], plan["freeze"])
-        == (BASE, CANDIDATE, BUILD, FREEZE),
+        == (BASE, candidate, build, freeze),
         "candidate",
     )
     tasks, key = assignments(folder), load(root / "key.json")
