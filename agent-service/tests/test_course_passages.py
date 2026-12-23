@@ -758,3 +758,15 @@ def test_screen_rule_can_cite_only_speech_but_cannot_borrow_a_frame():
         ):
             with pytest.raises(StudyError):
                 checked_text(json.dumps(dict(points=points)), rows, TURN, protocol=current)
+
+
+def test_only_contiguous_speech_headers_name_one_point():
+    raw = "[[e201]]\nFirst.\n[[e202]]\n[[e203]]\nTogether."
+    assert checked_text(raw, TRANSCRIPT, TURN) == checked_text(
+        raw.replace("[[e202]]\n[[e203]]", "[[e202 e203]]"), TRANSCRIPT, TURN
+    )
+    with pytest.raises(StudyError):
+        checked_text(raw, TRANSCRIPT, TURN, protocol="passages-v12")
+    for replacement in ("[[e103]]", "[[missing]]", "\n[[e203]]", "[[f1000]]"):
+        with pytest.raises(StudyError):
+            checked_text(raw.replace("[[e203]]", replacement), TRANSCRIPT, TURN)

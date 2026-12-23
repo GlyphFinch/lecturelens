@@ -16,8 +16,8 @@ from .flash_provider import unique_object
 from .light import LIGHT_ABSTENTION, Reply
 from .numerals import answer_blocks, conflicting_result, conversions
 
-PROTOCOL = "passages-v12"
-_GROUPED_TEXT = ("passages-v11", PROTOCOL)
+PROTOCOL = "passages-v13"
+_GROUPED_TEXT = ("passages-v11", "passages-v12", PROTOCOL)
 SCREEN_ANSWER = "screen-json-v3"
 SCREEN_CHECK = "screen-check-json-v3"
 _SCREEN_CHECKS = ("screen-check-json-v1", "screen-check-json-v2", SCREEN_CHECK)
@@ -77,7 +77,14 @@ _BEFORE_STOP = re.compile(r"(?<=\S)[ \t]+\[\[(e[0-9]+(?:[ \t]+e[0-9]+)*)\]\]([ã€
 
 
 def _points(
-    content, *, trailing_sources=True, inline_points=False, grouped=False, screen=False, punctuated=False
+    content,
+    *,
+    trailing_sources=True,
+    inline_points=False,
+    grouped=False,
+    screen=False,
+    punctuated=False,
+    stacked=False,
 ):
     delimiter = re.compile(r"\s*[,ï¼Œ]\s*|\s+")
     header = re.compile(r"^\[\[([^\[\]\n]+)\]\]")
@@ -92,7 +99,18 @@ def _points(
         for line in separate.split(raw) if allow_sequence else (raw,):
             match = None if code else header.match(line.lstrip())
             if match:
-                if refs:
+                # A contiguous block of speech headers can precede one
+                # explanation. Never move a source past prose or a gap.
+                prefix = []
+                if (
+                    stacked
+                    and refs
+                    and lines == [""]
+                    and match[1] != "missing"
+                    and all(re.fullmatch(r"e[0-9]+", ref) for ref in refs)
+                ):
+                    prefix = refs
+                elif refs:
                     yield refs, "\n".join(lines).strip()
                 elif any(part.strip() for part in lines):
                     raise StudyError("TUTOR_PROTOCOL_FAILURE")
@@ -107,6 +125,7 @@ def _points(
                     while extra_group := header.match(line):
                         refs.extend(delimiter.split(extra_group[1].strip()))
                         line = line[extra_group.end() :].lstrip()
+                refs = prefix + refs
                 lines = []
             # A visual point can add the instructor's spoken reason at the
             # end. It still needs a header. Do not interpret code as addresses.
@@ -344,7 +363,8 @@ def checked_text(content, rows, turn, *, protocol=PROTOCOL):
             trailing_sources=protocol in ("passages-v3", *POINT_PROTOCOLS),
             inline_points=protocol in POINT_PROTOCOLS,
             grouped=protocol in (*_GROUPED_TEXT, CHECK_PROTOCOL, SCREEN_PROTOCOL),
-            punctuated=protocol == PROTOCOL and not frames,
+            punctuated=protocol in ("passages-v12", PROTOCOL) and not frames,
+            stacked=protocol == PROTOCOL and not frames,
             screen=protocol == SCREEN_PROTOCOL and bool(frames),
         )
     for refs, text in points:

@@ -288,3 +288,29 @@ def test_exact_integer_grammar_rejects_ambiguous_or_unbounded_steps(expression):
     from lecturelens_real_eval.tutor.calculation import compute
 
     assert compute(expression) is None
+
+
+def test_locate_accepts_only_the_exact_argument_object(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", still("d" * 64))
+    calls = scripted(lab, {"refs": ["e101"]}, answer("f500"))
+    ask(lab, find_frames=True)
+    turn = execute(lab)
+    assert turn["status"] == "completed" and len(calls) == 2
+    assert turn["checks"] == [{"tool": "look", "times": [500]}]
+
+
+@pytest.mark.parametrize(
+    "consent,decision",
+    [
+        (False, {"refs": ["e101"]}),
+        (True, {"refs": ["e201"]}),
+        (True, {"refs": ["e101"], "text": "also answer"}),
+        (True, {"refs": ["e101", "e101"]}),
+        (True, {"refs": ["e101"] * (inquiry.MAX_FRAMES + 1)}),
+    ],
+)
+def test_bare_frame_arguments_never_grant_authority(lab, consent, decision):
+    calls = scripted(lab, decision)
+    ask(lab, find_frames=consent)
+    turn = execute(lab)
+    assert turn["status"] == "failed" and not turn["checks"] and len(calls) == 1
