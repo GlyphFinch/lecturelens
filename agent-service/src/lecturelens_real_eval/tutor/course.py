@@ -333,6 +333,8 @@ class CourseTutor(LightTutorRuntime):
             after_gap=state["searches"][0].get("after_gap", ()) if state["searches"] else (),
         )
         if state.get("temporal"):
+            if times and len(times) < inquiry.MAX_FRAMES and len(state["steps"]) + 1 < state["call_limit"]:
+                data["nearby"] = inquiry.neighboring_times(data, times)
             data["reopen"] = {
                 f"p{ms}": ms
                 for prev in history

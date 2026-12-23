@@ -62,6 +62,20 @@ def locating(state):
     return bool((state.get("visual") or {}).get("find_frames") and not state["observed_ms"])
 
 
+def neighboring_times(data, times):
+    """Offer finer steps within an observed utterance without inventing video bounds."""
+    near = {}
+    for ref, start, end, _ in data["speech"]:
+        mid = (start + end) // 2
+        if mid in times:
+            # Halve the distance to either edge of this cue. Even very
+            # short cues must not grant a time outside the interval.
+            for direction, ms in (("before", (start + mid) // 2), ("after", (mid + end) // 2)):
+                if start <= ms < end and ms not in times:
+                    near[f"{direction}_{ref}"] = ms
+    return near
+
+
 def options(state, data):
     if len(state["steps"]) + 1 >= state["call_limit"]:
         return {}
@@ -79,6 +93,8 @@ def options(state, data):
                 "Use keys from reopen to re-read previously cited frames exactly. "
                 "Never repeat observed_ms."
             )
+            if data.get("nearby"):
+                choices["look"] += " Use nearby keys for a finer time step within a spoken line."
             if locating(state) and len(state["steps"]) + 2 < state["call_limit"]:
                 choices["look"] += (
                     " Multiple speech refs trigger a local scan from first to last: "
@@ -150,6 +166,8 @@ def messages(state, data):
                 "or an essential earlier state is missing, use look again if available. "
                 "A local change or a spoken intention proves nothing about the result. "
                 "Cite both frames for a change. Explain what the student can do to reproduce or check it. "
+                "Use nearby keys to inspect a quick transition within one line, or a different speech ref "
+                "for a slower change. Avoid incidental numbers unrelated to the question. "
                 "If unable to see something say which observation is missing, never that it never happened."
             )
     data = dict(data)
@@ -191,9 +209,10 @@ def action(state, turn):
             raise StudyError("TUTOR_FRAME_LIMIT")
         times = []
         reopen = data.get("reopen", {}) if state.get("temporal") else {}
+        extra = {**reopen, **data.get("nearby", {})} if state.get("temporal") else {}
         for ref in arg:
-            if isinstance(ref, str) and ref in reopen:
-                times.append(reopen[ref])
+            if isinstance(ref, str) and ref in extra:
+                times.append(extra[ref])
                 continue
             if not isinstance(ref, str) or ref not in units or units[ref].source != "SUBTITLE":
                 raise StudyError("TUTOR_CITATION_MISMATCH")

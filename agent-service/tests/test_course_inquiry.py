@@ -314,3 +314,96 @@ def test_bare_frame_arguments_never_grant_authority(lab, consent, decision):
     ask(lab, find_frames=consent)
     turn = execute(lab)
     assert turn["status"] == "failed" and not turn["checks"] and len(calls) == 1
+
+
+def screencast(authority, session, times, **kw):
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+
+    evidence, images = [], []
+    for ms in times:
+        image = Image.new("RGB", (256, 144), "white")
+        if ms >= 2500:
+            image.paste("red", (60, 40, 100, 80))
+        if ms == 1500:
+            image.paste("blue", (20, 30, 150, 95))
+        buf = BytesIO()
+        image.save(buf, "JPEG")
+        url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        evidence.append(dict(evidence_id=f"{ms:064x}", start_ms=ms, end_ms=ms, source_type="FRAME", text=""))
+        images.extend([{"type": "text", "text": str(ms)}, {"type": "image_url", "image_url": {"url": url}}])
+    return evidence, images
+
+
+def test_stable_result_then_model_requests_transition(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"look": ["e101", "e102"]}, {"look": ["e102"]}, answer("f1500"))
+    ask(lab, find_frames=True)
+    candidate = lab[0].candidates()[0]
+    assert lab[2].generation_step(candidate["turn_id"])
+    lab[2].initialize()
+    turn = execute(lab)
+    assert turn["status"] == "completed"
+    assert turn["observed_ms"] == [500, 2500, 1500]
+    assert turn["checks"] == [{"tool": "look", "times": [500, 2500]}, {"tool": "look", "times": [1500]}]
+    assert len(calls) == 3 and "tools" not in calls[-1]
+    assert "probes" not in str(turn)
+    with lab[0].connect() as conn:
+        _, saved = lab[0].rows(conn, candidate["turn_id"])
+        assert saved["checkpoint"]["steps"][0]["probes"]["times"] == list(range(500, 6000, 1000))
+        assert "image_url" not in str(saved["checkpoint"])
+
+
+def test_local_scan_digest_fence_before_first_image_send(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"look": ["e101", "e102"]})
+    ask(lab, find_frames=True)
+    assert lab[2].generation_step(lab[0].candidates()[0]["turn_id"])
+
+    def changed(*args, **kwargs):
+        rows, images = screencast(*args, **kwargs)
+        rows[-1]["evidence_id"] = "b" * 64
+        return rows, images
+
+    monkeypatch.setattr(course, "read_frames", changed)
+    assert execute(lab)["error_code"] == "TUTOR_CITATION_MISMATCH"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("ref,ok", [("p500", True), ("p1500", False)])
+def test_reopen_only_reverified_prior_citation(lab, monkeypatch, ref, ok):
+    lab[0].daily_calls = 6
+    monkeypatch.setattr(course, "read_frames", screencast)
+    scripted(lab, {"look": ["e101"]}, answer("f500"))
+    ask(lab, find_frames=True)
+    assert execute(lab)["status"] == "completed"
+    calls = scripted(lab, {"look": [ref, "e202"]}, answer("f500"))
+    command(lab, "TURN", text="Compare it again", client_turn_id="again", investigate=True, find_frames=True)
+    turn = execute(lab)
+    assert json.loads(calls[0]["messages"][-1]["content"])["reopen"] == {"p500": 500}
+    if ok:
+        assert turn["status"] == "completed"
+        assert turn["observed_ms"] == [500, 1500]
+    else:
+        assert turn["error_code"] == "TUTOR_CITATION_MISMATCH"
+        assert len(calls) == 1
+
+
+def test_probe_never_continues_into_omitted_passage():
+    data = {"after_gap": ["c"], "speech": [["b", 2, 4, ""], ["c", 8, 10, ""], ["d", 10, 12, ""]]}
+    assert course.temporal.candidates(data, [1, 3]) == [1, 3]
+
+
+def test_followup_can_resolve_subtitle_interior_but_not_arbitrary_time(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"look": ["e101"]}, {"look": ["after_e101"]}, answer("f750"))
+    ask(lab, find_frames=True)
+    turn = execute(lab)
+    assert turn["status"] == "completed"
+    assert turn["observed_ms"] == [500, 750]
+    context = json.loads(calls[1]["messages"][1]["content"][0]["text"])
+    assert context["nearby"] == {"before_e101": 250, "after_e101": 750}
+    assert "nearby" not in json.loads(calls[0]["messages"][1]["content"])
+    assert inquiry.neighboring_times({"speech": [["a", 0, 1, ""]]}, [0]) == {}
