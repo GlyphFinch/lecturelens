@@ -7,7 +7,7 @@ from psycopg.types.json import Jsonb
 
 from lecturelens_agent.study.errors import StudyError
 
-from . import inquiry
+from . import inquiry, temporal
 from .coaching import COACH, COACHING_VERSION, checked_guidance, coaching_request
 from .course_answer import checked_answer
 from .course_context import (
@@ -240,6 +240,7 @@ class CourseTutor(LightTutorRuntime):
                 raise StudyError("TUTOR_INVESTIGATION_BUDGET")
             state = dict(
                 investigate=True,
+                temporal=bool(visual and visual["find_frames"] and not times),
                 visual=visual,
                 steps=[],
                 call_limit=limit,
@@ -331,6 +332,14 @@ class CourseTutor(LightTutorRuntime):
             moments=times,
             after_gap=state["searches"][0].get("after_gap", ()) if state["searches"] else (),
         )
+        if state.get("temporal"):
+            data["reopen"] = {
+                f"p{ms}": ms
+                for prev in history
+                if not prev.get("frames_only") and not prev.get("selected_exchange")
+                for ms in prev.get("frame_times", {}).values()
+                if ms not in times
+            }
         if times:
             data["observed_ms"] = times
             data["pinned_ms"] = state["visual"]["frame_ms"]
@@ -374,6 +383,21 @@ class CourseTutor(LightTutorRuntime):
         rows = self.unchanged(session, state)
         speech = [r for r in rows if r["source_type"] != "FRAME"]
         prior = [r["evidence_id"] for r in rows if r["source_type"] == "FRAME"]
+        probes = None
+        if (
+            state.get("temporal")
+            and inquiry.locating(state)
+            and len(obs.get("times", [])) >= 2
+            and not obs.get("reopened")
+            and len(state["steps"]) + 2 < state["call_limit"]
+        ):
+
+            def read(group):
+                self.guard(session, turn)
+                return read_frames(self.search_authority, session, group)
+
+            data = json.loads(state["messages"][-1]["content"])
+            obs["times"], prior, probes = temporal.scan(data, obs["times"], read)
         times = [*state["observed_ms"], *obs.get("times", [])]
         searches = state["searches"].copy()
         if obs["tool"] == "find":
@@ -397,6 +421,8 @@ class CourseTutor(LightTutorRuntime):
             selected=state["selected"],
             reason=state["reason"],
         )
+        if probes:
+            record["probes"] = probes
         fresh = {
             k: state[k]
             for k in (
@@ -415,6 +441,7 @@ class CourseTutor(LightTutorRuntime):
             steps=[*state["steps"], record],
             observed_ms=times,
             frame_ids=[],
+            temporal=state.get("temporal", False),
             inspected=prior,
             searches=[*searches, obs],
         )

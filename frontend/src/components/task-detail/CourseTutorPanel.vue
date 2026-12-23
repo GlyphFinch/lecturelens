@@ -1249,7 +1249,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
           <FramePicker v-if="passageRevision !== undefined" ref="framePicker" :task-id="taskId" :revision="passageRevision"
             :selected="frames" :limit="frameLimit" :disabled="busy || !!pending" @pause="pauseForQuestion?.()"
             @choose="chooseFrames" @access-failure="emit('accessFailure')" />
-          <label v-if="frames.length < frameLimit" title="发送问题后，按时间、画面文字或字幕定位相关画面">
+          <label v-if="frames.length < frameLimit" title="无需时间。查证时可在本地比较前后变化、重看此前引用的画面，再按需补图">
             <input type="checkbox" v-model="findFrames" :disabled="busy || !!pending" />自动找画面
           </label>
         </template>
@@ -1309,7 +1309,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
         <label><input v-model="socratic" type="checkbox" :disabled="busy || !!pending" /> 用问题引导我</label>
         <button v-if="investigationLimit >= 2 && !pending" type="button" class="investigate"
           :disabled="busy || !!activeTurn || loading || blocked || exhausted || modelBlocked || invalidVisual || !hasQuestion"
-          title="按需补读原文或核算。勾选自动找画面后，助手还可选择课程画面。每次模型调用单独计费。"
+          title="按需补读原文或核算。勾选自动找画面后，助手可比较演示前后、重看此前引用的画面并按需补图。每次模型调用单独计费。"
           @click="send(true)">查证后回答 · 最多 {{ investigationLimit }} 次调用</button>
         <small v-else-if="pending?.investigation_revision !== undefined">上次提交的是查证请求</small>
       </div>
