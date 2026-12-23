@@ -372,7 +372,7 @@ def test_local_scan_digest_fence_before_first_image_send(lab, monkeypatch):
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("ref,ok", [("p500", True), ("p1500", False)])
+@pytest.mark.parametrize("ref,ok", [("e201", True), ("p1500", False), ("p500", False)])
 def test_reopen_only_reverified_prior_citation(lab, monkeypatch, ref, ok):
     lab[0].daily_calls = 6
     monkeypatch.setattr(course, "read_frames", screencast)
@@ -382,7 +382,7 @@ def test_reopen_only_reverified_prior_citation(lab, monkeypatch, ref, ok):
     calls = scripted(lab, {"look": [ref, "e202"]}, answer("f500"))
     command(lab, "TURN", text="Compare it again", client_turn_id="again", investigate=True, find_frames=True)
     turn = execute(lab)
-    assert json.loads(calls[0]["messages"][-1]["content"])["reopen"] == {"p500": 500}
+    assert json.loads(calls[0]["messages"][-1]["content"])["reopen"] == {"e201": 500}
     if ok:
         assert turn["status"] == "completed"
         assert turn["observed_ms"] == [500, 1500]
@@ -451,3 +451,19 @@ def test_deferred_frame_still_bound_to_original_probe(lab, monkeypatch):
     monkeypatch.setattr(course, "read_frames", changed)
     assert execute(lab)["error_code"] == "TUTOR_CITATION_MISMATCH"
     assert len(calls) == 2
+
+
+def test_reopen_and_check_later_in_same_line_use_distinct_pixels(lab, monkeypatch):
+    lab[0].daily_calls = 6
+    monkeypatch.setattr(course, "read_frames", screencast)
+    scripted(lab, {"look": ["e101"]}, answer("f500"))
+    ask(lab, find_frames=True)
+    assert execute(lab)["status"] == "completed"
+    calls = scripted(lab, {"look": ["e201", "after_e201"]}, answer("f750"))
+    command(lab, "TURN", text="What changed?", client_turn_id="later", investigate=True, find_frames=True)
+    turn = execute(lab)
+    assert turn["status"] == "completed"
+    assert turn["observed_ms"] == [500, 750]
+    context = json.loads(calls[0]["messages"][1]["content"])
+    assert context["nearby"]["after_e201"] == 750
+    assert context["reopen"] == {"e201": 500}

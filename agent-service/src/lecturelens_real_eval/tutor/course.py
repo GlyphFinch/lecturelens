@@ -337,15 +337,18 @@ class CourseTutor(LightTutorRuntime):
             and len(times) < inquiry.MAX_FRAMES
             and len(state["steps"]) + 1 < state["call_limit"]
         ):
-            if times:
-                data["nearby"] = inquiry.neighboring_times(data, times)
+            # An old frame at a current speech midpoint must have one
+            # selectable name. Two aliases spent two slots on the same pixels.
+            centers = {(start + end) // 2: ref for ref, start, end, _ in data["speech"]}
             data["reopen"] = {
-                f"p{ms}": ms
+                centers.get(ms, f"p{ms}"): ms
                 for prev in history
                 if not prev.get("frames_only") and not prev.get("selected_exchange")
                 for ms in prev.get("frame_times", {}).values()
                 if ms not in times
             }
+            if times or data["reopen"]:
+                data["nearby"] = inquiry.neighboring_times(data, set(times).union(data["reopen"].values()))
             if inquiry.refining(state):
                 data["pending_ref"] = state["steps"][-1]["pending_ref"]
         if times:
@@ -397,6 +400,7 @@ class CourseTutor(LightTutorRuntime):
             and inquiry.locating(state)
             and len(obs.get("times", [])) >= 2
             and not obs.get("reopened")
+            and not obs.get("fine")
             and len(state["steps"]) + 2 < state["call_limit"]
         ):
 

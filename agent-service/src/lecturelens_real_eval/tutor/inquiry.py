@@ -165,7 +165,8 @@ def messages(state, data):
                 "often when the speaker verifies the result or starts explaining it. "
                 "If a separate intermediate state, command or output matters, include its own anchor too. "
                 "For a follow-up comparing against a previous observation include its exact reopen key. "
-                "The values are times in ms. Reopening uses exact snapshots without scanning."
+                "The values are times in ms. Use nearby before/after keys to check a fast change "
+                "around that frame within the same utterance. These and reopen select exact snapshots."
             )
         elif refining(state):
             instructions = [
@@ -246,6 +247,8 @@ def action(state, turn):
         result = {"tool": name, "times": sorted(times)}
         if any(ref in reopen for ref in arg):
             result["reopened"] = [ref for ref in arg if ref in reopen]
+        if any(ref in data.get("nearby", {}) for ref in arg):
+            result["fine"] = [ref for ref in arg if ref in data["nearby"]]
         return result
     if (
         not isinstance(arg, str)
