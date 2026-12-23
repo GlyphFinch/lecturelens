@@ -235,6 +235,8 @@ Compose 承载 MySQL、Redis、MinIO、RocketMQ 及独立 Agent PostgreSQL；Jav
 
 ## P8 Tutor（实验性，离线 Mock）
 
+[P4.2 动态画面取证](ll2/p42.md)在获准自动找图的查证轮中，由 Python 从 Java 分批读取同一课程版本的原帧，在内存中比较变化。模型可在看到前后画面后改选第三处，或按本轮地址重看早先引用的整帧。检查点保留时间和摘要，发布前复核原帧。浏览器预览、普通发送和手选帧继续使用各自的路径。
+
 [P4.1 个人课程查证](ll2/p41.md)由 Python 按每步授权、已有观察和剩余额度生成可用函数。模型能补读、选图或核对整数算式，随后根据观察继续或讲解。自动找图还需单独同意。每次 Flash 发送独立登记，最终引用通过校验后才对学生可见。普通发送仍走一次生成。下文记录早期 P8 实验边界。
 
 独立 `lecturelens_real_eval.tutor` 包通过可选 ASGI 入口包装原服务；Tutor 产品与评测文件按 P8 清单冻结；P9 修改共享练习运行时，不继承 AU/P7 候选身份。Java `TutorController` 仅负责认证、课程权限/版本和签名转发，Vue `CourseTutorPanel` 消费会话、轮次及 canonical 引用。模型选择检索并观察证据后决定回答、Socratic 引导或证据不足；Python/PG 的 `tutor_session/tutor_turn` 保存有界上下文、预算、取消、响应 journal 和原子发布 checkpoint。无 Java/MySQL 新表或跨服务写入。

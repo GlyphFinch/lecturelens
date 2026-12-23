@@ -1,0 +1,1419 @@
+{
+  "baseline": "3db1707376fc3870ff844f1615019341a7c85a13",
+  "batches": {
+    "development": {
+      "calls": 6,
+      "completion_tokens": 1353,
+      "median_seconds": 1.798,
+      "peak_nano_usd": 17258592,
+      "prompt_cache_hit_tokens": 2432,
+      "prompt_cache_miss_tokens": 52068,
+      "prompt_tokens": 54500
+    },
+    "p42": {
+      "calls": 48,
+      "completion_tokens": 13518,
+      "median_seconds": 2.544,
+      "peak_nano_usd": 54065856,
+      "prompt_cache_hit_tokens": 53376,
+      "prompt_cache_miss_tokens": 125080,
+      "prompt_tokens": 178456
+    },
+    "p42-web": {
+      "calls": 4,
+      "completion_tokens": 603,
+      "interaction": [
+        {
+          "deep": true,
+          "elapsed": 6147,
+          "label": "auto",
+          "overflow": 0,
+          "started": 329
+        },
+        {
+          "deep": true,
+          "elapsed": 4535,
+          "label": "follow",
+          "overflow": 0,
+          "started": 224
+        }
+      ],
+      "median_seconds": 1.196,
+      "peak_nano_usd": 4182816,
+      "prompt_cache_hit_tokens": 1536,
+      "prompt_cache_miss_tokens": 11500,
+      "prompt_tokens": 13036,
+      "restored": {
+        "count": 2,
+        "overflow": 0,
+        "same": [
+          false,
+          true
+        ]
+      },
+      "seek": {
+        "t": 151.725
+      }
+    },
+    "p42b": {
+      "assigned": 32,
+      "calls": 3,
+      "completion_tokens": 359,
+      "delivered_results": 1,
+      "median_seconds": 0.516,
+      "peak_nano_usd": 3047976,
+      "prompt_cache_hit_tokens": 896,
+      "prompt_cache_miss_tokens": 8706,
+      "prompt_tokens": 9602,
+      "rejected": 1
+    },
+    "p42c": {
+      "calls": 54,
+      "completion_tokens": 14213,
+      "median_seconds": 2.522,
+      "peak_nano_usd": 73791060,
+      "prompt_cache_hit_tokens": 47360,
+      "prompt_cache_miss_tokens": 188171,
+      "prompt_tokens": 235531
+    },
+    "p42c-preview": {
+      "calls": 4,
+      "completion_tokens": 762,
+      "interaction": [
+        {
+          "deep": true,
+          "elapsed": 12222,
+          "label": "auto",
+          "overflow": 0,
+          "started": 336
+        },
+        {
+          "deep": true,
+          "elapsed": 2023,
+          "label": "follow",
+          "overflow": 0,
+          "started": 222
+        }
+      ],
+      "median_seconds": 0.546,
+      "peak_nano_usd": 4409976,
+      "prompt_cache_hit_tokens": 896,
+      "prompt_cache_miss_tokens": 11634,
+      "prompt_tokens": 12530,
+      "restored": {
+        "count": 2,
+        "failedVisible": true,
+        "overflow": 0,
+        "sameText": true
+      },
+      "seek": {
+        "preview": 0,
+        "t": 123.12
+      },
+      "turns": [
+        {
+          "calls": 3,
+          "error": null,
+          "from_history": null,
+          "from_history_next": null,
+          "initial": [
+            106462,
+            123120,
+            186610
+          ],
+          "observed": [
+            106462,
+            201045,
+            123120
+          ],
+          "ordinal": 1,
+          "outcome": "answered",
+          "status": "completed"
+        },
+        {
+          "calls": 1,
+          "error": "TUTOR_PROTOCOL_FAILURE",
+          "from_history": null,
+          "from_history_next": null,
+          "initial": null,
+          "observed": [],
+          "ordinal": 2,
+          "outcome": "failed",
+          "status": "failed"
+        }
+      ]
+    },
+    "p42c-web": {
+      "calls": 5,
+      "completion_tokens": 1160,
+      "interaction": [
+        {
+          "deep": true,
+          "elapsed": 11686,
+          "label": "auto",
+          "overflow": 0,
+          "started": 330
+        },
+        {
+          "deep": true,
+          "elapsed": 5037,
+          "label": "follow",
+          "overflow": 0,
+          "started": 221
+        }
+      ],
+      "median_seconds": 0.606,
+      "peak_nano_usd": 4610400,
+      "prompt_cache_hit_tokens": 6400,
+      "prompt_cache_miss_tokens": 10600,
+      "prompt_tokens": 17000,
+      "restored": {
+        "count": 2,
+        "overflow": 0,
+        "sameText": true,
+        "secondText": true
+      },
+      "seek": {
+        "preview": 0,
+        "t": 128.685
+      },
+      "turns": [
+        {
+          "calls": 3,
+          "error": null,
+          "from_history": null,
+          "from_history_next": null,
+          "initial": [
+            106462,
+            123120,
+            186610
+          ],
+          "observed": [
+            106462,
+            201045,
+            123120
+          ],
+          "ordinal": 1,
+          "outcome": "answered",
+          "status": "completed"
+        },
+        {
+          "calls": 2,
+          "error": null,
+          "from_history": [
+            "e2013"
+          ],
+          "from_history_next": null,
+          "initial": null,
+          "observed": [
+            123120,
+            128685
+          ],
+          "ordinal": 2,
+          "outcome": "answered",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  "known": {
+    "calls": 124,
+    "completion_tokens": 31968,
+    "median_seconds": 2.346,
+    "peak_nano_usd": 161366676,
+    "prompt_cache_hit_tokens": 112896,
+    "prompt_cache_miss_tokens": 407759,
+    "prompt_tokens": 520655
+  },
+  "model": "deepseek-flash",
+  "rejected": 1,
+  "trials": {
+    "p42": {
+      "build": "a0a14e8548708ac2f7c3597b5b8578d0a96f2d499330c481ab4ee5e475c523cf",
+      "candidate": "79d314440f12ee7e23c3ae389d1aa6009a72c95a",
+      "freeze": "7a2b92bcb1112a88ad27843c4938187a01b3018576fa2b2f4d79183db7aff879",
+      "reviews": {
+        "masked": "ac7e1d875ce208954eeed4e87d77b0b0d388376ec19de21d70f599d4012b54d8",
+        "quality": "fb0dee10004e87582587495c7e1f9d1da106f6473d6b53d3247d396a71efd0cf",
+        "review": "b31c5eb029899680feeac97424494398984bf0dfd36bef0b7c5e7666b2f98ae5"
+      },
+      "scores": {
+        "B": {
+          "calls": 16,
+          "complete_sessions": 0,
+          "completion_tokens": 3695,
+          "delivered": 7,
+          "followup": 0,
+          "full_scores": [
+            2,
+            2,
+            3,
+            2
+          ],
+          "median_seconds": 1.468,
+          "passed": 2,
+          "peak_nano_usd": 20621076,
+          "prompt_cache_hit_tokens": 16896,
+          "prompt_cache_miss_tokens": 53619,
+          "prompt_tokens": 70515,
+          "reopen": 0,
+          "replanned": 0,
+          "scan": 0,
+          "turn_median_s": 3.992
+        },
+        "D": {
+          "calls": 8,
+          "complete_sessions": 0,
+          "completion_tokens": 3608,
+          "delivered": 8,
+          "followup": 0,
+          "full_scores": [
+            0,
+            0
+          ],
+          "median_seconds": 3.139,
+          "passed": 0,
+          "peak_nano_usd": 4623780,
+          "prompt_cache_hit_tokens": 1280,
+          "prompt_cache_miss_tokens": 955,
+          "prompt_tokens": 2235,
+          "reopen": 0,
+          "replanned": 0,
+          "scan": 0,
+          "turn_median_s": 3.139
+        },
+        "N": {
+          "calls": 16,
+          "complete_sessions": 0,
+          "completion_tokens": 3252,
+          "delivered": 7,
+          "followup": 0,
+          "full_scores": [
+            1,
+            3,
+            2,
+            1
+          ],
+          "median_seconds": 1.556,
+          "passed": 1,
+          "peak_nano_usd": 19816632,
+          "prompt_cache_hit_tokens": 19072,
+          "prompt_cache_miss_tokens": 52666,
+          "prompt_tokens": 71738,
+          "reopen": 0,
+          "replanned": 0,
+          "scan": 8,
+          "turn_median_s": 3.312
+        },
+        "R": {
+          "calls": 8,
+          "complete_sessions": 1,
+          "completion_tokens": 2963,
+          "delivered": 8,
+          "followup": 0,
+          "full_scores": [
+            5,
+            6
+          ],
+          "median_seconds": 2.759,
+          "passed": 5,
+          "peak_nano_usd": 9004368,
+          "prompt_cache_hit_tokens": 16128,
+          "prompt_cache_miss_tokens": 17840,
+          "prompt_tokens": 33968,
+          "reopen": 0,
+          "replanned": 0,
+          "scan": 0,
+          "turn_median_s": 2.759
+        }
+      },
+      "turns": {
+        "s1.1.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.524
+        },
+        "s1.1.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.29
+        },
+        "s1.1.N": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": true,
+          "seconds": 3.271,
+          "shift_ms": 3345
+        },
+        "s1.1.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.122
+        },
+        "s1.2.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            1,
+            1,
+            2,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.994
+        },
+        "s1.2.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 4.77
+        },
+        "s1.2.N": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            1,
+            2,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": true,
+          "seconds": 3.673,
+          "shift_ms": 8235
+        },
+        "s1.2.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            1,
+            2
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.997
+        },
+        "s2.1.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 5.083
+        },
+        "s2.1.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 1.726
+        },
+        "s2.1.N": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": true,
+          "seconds": 3.603,
+          "shift_ms": 21915
+        },
+        "s2.1.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.428
+        },
+        "s2.2.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.99
+        },
+        "s2.2.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.565
+        },
+        "s2.2.N": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": true,
+          "seconds": 3.953,
+          "shift_ms": 12815
+        },
+        "s2.2.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.834
+        },
+        "s3.1.B": {
+          "calls": 2,
+          "delivered": false,
+          "failure": "TUTOR_PROTOCOL_FAILURE",
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            0,
+            0,
+            1,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 4.05
+        },
+        "s3.1.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 8.202
+        },
+        "s3.1.N": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            0,
+            1,
+            1,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": true,
+          "seconds": 3.318,
+          "shift_ms": 10230
+        },
+        "s3.1.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.137
+        },
+        "s3.2.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.206
+        },
+        "s3.2.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.714
+        },
+        "s3.2.N": {
+          "calls": 2,
+          "delivered": false,
+          "failure": "TUTOR_CITATION_MISMATCH",
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            0,
+            0,
+            2,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": true,
+          "seconds": 3.048,
+          "shift_ms": 9581
+        },
+        "s3.2.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.476
+        },
+        "s4.1.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.796
+        },
+        "s4.1.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.007
+        },
+        "s4.1.N": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            1,
+            2,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": true,
+          "seconds": 3.211,
+          "shift_ms": 3795
+        },
+        "s4.1.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.684
+        },
+        "s4.2.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            0,
+            1,
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 4.275
+        },
+        "s4.2.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.822
+        },
+        "s4.2.N": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            0,
+            1,
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": true,
+          "seconds": 3.306,
+          "shift_ms": 9675
+        },
+        "s4.2.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.254
+        }
+      }
+    },
+    "p42c": {
+      "build": "adf25ae874db57bb80789e9d1c0949fc75b6ad32a04e49a73da2c4539b14192c",
+      "candidate": "3c15d6f32d233d33ab62b862b5f51dce4a7e2182",
+      "freeze": "b42d92b3ed2abc5cd7e688a04d3ea47d21ade6b5e4af9a44539b209a44f01985",
+      "reviews": {
+        "masked": "9f0174e079d63251ec3a67ebacc6694b20a70a966474c9a1fb7fc731db643f6d",
+        "quality": "830133babf217bda447b55e06e82bcb34cad50841b54e9d42544005159e5445d",
+        "review": "5088fb992a4f72cbc6339b7c2374043e358cadf33424683ce18adcd9c5ee9a84"
+      },
+      "scores": {
+        "B": {
+          "calls": 16,
+          "complete_sessions": 0,
+          "completion_tokens": 3668,
+          "delivered": 8,
+          "followup": 0,
+          "full_scores": [
+            1,
+            3,
+            1,
+            1
+          ],
+          "median_seconds": 1.704,
+          "passed": 1,
+          "peak_nano_usd": 24020268,
+          "prompt_cache_hit_tokens": 16128,
+          "prompt_cache_miss_tokens": 65073,
+          "prompt_tokens": 81201,
+          "reopen": 0,
+          "replanned": 0,
+          "scan": 0,
+          "turn_median_s": 3.676
+        },
+        "D": {
+          "calls": 8,
+          "complete_sessions": 0,
+          "completion_tokens": 3896,
+          "delivered": 8,
+          "followup": 0,
+          "full_scores": [
+            0,
+            0
+          ],
+          "median_seconds": 4.967,
+          "passed": 0,
+          "peak_nano_usd": 4974648,
+          "prompt_cache_hit_tokens": 1408,
+          "prompt_cache_miss_tokens": 970,
+          "prompt_tokens": 2378,
+          "reopen": 0,
+          "replanned": 0,
+          "scan": 0,
+          "turn_median_s": 4.967
+        },
+        "N": {
+          "calls": 22,
+          "complete_sessions": 1,
+          "completion_tokens": 3794,
+          "delivered": 8,
+          "followup": 6,
+          "full_scores": [
+            4,
+            5,
+            4,
+            4
+          ],
+          "median_seconds": 0.915,
+          "passed": 4,
+          "peak_nano_usd": 35102652,
+          "prompt_cache_hit_tokens": 11392,
+          "prompt_cache_miss_tokens": 101605,
+          "prompt_tokens": 112997,
+          "reopen": 2,
+          "replanned": 2,
+          "scan": 6,
+          "turn_median_s": 4.657
+        },
+        "R": {
+          "calls": 8,
+          "complete_sessions": 4,
+          "completion_tokens": 2855,
+          "delivered": 8,
+          "followup": 0,
+          "full_scores": [
+            8,
+            8
+          ],
+          "median_seconds": 2.949,
+          "passed": 8,
+          "peak_nano_usd": 9693492,
+          "prompt_cache_hit_tokens": 18432,
+          "prompt_cache_miss_tokens": 20523,
+          "prompt_tokens": 38955,
+          "reopen": 0,
+          "replanned": 0,
+          "scan": 0,
+          "turn_median_s": 2.949
+        }
+      },
+      "turns": {
+        "s1.1.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            1,
+            2,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.104
+        },
+        "s1.1.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.798
+        },
+        "s1.1.N": {
+          "calls": 3,
+          "delivered": true,
+          "followup": true,
+          "frames": 3,
+          "grades": [
+            1,
+            2,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "replanned": true,
+          "scan": true,
+          "seconds": 4.702,
+          "shift_ms": 0
+        },
+        "s1.1.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.361
+        },
+        "s1.2.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            1,
+            2,
+            2,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.208
+        },
+        "s1.2.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 7.501
+        },
+        "s1.2.N": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": true,
+          "scan": false,
+          "seconds": 4.581
+        },
+        "s1.2.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.056
+        },
+        "s2.1.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            0,
+            1,
+            1,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.502
+        },
+        "s2.1.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 1.423
+        },
+        "s2.1.N": {
+          "calls": 3,
+          "delivered": true,
+          "followup": true,
+          "frames": 3,
+          "grades": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "replanned": true,
+          "scan": true,
+          "seconds": 4.612,
+          "shift_ms": 2880
+        },
+        "s2.1.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.245
+        },
+        "s2.2.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            0,
+            0,
+            1,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.781
+        },
+        "s2.2.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.079
+        },
+        "s2.2.N": {
+          "calls": 3,
+          "delivered": true,
+          "followup": true,
+          "frames": 3,
+          "grades": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "replanned": false,
+          "scan": true,
+          "seconds": 4.146,
+          "shift_ms": 0
+        },
+        "s2.2.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 4.67
+        },
+        "s3.1.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            1,
+            1,
+            1,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 4.535
+        },
+        "s3.1.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 9.439
+        },
+        "s3.1.N": {
+          "calls": 3,
+          "delivered": true,
+          "followup": true,
+          "frames": 3,
+          "grades": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "replanned": false,
+          "scan": true,
+          "seconds": 5.362,
+          "shift_ms": 15125
+        },
+        "s3.1.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.265
+        },
+        "s3.2.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            0,
+            0,
+            1,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 4.895
+        },
+        "s3.2.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            1,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 6.137
+        },
+        "s3.2.N": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            2,
+            2,
+            1,
+            2
+          ],
+          "passed": true,
+          "reopen": true,
+          "scan": false,
+          "seconds": 3.276
+        },
+        "s3.2.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.841
+        },
+        "s4.1.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 3.572
+        },
+        "s4.1.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            0,
+            0
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 7.373
+        },
+        "s4.1.N": {
+          "calls": 3,
+          "delivered": true,
+          "followup": true,
+          "frames": 3,
+          "grades": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "replanned": false,
+          "scan": true,
+          "seconds": 4.715,
+          "shift_ms": 0
+        },
+        "s4.1.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.424
+        },
+        "s4.2.B": {
+          "calls": 2,
+          "delivered": true,
+          "followup": false,
+          "frames": 3,
+          "grades": [
+            2,
+            2,
+            1,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 4.733
+        },
+        "s4.2.D": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 0,
+          "grades": [
+            1,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.628
+        },
+        "s4.2.N": {
+          "calls": 3,
+          "delivered": true,
+          "followup": true,
+          "frames": 3,
+          "grades": [
+            1,
+            1,
+            2,
+            1
+          ],
+          "passed": false,
+          "reopen": false,
+          "replanned": false,
+          "scan": true,
+          "seconds": 4.947,
+          "shift_ms": 15575
+        },
+        "s4.2.R": {
+          "calls": 1,
+          "delivered": true,
+          "followup": false,
+          "frames": 2,
+          "grades": [
+            2,
+            2
+          ],
+          "passed": true,
+          "reopen": false,
+          "scan": false,
+          "seconds": 2.278
+        }
+      }
+    }
+  },
+  "unique_attempts": 125
+}
