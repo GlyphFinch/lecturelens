@@ -386,6 +386,8 @@ def test_reopen_only_reverified_prior_citation(lab, monkeypatch, ref, ok):
     if ok:
         assert turn["status"] == "completed"
         assert turn["observed_ms"] == [500, 1500]
+        parts = calls[1]["messages"][1]["content"]
+        assert json.loads(parts[0]["text"])["task"] == json.loads(parts[-1]["text"])["learner_question"]
     else:
         assert turn["error_code"] == "TUTOR_CITATION_MISMATCH"
         assert len(calls) == 1

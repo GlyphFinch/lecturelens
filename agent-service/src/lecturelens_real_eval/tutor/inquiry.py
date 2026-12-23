@@ -226,10 +226,14 @@ def messages(state, data):
             )
         if state["observed_ms"] and not refining(state):
             instructions.append(
+                "First read each current image independently of earlier_claim. Compare the values actually "
+                "shown at each time. A previous mistake is a reason to correct the answer. "
                 "Check every claim against the requested invariant, including incidental examples. "
                 "Read the exact characters in each relevant pane before inferring behavior. "
                 "Distinguish incomplete input, previously executed code and its output. "
-                "For runnable examples preserve newlines and indentation inside the JSON string."
+                "For runnable examples preserve newlines and indentation inside the JSON string. "
+                "If even one part can be verified, teach it with points and refs. Only points can have "
+                "a missing list alongside them. A status object must contain the status key alone."
             )
     data = dict(data)
     if data.get("map") and locating(state):
@@ -359,6 +363,10 @@ def multimodal(messages, images, times):
             if ms in seen:
                 row[0] = f"f{ms}"
         data.pop("overlapping_speech", None)
+    # The first read of a follow-up should be guided by the student's
+    # current question even when the previous answer described other pixels.
+    if data.get("map") and data.get("dialogue"):
+        data = {"task": task, **data}
     parts = [{"type": "text", "text": encode(data)}]
     image_bytes = 0
     for i, (ms, image) in enumerate(zip(times, images[1::2], strict=True), 1):
