@@ -337,7 +337,65 @@ def screencast(authority, session, times, **kw):
     return evidence, images
 
 
-def test_stable_result_then_model_requests_transition(lab, monkeypatch):
+@pytest.fixture
+def legacy_scan(monkeypatch):
+    """Simulate a recovered P4.3 locator that already promised a local scan."""
+    original = course.CourseTutor.select
+
+    def select(*args):
+        result = original(*args)
+        result[2][0].pop("exact_look")
+        return result
+
+    monkeypatch.setattr(course.CourseTutor, "select", select)
+
+
+@pytest.mark.parametrize(
+    "refs,expected",
+    [
+        (["e101", "e102"], [500, 1500]),
+        (["e103", "e101", "e102"], [500, 1500, 2500]),
+    ],
+)
+def test_requested_transient_is_not_replaced(lab, monkeypatch, refs, expected):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"look": refs}, answer("f1500"))
+    ask(lab, find_frames=True)
+    candidate = lab[0].candidates()[0]
+    assert lab[2].generation_step(candidate["turn_id"])
+    lab[2].initialize()
+    turn = execute(lab)
+    assert turn["status"] == "completed"
+    assert turn["observed_ms"] == expected
+    assert turn["checks"] == [{"tool": "look", "times": expected}]
+    assert len(calls) == 2
+    assert "local scan" not in str(calls[0])
+    with lab[0].connect() as conn:
+        _, saved = lab[0].rows(conn, candidate["turn_id"])
+        assert "probes" not in saved["checkpoint"]["steps"][0]
+
+
+def test_look_can_add_without_losing_first_selection(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"look": ["e101", "e103"]}, {"look": ["e102"]}, answer("f1500"))
+    ask(lab, find_frames=True)
+    turn = execute(lab)
+    assert turn["observed_ms"] == [500, 2500, 1500]
+    assert json.loads(calls[-1]["messages"][1]["content"][-1]["text"])["playback_order"] == [
+        "f500",
+        "f1500",
+        "f2500",
+    ]
+
+
+def test_medium_map_keeps_original_addresses():
+    rows = [[f"e{i}", i, i + 1, "x" * 1000] for i in range(50)]
+    data = {"exact_look": True, "speech": rows, "after_gap": ["e5"]}
+    course.course_map.compact(data)
+    assert data == {"exact_look": True, "speech": rows, "after_gap": ["e5"]}
+
+
+def test_stable_result_then_model_requests_transition(lab, monkeypatch, legacy_scan):
     monkeypatch.setattr(course, "read_frames", screencast)
     calls = scripted(lab, {"look": ["e101", "e102"]}, {"look": ["e102"]}, answer("f1500"))
     ask(lab, find_frames=True)
@@ -356,7 +414,7 @@ def test_stable_result_then_model_requests_transition(lab, monkeypatch):
         assert "image_url" not in str(saved["checkpoint"])
 
 
-def test_local_scan_digest_fence_before_first_image_send(lab, monkeypatch):
+def test_local_scan_digest_fence_before_first_image_send(lab, monkeypatch, legacy_scan):
     monkeypatch.setattr(course, "read_frames", screencast)
     calls = scripted(lab, {"look": ["e101", "e102"]})
     ask(lab, find_frames=True)
@@ -411,7 +469,7 @@ def test_followup_can_resolve_subtitle_interior_but_not_arbitrary_time(lab, monk
     assert inquiry.neighboring_times({"speech": [["a", 0, 1, ""]]}, [0]) == {}
 
 
-def test_model_can_replace_deferred_middle_after_seeing_endpoints(lab, monkeypatch):
+def test_model_can_replace_deferred_middle_after_seeing_endpoints(lab, monkeypatch, legacy_scan):
     monkeypatch.setattr(course, "read_frames", screencast)
     calls = scripted(lab, {"refs": ["e103", "e101", "e102"]}, {"refs": ["e104"]}, answer("f3500"))
     ask(lab, find_frames=True)
@@ -441,7 +499,7 @@ def test_two_call_budget_inspects_all_requested_anchors_directly(lab, monkeypatc
     assert "tools" not in calls[1] and turn["status"] == "completed"
 
 
-def test_deferred_frame_still_bound_to_original_probe(lab, monkeypatch):
+def test_deferred_frame_still_bound_to_original_probe(lab, monkeypatch, legacy_scan):
     monkeypatch.setattr(course, "read_frames", screencast)
     calls = scripted(lab, {"refs": ["e101", "e102", "e103"]}, {"refs": ["e102"]})
     ask(lab, find_frames=True)
@@ -528,7 +586,7 @@ def test_capture_addresses_cannot_be_guessed_or_aliased(lab, monkeypatch, refs, 
     assert json.loads(calls[0]["messages"][1]["content"])["captures"] == {"e101": [500, ["verify"]]}
 
 
-def test_broad_first_read_then_distant_windows_with_local_addresses(lab, monkeypatch):
+def test_broad_first_read_then_distant_windows_with_local_addresses(lab, monkeypatch, legacy_scan):
     from test_course_tutor import line
 
     lab[1].rows = [line(i, f"Scene {i} " + "spoken material " * 5 + "ends.") for i in range(900)]
@@ -574,7 +632,7 @@ def test_map_never_groups_across_a_selection_gap():
     assert data["speech"][2][-1].startswith("5x")
 
 
-def test_locator_rejects_unlisted_group_member(lab, monkeypatch):
+def test_locator_rejects_unlisted_group_member(lab, monkeypatch, legacy_scan):
     from test_course_tutor import line
 
     lab[1].rows = [line(i, "words " * 20 + "end.") for i in range(400)]

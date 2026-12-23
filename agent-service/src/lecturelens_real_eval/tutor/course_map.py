@@ -5,6 +5,7 @@ from itertools import batched, pairwise
 
 from .course_context import (
     FRAME_WINDOW_BYTES,
+    OVERVIEW_BYTES,
     TRANSCRIPT_BYTES,
     _near_screen,
     _neighborhoods,
@@ -70,7 +71,10 @@ def compact(data):
     an omitted interval. Teaching rebuilds individual addresses from cues.
     """
     speech = data["speech"]
-    if len(encode(speech).encode()) <= TRANSCRIPT_BYTES:
+    # Prefer an address for every cue while the whole locator fits its
+    # existing allowance. Older checkpoints used a single reading window.
+    budget = OVERVIEW_BYTES if data.get("exact_look") else TRANSCRIPT_BYTES
+    if len(encode(speech).encode()) <= budget:
         return
     gaps = set(data.get("after_gap", ()))
     cuts = [0, *(i for i, row in enumerate(speech) if row[0] in gaps), len(speech)]

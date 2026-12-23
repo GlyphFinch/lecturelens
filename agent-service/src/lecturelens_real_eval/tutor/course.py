@@ -139,6 +139,9 @@ class CourseTutor(LightTutorRuntime):
             observation = {"tool": "timeline", "available": len(rows), "included": len(selected)}
             if locate and turn["checkpoint"].get("investigate") and not visual.get("frame_ms"):
                 observation["map"] = True
+                # Part of the checkpoint. A previously issued look must still
+                # run with the selection rules advertised to that model.
+                observation["exact_look"] = True
                 if screens:
                     observation["screen_hash"] = digest_rows(sorted(screens.items()))
                     observation["captures"] = course_map.captures(screens, question, selected)
@@ -340,6 +343,8 @@ class CourseTutor(LightTutorRuntime):
         index = state["searches"][0] if state["searches"] else {}
         if index.get("map"):
             data["map"] = True
+            if index.get("exact_look"):
+                data["exact_look"] = True
         if (
             state.get("temporal")
             and len(times) < inquiry.MAX_FRAMES
@@ -416,9 +421,13 @@ class CourseTutor(LightTutorRuntime):
         rows = self.unchanged(session, state)
         speech = [r for r in rows if r["source_type"] != "FRAME"]
         prior = [r["evidence_id"] for r in rows if r["source_type"] == "FRAME"]
+        # A transient highlight can be the entire answer. Neither a stable
+        # later screen nor a proposed replacement may consume its slot.
+        exact = bool(state["searches"] and state["searches"][0].get("exact_look"))
         probes = None
         separate = (
-            obs.get("exact") == "separate"
+            not exact
+            and obs.get("exact") == "separate"
             and inquiry.locating(state)
             and len(obs["times"]) == inquiry.MAX_FRAMES
             and len(state["steps"]) + 2 < state["call_limit"]
@@ -429,7 +438,8 @@ class CourseTutor(LightTutorRuntime):
             anchors = obs["times"]
             obs["times"] = [anchors[0], anchors[-1]]
         elif (
-            state.get("temporal")
+            not exact
+            and state.get("temporal")
             and inquiry.locating(state)
             and len(obs.get("times", [])) >= 2
             and not obs.get("reopened")
