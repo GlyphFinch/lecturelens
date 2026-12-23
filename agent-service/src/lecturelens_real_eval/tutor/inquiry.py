@@ -197,7 +197,7 @@ def messages(state, data):
                 "Compare the SAME object or line in playback order. Distinguish editing, running and output. "
                 "Verify the requested end condition visually. If a menu obscures it, the edit is incomplete, "
                 "or an essential earlier state is missing, use look again if available. "
-                "A local change or a spoken intention proves nothing about the result. "
+                "Check if a line is actually visible, scrolled out or merely mentioned. Do not claim unseen lines. "
                 "A p key is a request, never evidence. Cite only current f frame labels and current speech refs. "
                 "Cite both frames for a change. Explain what the student can do to reproduce or check it. "
                 "Use nearby keys to inspect a quick transition within one line, or a different speech ref "
@@ -215,12 +215,12 @@ def messages(state, data):
             )
         if data.get("grouped"):
             instructions.append(
-                "Each speech entry includes neighboring words for navigation. Its ref and times "
+                "Each speech entry may include neighboring words for navigation. Its ref and times "
                 "point to the central utterance. Only use listed addresses."
             )
         if data.get("captures"):
             instructions.append(
-                "captures maps selectable look keys to [ms, matching query terms]. Prefer an exact match "
+                "captures maps selectable look keys to [ms, matching search or lecture terms]. Prefer an exact match "
                 "near relevant speech. Matches can be noisy and cannot establish what is visible."
             )
         if state["observed_ms"] and not refining(state):

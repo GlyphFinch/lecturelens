@@ -4,6 +4,7 @@ from collections import Counter
 from itertools import batched, pairwise
 
 from .course_context import (
+    FRAME_WINDOW_BYTES,
     TRANSCRIPT_BYTES,
     _near_screen,
     _neighborhoods,
@@ -16,27 +17,49 @@ from .course_navigation import terms
 from .light_retrieval import MAX_CONTEXT, WINDOW_SIZE
 
 
-def captures(screens, query):
-    """Return only intersections with the search terms. Never expose the OCR document."""
+def captures(screens, query, speech=()):
+    """Project the visual index onto authorized words, never return OCR prose.
+
+    The learner and the screen can use different languages. A course term
+    printed during a silent demo can still be useful far from its definition.
+    """
     wanted = terms(query)
-    if not wanted:
-        return {}
-    matches = {ms: words for ms, text in sorted(screens.items()) if (words := terms(text) & wanted)}
-    frequency = Counter(word for words in matches.values() for word in words)
+    spoken = Counter(word for row in speech for word in terms(row["text"]))
+    allowed = wanted.union(spoken)
+    documents = {ms: terms(text) & allowed for ms, text in sorted(screens.items())}
+    frequency = Counter(word for words in documents.values() for word in words)
     seen = Counter()
     chosen = {}
+    matches = {ms: words & wanted for ms, words in documents.items() if words & wanted}
+
+    def score(ms):
+        # Discount frequent terms and repeated examples. Break ties toward
+        # distant occurrences so an early setup cannot crowd out a later result.
+        weight = sum(1 / (frequency[w] * (1 + seen[w])) for w in sorted(matches[ms]))
+        return weight, min((abs(ms - t) for t in chosen), default=0)
+
     while matches and len(chosen) < MAX_CONTEXT:
-
-        def score(ms):
-            # Discount frequent terms and repeated examples. Break ties toward
-            # distant occurrences so an early setup cannot crowd out a later result.
-            weight = sum(1 / (frequency[w] * (1 + seen[w])) for w in sorted(matches[ms]))
-            return weight, min((abs(ms - t) for t in chosen), default=0)
-
         ms = max(matches, key=score)
         words = matches.pop(ms)
         seen.update(words)
         chosen[ms] = sorted(words)
+
+    # Reserve no more than one reading window for the concordance. Keep
+    # distinctive co-occurrences rather than a persistent application title.
+    def rarity(word):
+        return frequency[word] * spoken[word], word
+
+    markers = {}
+    for ms, words in documents.items():
+        topic = sorted(words - wanted, key=rarity)[:WINDOW_SIZE]
+        if topic:
+            markers.setdefault(tuple(topic), ms)
+    remaining = FRAME_WINDOW_BYTES
+    for topic, ms in sorted(markers.items(), key=lambda item: rarity(item[0][0])):
+        cost = len(encode([f"v{ms}", ms, topic]).encode()) + 1
+        if cost <= remaining:
+            chosen.setdefault(ms, []).extend(topic)
+            remaining -= cost
     return {f"v{ms}": [ms, chosen[ms]] for ms in sorted(chosen)}
 
 

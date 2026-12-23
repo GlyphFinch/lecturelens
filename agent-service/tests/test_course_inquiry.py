@@ -539,3 +539,35 @@ def test_broad_first_read_then_distant_windows_with_local_addresses(lab, monkeyp
     assert data["coverage"] == "windows" and len(data["after_gap"]) == 2
     assert all(data["overlapping_speech"].values())
     assert "Scene 200 " not in str(data["speech"])
+
+
+def test_screen_concordance_projects_only_authorized_lecture_words(lab, monkeypatch):
+    screen_index(lab, monkeypatch, {120: "Step now secret", 850: "secret", 1720: "now step"})
+    calls = scripted(lab, {"look": ["v120", "e102"]}, answer("f120"))
+    ask(lab, find_frames=True)
+    turn = execute(lab)
+    assert turn["observed_ms"] == [120, 1500]
+    assert "secret" not in str(calls)
+    assert json.loads(calls[0]["messages"][1]["content"])["captures"] == {"v120": [120, ["now", "step"]]}
+
+
+def test_map_never_groups_across_a_selection_gap():
+    data = {
+        "speech": [[f"e{i}", i, i + 1, str(i) + "x" * 1000] for i in range(50)],
+        "after_gap": ["e5"],
+    }
+    course.course_map.compact(data)
+    assert data["after_gap"] == ["e6"]
+    assert data["speech"][1][-1].endswith("4" + "x" * 1000)
+    assert data["speech"][2][-1].startswith("5x")
+
+
+def test_locator_rejects_unlisted_group_member(lab, monkeypatch):
+    from test_course_tutor import line
+
+    lab[1].rows = [line(i, "words " * 20 + "end.") for i in range(400)]
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"look": ["e101"]})
+    ask(lab, find_frames=True)
+    assert execute(lab)["error_code"] == "TUTOR_CITATION_MISMATCH"
+    assert len(calls) == 1

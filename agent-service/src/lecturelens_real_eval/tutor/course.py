@@ -141,7 +141,7 @@ class CourseTutor(LightTutorRuntime):
                 observation["map"] = True
                 if screens:
                     observation["screen_hash"] = digest_rows(sorted(screens.items()))
-                    observation["captures"] = course_map.captures(screens, question)
+                    observation["captures"] = course_map.captures(screens, question, selected)
             if len(rows) != len(selected):
                 # The gap is a property of selection, not elapsed time. A
                 # silent pause alone does not indicate missing evidence.
