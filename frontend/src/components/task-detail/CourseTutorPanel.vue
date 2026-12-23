@@ -967,9 +967,10 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
     <p v-if="personal" class="boundary">
       <template v-if="!personal.configured"><TutorModelSetup :key="taskId + '-' + userId" @pause="pauseForQuestion?.()" @configured="reloadModel" /> 后可以提问，或前往 <RouterLink to="/settings/models">模型管理</RouterLink>。</template>
       <template v-else-if="personal.unsettled && !activeTurn">有一笔请求仍待核对，已暂停新提问。</template>
-      <template v-else-if="!personal.remaining">今日问答次数已用完，协调世界时零点恢复。</template>
+      <template v-else-if="!personal.remaining">今日模型调用已用完，协调世界时零点恢复。</template>
       <template v-else>个人 DeepSeek · {{ guide ? "计划辅导" : crop ? "仅发送问题和选区，不带字幕与历史对话" : framesOnly ? "仅发送问题和画面，不带字幕与历史对话" : visualOnly ? "发送问题、对话和课上画面" : passageOnly ? "仅发送问题与相邻原文" : visual ? "发送问题、对话、课程原文和画面" : "发送问题、对话与课程原文" }} · </template>
       <TutorUsage v-if="personal.configured || personal.today?.reserved" :account="personal" :unavailable="modelBlocked" />
+      <span v-if="view && personal.investigation_calls && !modelBlocked"> · 本对话剩 {{ view.session.max_calls - view.session.model_calls }} 次调用</span>
       <button v-if="modelBlocked && !activeTurn" type="button" :disabled="busy || loading" @click="view ? refresh() : restore()">重新核对</button>
     </p>
     <p v-else-if="providerMode === 'deepseek-flash'" class="boundary"><template v-if="!trialEnded">{{ passageOnly ? "本次仅将问题和相邻原文发送给 DeepSeek。" : "提问、对话和相关课程片段会发送给 DeepSeek。" }}</template>{{ trialNotice }}</p>
@@ -1316,7 +1317,7 @@ onBeforeUnmount(() => { epoch++; clearTimeout(timer); });
     </p>
     <p v-else-if="providerMode === 'deepseek-flash'" class="boundary">DeepSeek 试学：提问、对话上下文和检索到的课程片段将发送给 DeepSeek。{{ trialNotice }}</p>
     <p v-else class="boundary">实验性 Mock 演示，仅验证对话流程；教学质量尚未经过真实模型验收。</p>
-    <p v-if="view?.session.engine === 'light'" class="boundary">轻量 Tutor：每轮最多一次生成，最多六轮；取消的问题不会用于后续追问，超限或失败不自动重试。复杂问题请拆分提问。</p>
+    <p v-if="view?.session.engine === 'light'" class="boundary">普通提问每轮最多一次生成，最多六轮。取消的问题不会用于后续追问，超限或失败不自动重试。</p>
     <p v-if="loading" role="status">正在恢复对话…</p>
     <label v-if="sessions.length">已保存对话 <select :value="view?.session.session_id ?? ''" :disabled="loading || busy || !!pending" @change="openSession(($event.target as HTMLSelectElement).value)"><option disabled value="">选择对话</option><option v-for="(s, i) in sessions" :key="s.session_id" :value="s.session_id">对话 {{ sessions.length - i }}</option></select></label>
     <p v-if="error" role="alert">{{ error }} <button v-if="!blocked" @click="view ? refresh() : restore()">重新读取</button></p>

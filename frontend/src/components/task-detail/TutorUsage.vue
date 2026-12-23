@@ -6,6 +6,8 @@ import type { PersonalTutor } from "../../api/tutor";
 const props = defineProps<{ account: PersonalTutor; unavailable?: boolean }>();
 const dialog = ref<HTMLDialogElement>();
 const usage = computed(() => props.account.today);
+const remainingLabel = computed(() => props.account.investigation_calls
+  ? `今日还可调用 ${props.account.remaining} 次` : `今日还可问 ${props.account.remaining} 次`);
 const estimated = computed(() => {
   const amount = (usage.value?.peak_nano_usd ?? 0) / 1_000_000_000;
   return amount > 0 && amount < 0.0001 ? "低于 $0.0001" : "$" + amount.toFixed(4);
@@ -20,7 +22,7 @@ onDeactivated(close);
 <template>
   <template v-if="usage">
     <button type="button" class="usage-link" aria-haspopup="dialog" @click="dialog?.showModal()">
-      {{ unavailable ? "查看用量" : `今日还可问 ${account.remaining} 次` }}
+      {{ unavailable ? "查看用量" : remainingLabel }}
     </button>
     <Teleport to="body">
       <dialog ref="dialog" aria-label="课程助手用量">
@@ -40,13 +42,14 @@ onDeactivated(close);
         </dl>
         <p v-if="usage.dispatched > usage.reported" role="status">有 {{ usage.dispatched - usage.reported }} 次请求的用量和费用未知。请勿重复发送。</p>
         <p v-else-if="account.unsettled" role="status">有请求待核对，暂时不能发起新提问。</p>
-        <p>每天 UTC 零点恢复次数。系统先为提问预留次数，取消或回复未通过检查也可能占用次数。</p>
+        <p>每天 UTC 零点恢复次数。每次模型调用单独预留，取消或回复未通过检查也可能占用次数。</p>
+        <p v-if="account.investigation_calls">普通提问调用一次模型。选择查证后，助手可按需补读原文或核算，最多调用 {{ account.investigation_calls }} 次。勾选自动找画面才会自行选图。</p>
         <p v-if="usage.reported">按请求记录的高峰费率估算美元费用，计入缓存命中。实际扣费以供应商账单为准。</p>
         <p>统计你在所有课程的问答和计划讲解。课程处理、生成练习等另计。</p>
       </dialog>
     </Teleport>
   </template>
-  <template v-else-if="!unavailable">今日还可问 {{ account.remaining }} 次</template>
+  <template v-else-if="!unavailable">{{ remainingLabel }}</template>
 </template>
 
 <style scoped>

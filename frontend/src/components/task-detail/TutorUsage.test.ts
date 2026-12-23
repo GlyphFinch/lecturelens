@@ -34,3 +34,10 @@ it("does not report zero cost for unknown sends or round small charges to zero",
   expect(w.text()).toBe("今日还可问 1 次");
   w.unmount();
 });
+
+it("labels a shared quota in model calls once investigations are available", () => {
+  const w = mount(TutorUsage, { props: { account: { ...account, investigation_calls: 3, unsettled: false } }, global });
+  expect(w.get("button").text()).toBe("今日还可调用 5 次");
+  expect(w.get("dialog").text()).toContain("最多调用 3 次");
+  w.unmount();
+});
