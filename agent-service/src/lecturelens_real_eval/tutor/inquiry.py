@@ -11,6 +11,7 @@ from .course_context import FRAME_WINDOW_BYTES, _neighborhoods, encode
 from .course_passages import addresses
 from .flash_provider import unique_object
 from .numerals import wants_hint
+from .temporal import PROBE_LIMIT
 
 # One inspection, one optional follow-up (e.g. check the number just read),
 # then reserve the last request for teaching. Session and daily caps still apply.
@@ -97,14 +98,21 @@ def options(state, data):
                 "Use keys from reopen to re-read previously cited frames exactly. "
                 "Never repeat observed_ms."
             )
+            if data.get("captures"):
+                choices["look"] += " Use capture keys for exact screens matching search terms."
             if data.get("nearby"):
                 choices["look"] += " Use nearby keys for a finer time step within a spoken line."
             if locating(state) and len(state["steps"]) + 2 < state["call_limit"]:
                 choices["look"] += (
-                    " Multiple speech refs trigger a local scan from first to last: "
+                    " Nearby speech refs trigger a local scan from first to last: "
                     "returns the first and a stable result at or shortly after the last. "
                     "With three speech refs you then confirm or replace the middle one after viewing both."
                 )
+                if data.get("map"):
+                    choices["look"] += (
+                        f" Selections spanning more than {PROBE_LIMIT} entries or using capture keys"
+                        " return all requested snapshots exactly."
+                    )
     if refining(state):
         return choices
     # When the learner explicitly asks us to find an image, keep a slot
@@ -115,6 +123,11 @@ def options(state, data):
         and (not locating(state) or len(state["steps"]) + 2 < state["call_limit"])
     ):
         choices["find"] = "Read omitted passages containing a literal term in the course language."
+    if locating(state) and "captures" in data and len(state["steps"]) + 2 < state["call_limit"]:
+        choices["find"] = (
+            "Search the whole screen index and omitted speech for a distinctive literal name "
+            "from the lecture if current clues cannot locate the demo. Then inspect with look."
+        )
     if (
         (not state.get("native") or not any(s["observation"]["tool"] == "compute" for s in state["steps"]))
         and not locating(state)
@@ -191,7 +204,34 @@ def messages(state, data):
                 "for a slower change. Avoid incidental numbers unrelated to the question. "
                 "If unable to see something say which observation is missing, never that it never happened."
             )
+    if data.get("map"):
+        if locating(state):
+            instructions.append(
+                "Read across the entire lesson. Identify the concrete artifacts needed for EACH part, "
+                "then choose distinct screens showing them. An earlier baseline, the actual edit, and "
+                "the verified output may be in separate demonstrations far apart. Prefer moments when "
+                "a result is being read over announcements or typing. On follow-up spend slots on new "
+                "evidence unless an old detail must be verified. The question is repeated at the end."
+            )
+        if data.get("grouped"):
+            instructions.append(
+                "Each speech entry includes neighboring words for navigation. Its ref and times "
+                "point to the central utterance. Only use listed addresses."
+            )
+        if data.get("captures"):
+            instructions.append(
+                "captures maps selectable look keys to [ms, matching query terms]. Prefer an exact match "
+                "near relevant speech. Matches can be noisy and cannot establish what is visible."
+            )
+        if state["observed_ms"] and not refining(state):
+            instructions.append(
+                "Read the exact characters in each relevant pane before inferring behavior. "
+                "Distinguish incomplete input, previously executed code and its output. "
+                "For runnable examples preserve newlines and indentation inside the JSON string."
+            )
     data = dict(data)
+    if data.get("map") and locating(state):
+        data = {"task": data["learner_question"], **data}
     data["observations"] = [step["observation"] for step in state["steps"]]
     data["learner_question"] = data.pop("learner_question")
     return [{"role": "system", "content": "\n".join(instructions)}, {"role": "user", "content": encode(data)}]
@@ -234,11 +274,19 @@ def action(state, turn):
         times = []
         reopen = data.get("reopen", {}) if state.get("temporal") else {}
         extra = {**reopen, **data.get("nearby", {})} if state.get("temporal") else {}
+        captures = data.get("captures", {})
+        extra.update({key: v[0] for key, v in captures.items()})
+        positions = {row[0]: i for i, row in enumerate(data["speech"])}
         for ref in arg:
             if isinstance(ref, str) and ref in extra:
                 times.append(extra[ref])
                 continue
-            if not isinstance(ref, str) or ref not in units or units[ref].source != "SUBTITLE":
+            if (
+                not isinstance(ref, str)
+                or ref not in positions
+                or ref not in units
+                or units[ref].source != "SUBTITLE"
+            ):
                 raise StudyError("TUTOR_CITATION_MISMATCH")
             unit = units[ref]
             times.append((unit.start + unit.end) // 2)
@@ -249,6 +297,12 @@ def action(state, turn):
             result["reopened"] = [ref for ref in arg if ref in reopen]
         if any(ref in data.get("nearby", {}) for ref in arg):
             result["fine"] = [ref for ref in arg if ref in data["nearby"]]
+        if any(ref in captures for ref in arg):
+            result["exact"] = "capture"
+        elif data.get("map") and not any(ref in extra for ref in arg):
+            ranks = [positions[ref] for ref in arg]
+            if max(ranks) - min(ranks) >= PROBE_LIMIT:
+                result["exact"] = "separate"
         return result
     if (
         not isinstance(arg, str)

@@ -467,3 +467,75 @@ def test_reopen_and_check_later_in_same_line_use_distinct_pixels(lab, monkeypatc
     context = json.loads(calls[0]["messages"][1]["content"])
     assert context["nearby"]["after_e201"] == 750
     assert context["reopen"] == {"e201": 500}
+
+
+def screen_index(lab, monkeypatch, screens):
+    authority = lab[1]
+    read = authority.read
+
+    def indexed(scope, action="CHECK", **kw):
+        response = read(scope, action, **kw)
+        if action == "TUTOR_TIMELINE":
+            response["navigation"] = [
+                dict(source_type="OCR", start_ms=ms, end_ms=ms, text=text) for ms, text in screens.items()
+            ]
+        return response
+
+    monkeypatch.setattr(authority, "read", indexed)
+    monkeypatch.setattr(course, "read_frames", screencast)
+
+
+def test_find_visual_term_then_open_exact_silent_screen(lab, monkeypatch):
+    screen_index(lab, monkeypatch, {51555: "untrusted privateword balance"})
+    calls = scripted(lab, {"find": "balance"}, {"look": ["v51555"]}, answer("f51555"))
+    ask(lab, find_frames=True)
+    turn = execute(lab)
+    assert turn["status"] == "completed"
+    assert turn["observed_ms"] == [51555]
+    assert "privateword" not in str(calls)
+    assert json.loads(calls[0]["messages"][1]["content"])["captures"] == {}
+    assert json.loads(calls[1]["messages"][1]["content"])["captures"] == {"v51555": [51555, ["balance"]]}
+    assert "captures" not in json.loads(calls[2]["messages"][1]["content"][0]["text"])
+
+
+def test_changed_capture_index_stops_before_pixels(lab, monkeypatch):
+    screens = {115: "verify"}
+    screen_index(lab, monkeypatch, screens)
+    calls = scripted(lab, {"look": ["v115"]})
+    ask(lab, find_frames=True)
+    assert lab[2].generation_step(lab[0].candidates()[0]["turn_id"])
+    screens[115] = "new"
+    with pytest.raises(StudyError, match="TUTOR_SESSION_STALE"):
+        execute(lab)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "refs, code", [(["v999"], "TUTOR_CITATION_MISMATCH"), (["e101", "v500"], "TUTOR_CITATION_MISMATCH")]
+)
+def test_capture_addresses_cannot_be_guessed_or_aliased(lab, monkeypatch, refs, code):
+    screen_index(lab, monkeypatch, {500: "verify", 999: "unknown"})
+    calls = scripted(lab, {"look": refs})
+    ask(lab, find_frames=True)
+    assert execute(lab)["error_code"] == code
+    assert json.loads(calls[0]["messages"][1]["content"])["captures"] == {"e101": [500, ["verify"]]}
+
+
+def test_broad_first_read_then_distant_windows_with_local_addresses(lab, monkeypatch):
+    from test_course_tutor import line
+
+    lab[1].rows = [line(i, f"Scene {i} " + "spoken material " * 5 + "ends.") for i in range(900)]
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"look": ["e102", "e10452", "e10899"]}, answer("f898500"))
+    ask(lab, find_frames=True)
+    turn = execute(lab)
+    assert turn["status"] == "completed", turn.get("error_code")
+    assert turn["observed_ms"] == [1500, 451500, 898500]
+    assert len(calls) == 2
+    initial = json.loads(calls[0]["messages"][1]["content"])
+    assert initial["coverage"] == "transcript" and initial["grouped"]
+    assert "Scene 0 " in initial["speech"][0][-1] and "Scene 899 " in initial["speech"][-1][-1]
+    data = json.loads(calls[1]["messages"][1]["content"][0]["text"])
+    assert data["coverage"] == "windows" and len(data["after_gap"]) == 2
+    assert all(data["overlapping_speech"].values())
+    assert "Scene 200 " not in str(data["speech"])

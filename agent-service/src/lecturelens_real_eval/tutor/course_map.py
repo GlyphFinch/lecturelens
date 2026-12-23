@@ -1,0 +1,80 @@
+"""Course-wide navigation for automatic investigation. Only originals can be cited."""
+
+from collections import Counter
+from itertools import batched, pairwise
+
+from .course_context import (
+    TRANSCRIPT_BYTES,
+    _near_screen,
+    _neighborhoods,
+    encode,
+    label,
+    line,
+    position,
+)
+from .course_navigation import terms
+from .light_retrieval import MAX_CONTEXT, WINDOW_SIZE
+
+
+def captures(screens, query):
+    """Return only intersections with the search terms. Never expose the OCR document."""
+    wanted = terms(query)
+    if not wanted:
+        return {}
+    matches = {ms: words for ms, text in sorted(screens.items()) if (words := terms(text) & wanted)}
+    frequency = Counter(word for words in matches.values() for word in words)
+    seen = Counter()
+    chosen = {}
+    while matches and len(chosen) < MAX_CONTEXT:
+
+        def score(ms):
+            # Discount frequent terms and repeated examples. Break ties toward
+            # distant occurrences so an early setup cannot crowd out a later result.
+            weight = sum(1 / (frequency[w] * (1 + seen[w])) for w in sorted(matches[ms]))
+            return weight, min((abs(ms - t) for t in chosen), default=0)
+
+        ms = max(matches, key=score)
+        words = matches.pop(ms)
+        seen.update(words)
+        chosen[ms] = sorted(words)
+    return {f"v{ms}": [ms, chosen[ms]] for ms in sorted(chosen)}
+
+
+def compact(data):
+    """One address per playback neighborhood in the locator only.
+
+    Keep the original midpoint of the advertised ref. Never merge over
+    an omitted interval. Teaching rebuilds individual addresses from cues.
+    """
+    speech = data["speech"]
+    if len(encode(speech).encode()) <= TRANSCRIPT_BYTES:
+        return
+    gaps = set(data.get("after_gap", ()))
+    cuts = [0, *(i for i, row in enumerate(speech) if row[0] in gaps), len(speech)]
+    result = []
+    for start, end in pairwise(cuts):
+        for group in batched(speech[start:end], WINDOW_SIZE):
+            ref, a, b, _ = group[len(group) // 2]
+            result.append([ref, a, b, " ".join(row[-1] for row in group)])
+            if group[0][0] in gaps:
+                gaps.remove(group[0][0])
+                gaps.add(ref)
+    data.update(speech=result, after_gap=sorted(gaps), grouped=True)
+    data.pop("term_refs", None)
+
+
+def reading(rows, times, focus, history, ordinal):
+    """Reopen original speech around each observation, even outside the map."""
+    costs = [len(encode(line(row, label(ordinal, i))).encode()) + 1 for i, row in enumerate(rows)]
+    if sum(costs) <= TRANSCRIPT_BYTES:
+        return rows
+    indices = {row["evidence_id"]: i for i, row in enumerate(rows)}
+    anchors = [position(rows, focus), *(_near_screen(rows, ms) for ms in times)]
+    prior = [indices[eid] for prev in history[-1:] for eid in prev["cited"] if eid in indices]
+    # Keep most of the reading budget at the selected screens. Earlier
+    # citations share at most the remainder with these same centers.
+    selected = set()
+    share = TRANSCRIPT_BYTES // 2
+    left = _neighborhoods(anchors, costs, selected, share)
+    _neighborhoods([*anchors, *prior], costs, selected, TRANSCRIPT_BYTES - share + left)
+    return [rows[i] for i in sorted(selected)]

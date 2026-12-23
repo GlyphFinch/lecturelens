@@ -186,6 +186,15 @@ def choose(rows, turn, history, authority, scope, *, budget=None, navigation=Non
     explicit = [(_near_screen if visual else position)(rows, ms) for ms in moments]
     focused_image = bool(visual and moments and not (overview or locations))
     current_queries = course_queries(question)
+    mapping = find and not pins and turn["checkpoint"].get("investigate")
+    if mapping and budget is None:
+        # The first request buys a course map. Amortize the address over
+        # a playback neighborhood. Subsequent reads have a separate window.
+        budget = OVERVIEW_BYTES
+        costs = [
+            len(encode(row["text"]).encode()) + (cost - len(encode(row["text"]).encode())) // WINDOW_SIZE
+            for row, cost in zip(rows, costs, strict=True)
+        ]
     if budget is None:
         localized = at is not None or moments
         multipart = locations or len(current_queries) > 1
@@ -222,11 +231,11 @@ def choose(rows, turn, history, authority, scope, *, budget=None, navigation=Non
     centers.pop(None, None)
     selected = set()
 
-    if overview or focused_image:
+    if overview or mapping or focused_image:
         # Reserve half for coherent passages at each requested moment or
         # across the whole class. Ranked hits and prior claims share the rest.
         share = budget // 2
-        anchors = _distributed(costs, share) if overview else explicit
+        anchors = _distributed(costs, share) if overview or mapping else explicit
         budget -= share - _neighborhoods(anchors, costs, selected, share)
     elif locations and budget > TRANSCRIPT_BYTES:
         # A late worked example often shares no searchable words with the

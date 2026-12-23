@@ -7,7 +7,7 @@ from psycopg.types.json import Jsonb
 
 from lecturelens_agent.study.errors import StudyError
 
-from . import inquiry, temporal
+from . import course_map, inquiry, temporal
 from .coaching import COACH, COACHING_VERSION, checked_guidance, coaching_request
 from .course_answer import checked_answer
 from .course_context import (
@@ -137,6 +137,11 @@ class CourseTutor(LightTutorRuntime):
             )
             searches.extend(screen_hits)
             observation = {"tool": "timeline", "available": len(rows), "included": len(selected)}
+            if locate and turn["checkpoint"].get("investigate") and not visual.get("frame_ms"):
+                observation["map"] = True
+                if screens:
+                    observation["screen_hash"] = digest_rows(sorted(screens.items()))
+                    observation["captures"] = course_map.captures(screens, question)
             if len(rows) != len(selected):
                 # The gap is a property of selection, not elapsed time. A
                 # silent pause alone does not indicate missing evidence.
@@ -332,6 +337,9 @@ class CourseTutor(LightTutorRuntime):
             moments=times,
             after_gap=state["searches"][0].get("after_gap", ()) if state["searches"] else (),
         )
+        index = state["searches"][0] if state["searches"] else {}
+        if index.get("map"):
+            data["map"] = True
         if (
             state.get("temporal")
             and len(times) < inquiry.MAX_FRAMES
@@ -347,6 +355,16 @@ class CourseTutor(LightTutorRuntime):
                 for ms in prev.get("frame_times", {}).values()
                 if ms not in times
             }
+            if index.get("map"):
+                if not times or inquiry.refining(state):
+                    course_map.compact(data)
+                if index.get("screen_hash"):
+                    occupied = set(times).union(data["reopen"].values())
+                    data["captures"] = {
+                        centers.get(v[0], key): v
+                        for key, v in index["captures"].items()
+                        if v[0] not in occupied
+                    }
             if times or data["reopen"]:
                 data["nearby"] = inquiry.neighboring_times(data, set(times).union(data["reopen"].values()))
             if inquiry.refining(state):
@@ -401,6 +419,7 @@ class CourseTutor(LightTutorRuntime):
             and len(obs.get("times", [])) >= 2
             and not obs.get("reopened")
             and not obs.get("fine")
+            and not obs.get("exact")
             and len(state["steps"]) + 2 < state["call_limit"]
         ):
 
@@ -418,11 +437,24 @@ class CourseTutor(LightTutorRuntime):
                     prior.append(previous_scan["ids"][previous_scan["times"].index(ms)])
         times = [*state["observed_ms"], *obs.get("times", [])]
         searches = state["searches"].copy()
-        if obs["tool"] == "find":
-            full = timeline(self.search_authority, session)
+        mapping = searches and searches[0].get("map")
+        # A pending middle address belongs to the current map. Keep its
+        # alphabet stable until the model confirms or replaces it.
+        defer = probes and len(probes["anchors"]) == inquiry.MAX_FRAMES
+        if obs["tool"] == "find" or (mapping and obs["tool"] == "look" and not defer):
+            screens = {} if mapping and searches[0].get("screen_hash") else None
+            full = timeline(self.search_authority, session, screens=screens)
             if not full or digest_rows(full) != state["timeline_hash"]:
                 raise StudyError("COURSE_UNAVAILABLE_OR_CHANGED")
-            speech = inquiry.expand(speech, full, obs)
+            if screens is not None and digest_rows(sorted(screens.items())) != searches[0]["screen_hash"]:
+                raise StudyError("COURSE_UNAVAILABLE_OR_CHANGED")
+            if obs["tool"] == "find":
+                speech = inquiry.expand(speech, full, obs)
+                if mapping and searches[0].get("screen_hash"):
+                    hits = course_map.captures(screens, obs["term"])
+                    searches[0] = {**searches[0], "captures": hits}
+            else:
+                speech = course_map.reading(full, times, state["focus"], history, turn["ordinal"])
             included = {r["evidence_id"] for r in speech}
             gaps = [
                 b["evidence_id"]
@@ -462,6 +494,8 @@ class CourseTutor(LightTutorRuntime):
                 "guided",
             )
         }
+        if mapping and not defer:
+            fresh["coverage"] = "transcript" if len(speech) == searches[0]["available"] else "windows"
         fresh.update(
             steps=[*state["steps"], record],
             observed_ms=times,
@@ -478,7 +512,11 @@ class CourseTutor(LightTutorRuntime):
         if not state["timeline_hash"]:
             selected = self.read_evidence(session, ids)
         else:
-            rows = timeline(self.search_authority, session)
+            screen_hash = state["searches"][0].get("screen_hash") if state.get("searches") else None
+            screens = {} if screen_hash else None
+            rows = timeline(self.search_authority, session, screens=screens)
+            if screen_hash and digest_rows(sorted(screens.items())) != screen_hash:
+                raise StudyError("COURSE_UNAVAILABLE_OR_CHANGED")
             if rows is None or digest_rows(rows) != state["timeline_hash"]:
                 raise StudyError("COURSE_UNAVAILABLE_OR_CHANGED")
             by_id = {e["evidence_id"]: e for e in rows}
