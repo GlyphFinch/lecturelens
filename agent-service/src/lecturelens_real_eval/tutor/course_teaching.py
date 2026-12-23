@@ -60,6 +60,24 @@ def needs_reasoning(turn, times, history):
     )
 
 
+def visual_reasoning(turn, times, dialogue, steps):
+    """Spend at most one thinking allowance after a course-wide lookup."""
+    if not times or any(step["reason"] for step in steps):
+        return False
+    question = turn["learner_text"]
+    previous = dialogue[-1] if dialogue else {}
+    # A fresh reading should settle a challenged answer or a transfer
+    # problem, even when no explicit calculation was requested. A picture
+    # count alone says little about the difficulty of reading a label.
+    if previous.get("self_check") or _CHALLENGE.search(question) or _SIMULATION.search(question):
+        return True
+    if turn["socratic"]:
+        return False
+    if previous.get("earlier_claim") or previous.get("previous_images_in_order"):
+        return True
+    return bool(_TRACE.search(question) and (len(times) > 1 or _QUANTITIES.search(TIME.sub("", question))))
+
+
 def _visual_style(turn, same_images):
     if prefers_chinese(turn["learner_text"]):
         return (

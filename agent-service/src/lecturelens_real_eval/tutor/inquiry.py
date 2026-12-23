@@ -234,7 +234,23 @@ def messages(state, data):
                 "captures maps selectable look keys to [ms, matching search or lecture terms]. Prefer an exact match "
                 "near relevant speech. Matches can be noisy and cannot establish what is visible."
             )
-        if data.get("exact_look") and state["observed_ms"]:
+        if data.pop("review_visual", False):
+            instructions.append(
+                "Read the physical details of each relevant frame independently before combining them. "
+                "Check labels, units, signs and spatial relations. Distinguish what is visible now from a "
+                "later result or a prediction. Cite both sides of a change. If an essential detail is obscured, "
+                "look again if possible or mark just that part missing. Never assert what you mark missing. "
+                "Explain the link from the observed detail to the requested conclusion. Check that any "
+                "suggested test preserves the starting assumptions. Skip unrelated examples and checks. "
+                "Only the top level can have missing. A status object contains only status."
+            )
+            if data.get("dialogue"):
+                instructions.append(
+                    "Identify what the student changed or disputes. Reconstruct that step with the current "
+                    "evidence and the new assumptions. Explicitly correct a mistaken earlier claim. "
+                    "Do not treat the student's hypothetical as a fact about the video."
+                )
+        elif data.get("exact_look") and state["observed_ms"]:
             if "look" in choices:
                 instructions.append("Check a missing state with a new look ref. Do not repeat observed_ms.")
             instructions.append(

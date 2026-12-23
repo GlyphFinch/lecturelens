@@ -38,7 +38,7 @@ from .course_reply import (
     LessonReply,
     checked_text,
 )
-from .course_teaching import conversation, lesson_map, needs_reasoning
+from .course_teaching import conversation, lesson_map, needs_reasoning, visual_reasoning
 from .flash_provider import digest, output_limit, payload
 from .learning import agenda, coaching_context
 from .light import LIGHT_ABSTENTION, LightTutorRuntime
@@ -142,6 +142,7 @@ class CourseTutor(LightTutorRuntime):
                 # Part of the checkpoint. A previously issued look must still
                 # run with the selection rules advertised to that model.
                 observation["exact_look"] = True
+                observation["adaptive_reasoning"] = True
                 if screens:
                     observation["screen_hash"] = digest_rows(sorted(screens.items()))
                     observation["captures"] = course_map.captures(screens, question, selected)
@@ -381,11 +382,15 @@ class CourseTutor(LightTutorRuntime):
         if times:
             data["observed_ms"] = times
             data["pinned_ms"] = state["visual"]["frame_ms"]
-        # Function selection and reading pixels are cheap. Reserve deliberate
-        # reasoning for solving a multi-step task once observations are in.
         state = {**state, "native": True}
         tools = inquiry.functions(state, data)
-        reason = not tools and needs_reasoning(turn, times, history)
+        # The model can answer while optional tools are still advertised.
+        # Bind the policy to the locator, including on checkpoint recovery.
+        if index.get("adaptive_reasoning") and times:
+            reason = visual_reasoning(turn, times, data["dialogue"], state["steps"])
+            data["review_visual"] = True
+        else:
+            reason = not tools and needs_reasoning(turn, times, history)
         return {
             **state,
             "phase": "prepared",

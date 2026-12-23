@@ -345,6 +345,7 @@ def legacy_scan(monkeypatch):
     def select(*args):
         result = original(*args)
         result[2][0].pop("exact_look")
+        result[2][0].pop("adaptive_reasoning")
         return result
 
     monkeypatch.setattr(course.CourseTutor, "select", select)
@@ -658,3 +659,65 @@ def test_empty_point_missing_only_on_new_inquiry(lab, monkeypatch, missing):
         assert turn["status"] == "completed"
     else:
         assert turn["error_code"] == "TUTOR_PROTOCOL_FAILURE"
+
+
+def test_visual_reasoning_tracks_the_current_task():
+    from lecturelens_real_eval.tutor.course_teaching import visual_reasoning
+
+    def route(text, times=(1, 2), past=(), steps=(), hint=False):
+        return visual_reasoning({"learner_text": text, "socratic": hint}, times, past, steps)
+
+    assert not route("What are these labels?")
+    assert not route("Predict the next change", times=())
+    assert route("Predict the next change", times=(1,))
+    assert route("然后呢？", past=[{"earlier_claim": {"text": "old"}}])
+    assert route("我的理解对吗？", hint=True)
+    assert not route("Give me a clue", hint=True, past=[{"previous_images_in_order": [None]}])
+    assert not route("Predict the next change", steps=[{"reason": True}])
+
+
+def test_visual_thinking_can_choose_a_tool_without_leaking_reasoning(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    sent = []
+
+    def send(request):
+        body = json.loads(request.content)
+        sent.append(body)
+        assert "private scratch" not in str(body)
+        if len(sent) == 1:
+            message = dict(content=None, tool_calls=[native("look", refs=["e101"])])
+        elif len(sent) == 2:
+            message = dict(
+                content=None, tool_calls=[native("look", refs=["e102"])], reasoning_content="private scratch"
+            )
+        else:
+            message = dict(content=json.dumps(answer("f1500")))
+        stop = "tool_calls" if message.get("tool_calls") else "stop"
+        return httpx.Response(200, json=envelope(choices=[dict(finish_reason=stop, message=message)]))
+
+    lab[0].transport = httpx.MockTransport(send)
+    command(
+        lab, "TURN", text="Predict the next change", client_turn_id="t", investigate=True, find_frames=True
+    )
+    candidate = lab[0].candidates()[0]
+    assert lab[2].generation_step(candidate["turn_id"])
+    lab[2].initialize()
+    turn = execute(lab)
+    assert turn["status"] == "completed" and turn["observed_ms"] == [500, 1500]
+    assert [x.get("reasoning_effort") for x in sent] == [None, "low", None]
+    assert sent[1]["tools"] and "tools" not in sent[2]
+    with lab[0].connect() as conn:
+        _, saved = lab[0].rows(conn, candidate["turn_id"])
+        assert "private scratch" not in str(saved)
+        assert saved["checkpoint"]["steps"][1]["reason"]
+
+
+@pytest.mark.parametrize("reason,thinking", [(False, "private"), (True, ["invalid"])])
+def test_native_action_rejects_unexpected_thinking(reason, thinking):
+    from lecturelens_real_eval.tutor.flash_provider import parse
+
+    msg = dict(content=None, tool_calls=[native("look", refs=["e101"])], reasoning_content=thinking)
+    raw = envelope(choices=[dict(finish_reason="tool_calls", message=msg)])
+    tools = [{"function": {"name": "look", "parameters": {"required": ["refs"]}}}]
+    result = parse(json.dumps(raw).encode(), structured=True, tools=tools, reason=reason)
+    assert result.error == "TUTOR_PROTOCOL_FAILURE" and result.raw_content is None

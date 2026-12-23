@@ -275,7 +275,12 @@ def parse(body, *, text_reply=False, structured=False, reason=False, tools=None)
                 None, response_hash, fingerprint, provider_id, error="TUTOR_FLASH_USAGE_UNKNOWN"
             )
         try:
-            if not isinstance(message, dict) or message.get("refusal") or message.get("reasoning_content"):
+            if not isinstance(message, dict) or message.get("refusal"):
+                raise ValueError
+            # Each next decision is a fresh request built from validated
+            # observations. Never persist or replay provider thinking.
+            thinking = message.get("reasoning_content")
+            if thinking is not None and (not isinstance(thinking, str) or (thinking and not reason)):
                 raise ValueError
             return Completion(*result, raw_content=_decision(message, tools))
         except (ValueError, RecursionError):
