@@ -134,6 +134,7 @@ def options(state, data):
     if (
         (not state.get("native") or not any(s["observation"]["tool"] == "compute" for s in state["steps"]))
         and not locating(state)
+        and not state.get("visual_review")
         and not data["socratic"]
         and not wants_hint(data["learner_question"])
     ):

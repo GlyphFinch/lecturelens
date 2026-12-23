@@ -142,7 +142,7 @@ class CourseTutor(LightTutorRuntime):
                 # Part of the checkpoint. A previously issued look must still
                 # run with the selection rules advertised to that model.
                 observation["exact_look"] = True
-                observation["adaptive_reasoning"] = True
+                observation["adaptive_reasoning"] = 2
                 if screens:
                     observation["screen_hash"] = digest_rows(sorted(screens.items()))
                     observation["captures"] = course_map.captures(screens, question, selected)
@@ -383,13 +383,18 @@ class CourseTutor(LightTutorRuntime):
             data["observed_ms"] = times
             data["pinned_ms"] = state["visual"]["frame_ms"]
         state = {**state, "native": True}
-        tools = inquiry.functions(state, data)
         # The model can answer while optional tools are still advertised.
         # Bind the policy to the locator, including on checkpoint recovery.
         if index.get("adaptive_reasoning") and times:
             reason = visual_reasoning(turn, times, data["dialogue"], state["steps"])
             data["review_visual"] = True
+            if reason and index["adaptive_reasoning"] == 2:
+                # Visual reasoning can produce parallel arithmetic requests.
+                # Keep observation tools, but do not offer a batch calculator.
+                state["visual_review"] = True
+            tools = inquiry.functions(state, data)
         else:
+            tools = inquiry.functions(state, data)
             reason = not tools and needs_reasoning(turn, times, history)
         return {
             **state,

@@ -705,7 +705,8 @@ def test_visual_thinking_can_choose_a_tool_without_leaking_reasoning(lab, monkey
     turn = execute(lab)
     assert turn["status"] == "completed" and turn["observed_ms"] == [500, 1500]
     assert [x.get("reasoning_effort") for x in sent] == [None, "low", None]
-    assert sent[1]["tools"] and "tools" not in sent[2]
+    assert {t["function"]["name"] for t in sent[1]["tools"]} == {"look"}
+    assert "tools" not in sent[2]
     with lab[0].connect() as conn:
         _, saved = lab[0].rows(conn, candidate["turn_id"])
         assert "private scratch" not in str(saved)
@@ -721,3 +722,15 @@ def test_native_action_rejects_unexpected_thinking(reason, thinking):
     tools = [{"function": {"name": "look", "parameters": {"required": ["refs"]}}}]
     result = parse(json.dumps(raw).encode(), structured=True, tools=tools, reason=reason)
     assert result.error == "TUTOR_PROTOCOL_FAILURE" and result.raw_content is None
+
+
+def test_visual_review_cannot_execute_unadvertised_arithmetic(lab, monkeypatch):
+    monkeypatch.setattr(course, "read_frames", screencast)
+    calls = scripted(lab, {"look": ["e101", "e102", "e103"]}, {"compute": "3*4"})
+    command(
+        lab, "TURN", text="Predict the next change", client_turn_id="t", investigate=True, find_frames=True
+    )
+    turn = execute(lab)
+    assert turn["status"] == "failed" and len(calls) == 2
+    assert calls[1]["reasoning_effort"] == "low" and "tools" not in calls[1]
+    assert turn["checks"] == [{"tool": "look", "times": [500, 1500, 2500]}]
