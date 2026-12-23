@@ -185,6 +185,7 @@ def messages(state, data):
             instructions = [
                 "You requested three screens. Two have now arrived. Inspect them in playback order. "
                 "Choose the last missing observation for the student's question before teaching. "
+                "A speech row marked f is already on screen. Select only a NEW address. "
                 "If these show the correct setup and result, look at pending_ref for the middle step. "
                 "If either endpoint is wrong or incomplete, replace that plan: choose the speech ref "
                 "most likely to reveal the missing state, even outside the first interval. Use a nearby "
@@ -225,6 +226,7 @@ def messages(state, data):
             )
         if state["observed_ms"] and not refining(state):
             instructions.append(
+                "Check every claim against the requested invariant, including incidental examples. "
                 "Read the exact characters in each relevant pane before inferring behavior. "
                 "Distinguish incomplete input, previously executed code and its output. "
                 "For runnable examples preserve newlines and indentation inside the JSON string."
@@ -347,6 +349,16 @@ def multimodal(messages, images, times):
     system, user = messages
     data = json.loads(user["content"])
     task = data.pop("learner_question")
+    if data.get("pending_ref") and data.get("map"):
+        # Refinement is selection-only. Do not advertise a speech key for
+        # pixels already on screen. Keep teaching addresses and the saved
+        # action validator unchanged, including its duplicate rejection.
+        seen = set(times)
+        for row in data["speech"]:
+            ms = (row[1] + row[2]) // 2
+            if ms in seen:
+                row[0] = f"f{ms}"
+        data.pop("overlapping_speech", None)
     parts = [{"type": "text", "text": encode(data)}]
     image_bytes = 0
     for i, (ms, image) in enumerate(zip(times, images[1::2], strict=True), 1):

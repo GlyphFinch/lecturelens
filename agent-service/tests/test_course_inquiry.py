@@ -416,7 +416,12 @@ def test_model_can_replace_deferred_middle_after_seeing_endpoints(lab, monkeypat
     turn = execute(lab)
     assert turn["status"] == "completed"
     assert turn["observed_ms"] == [500, 2500, 3500]
-    assert json.loads(calls[1]["messages"][1]["content"][0]["text"])["pending_ref"] == "e102"
+    selection = json.loads(calls[1]["messages"][1]["content"][0]["text"])
+    assert selection["pending_ref"] == "e102"
+    assert [row[0] for row in selection["speech"][:3]] == ["f500", "e102", "f2500"]
+    assert "overlapping_speech" not in selection
+    teaching = json.loads(calls[2]["messages"][1]["content"][0]["text"])
+    assert teaching["overlapping_speech"]["500"] == ["e101"]
     assert [t["function"]["name"] for t in calls[1]["tools"]] == ["look"]
     for request in calls:
         assert request["response_format"]["type"] == "json_object"
