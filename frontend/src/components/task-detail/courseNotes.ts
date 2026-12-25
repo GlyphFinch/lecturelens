@@ -8,6 +8,8 @@ export interface CourseNote {
   id: string;
   text: string;
   anchor: NoteAnchor | null;
+  question?: string;
+  recalled?: boolean;
 }
 
 export function courseNotesKey(userId: number, taskId: string) {
@@ -43,7 +45,15 @@ export function readCourseNotes(storage: Storage, key: string): CourseNote[] {
       throw new Error("Invalid course note");
     }
     ids.add(value.id);
-    return { id: value.id, text: value.text, anchor: readAnchor(value.anchor) };
+    if (value.question !== undefined && (typeof value.question !== "string" || !value.question.trim())
+      || value.recalled !== undefined && (!value.question || typeof value.recalled !== "boolean")) {
+      throw new Error("Invalid self-test");
+    }
+    return {
+      id: value.id, text: value.text, anchor: readAnchor(value.anchor),
+      ...(typeof value.question === "string" ? { question: value.question } : {}),
+      ...(typeof value.recalled === "boolean" ? { recalled: value.recalled } : {}),
+    };
   });
 }
 

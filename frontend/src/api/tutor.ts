@@ -4,6 +4,7 @@ import type { ApiResponse } from "../types/task";
 import type { Citation } from "./study";
 
 export interface TutorSession {
+  first_question?: string | null;
   session_id: string; revision: number; status: "active" | "stale";
   model_calls: number; max_calls: number; max_turns?: number; engine?: "p8" | "light";
 }

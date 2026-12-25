@@ -285,6 +285,48 @@ def test_queued_cancel_and_late_running_response_never_publish(lab):
     assert checkpoint(lab)["response"]["text"] == lab[2].provider.text
 
 
+def test_followup_preserves_prior_lesson_but_not_cancelled_assumptions(lab):
+    first = run(lab, key="first", text="Explain BFS on a tree.")
+
+    def cancel(data):
+        command(lab, "CANCEL", client_turn_id="withdrawn")
+        return dict(outcome="answered", text=lab[2].provider.text)
+
+    lab[2].provider.hook = cancel
+    cancelled = run(lab, key="withdrawn", text="Assume weighted edges.")
+    assert cancelled["status"] == "cancelled" and cancelled["model_calls"] == 1
+    lab[2].provider.hook = None
+    lab[1].searches.clear()
+    followup = run(lab, key="next", text="Why is the first path shortest?")
+    assert followup["status"] == "completed" and followup["ordinal"] == 3
+    assert all("weighted" not in query for query in lab[1].searches)
+    assert [row["learner_text"] for row in lab[2].provider.requests[-1]["dialogue"]] == [
+        first["learner_text"]
+    ]
+    assert command(lab, "GET")["turns"] == [first, cancelled, followup]
+
+
+def test_restart_rebuilds_unsent_context_that_includes_a_cancelled_turn(lab):
+    store, authority, runtime, _ = lab
+    submit(lab, key="withdrawn", text="Unsent example")
+    withdrawn = command(lab, "CANCEL", client_turn_id="withdrawn")["turns"][0]
+    submit(lab, key="followup")
+    candidate = store.candidates()[0]
+    with store.connect() as conn:
+        session, turn = store.rows(conn, candidate["turn_id"])
+        # Simulate a pre-upgrade checkpoint where cancellation entered both the hint and prompt.
+        prior = {k: withdrawn[k] for k in ("ordinal", "learner_text", "answer", "outcome", "status")}
+        state = runtime.prepare(session, turn, [prior])
+        assert "Unsent example" in state["messages"][-1]["content"]
+        store.checkpoint(conn, turn["turn_id"], state)
+    authority.searches.clear()
+    runtime.execute(candidate)
+    assert authority.searches == [turn["learner_text"]]
+    assert len(runtime.provider.requests) == 1 and runtime.provider.requests[0]["dialogue"] == []
+    assert "Unsent example" not in json.dumps(checkpoint(lab))
+    assert command(lab, "GET")["turns"][-1]["status"] == "completed"
+
+
 def test_unknown_send_reservation_is_not_retried(lab):
     def unknown(data):
         raise TimeoutError("delivery unknown")

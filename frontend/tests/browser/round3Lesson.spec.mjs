@@ -166,12 +166,12 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
   });
   const flight = trace(page);
   const measurements = [];
-  const progress = page.getByText('已学 42%', { exact: true });
+  const progress = page.getByText(/^播放位置 \d+%$/);
   for (const pass of ['cold', 'repeat']) {
     await page.goto(origin + '/tasks');
     const open = page.getByRole('button', { name: /继续学习 01:04/ });
     await expect(open).toBeVisible();
-    await expect(progress).toBeVisible();
+    await expect(progress).toHaveText('播放位置 42%');
     if (pass === 'cold') {
       await capture(page, 'library-' + formFactor);
       await expect(page.getByRole('radio')).toHaveCount(2);
@@ -212,6 +212,7 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
     await expect(progress).toBeVisible();
     const network = flight.stop();
     expect(network.filter(item => item.path.endsWith('/study/command'))).toHaveLength(0);
+    expect(network.filter(item => item.path.endsWith('/tutor/sessions/{session}')).length).toBeLessThanOrEqual(1);
     expect(network.filter(item => item.path.endsWith('/results'))).toHaveLength(1);
     expect(network.filter(item => item.path === '/api/tasks/{course}')).toHaveLength(1);
     measurements.push({ pass, subtitleMs, playerMs, tutorMs, count: network.length, network });
@@ -234,7 +235,7 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
     if (isMobile) await page.getByRole('button', { name: /查看全部章节/ }).click();
     await page.getByRole('button', { name: /为什么必须有序/ }).click();
     await expect.poll(() => clock(page)).toBe(0);
-    await expect(progress).toBeVisible();
+    await expect(progress).toHaveText('播放位置 0%');
     await page.getByRole('button', { name: /走一遍：找到 34/ }).click();
     await expect.poll(() => clock(page)).toBe(64000);
     const scrubber = page.locator('.lesson-scrubber');
@@ -268,14 +269,14 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
     expect(await clock(page)).toBe(64000);
     await replay.click();
     await expect.poll(() => clock(page)).toBe(0);
-    await expect(progress).toBeVisible();
+    await expect(progress).toHaveText('播放位置 0%');
     await page.getByRole('button', { name: '课程出处 01:04', exact: true }).first().click();
     await expect(source.getByRole('button', { name: '回看 01:04', exact: true })).toBeEnabled();
     await source.getByRole('button', { name: '回看 01:04', exact: true }).click();
     await expect.poll(() => clock(page)).toBe(64000);
     await source.locator('summary').click();
     await expect(source.locator('blockquote')).toBeVisible();
-    await expect(source.getByRole('button', { name: '记下这段' })).toHaveCount(0);
+    await expect(source.getByRole('button', { name: '用这段自测' })).toBeEnabled();
     await expect(page.getByText(/正在核对/)).toHaveCount(0);
     if (isMobile) {
       await source.evaluate(card => window.scrollBy(0, card.getBoundingClientRect().top - 319));
@@ -452,4 +453,56 @@ test('opens at 01:04 and works through authorized learning actions', async ({ pa
 
   expect(pageErrors).toEqual([]);
   expect(externalRequests).toEqual([]);
+});
+
+test('turns a verified source into a local recall question without moving playback or calling a model', async ({ page, isMobile }) => {
+  const form = isMobile ? 'mobile' : 'desktop';
+  const writes = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && /\/(study\/command|tutor\/sessions)(\/|$)/.test(new URL(request.url()).pathname)) {
+      writes.push(request.method());
+    }
+  });
+  await page.goto(origin);
+  await page.locator('.hero').getByRole('link', { name: '体验二分查找课' }).click();
+  await page.getByRole('button', { name: /继续学习 01:04/ }).click({ timeout: 60_000 });
+  if (isMobile) await choose(page, '助手');
+  await expect.poll(() => clock(page)).toBe(64000);
+  const turn = page.locator('.tutor--lesson .messages > li').first();
+  const question = await turn.locator('.learner').innerText();
+  await turn.getByRole('button', { name: '课程出处 00:00' }).first().click();
+  const source = page.getByRole('region', { name: '课程出处', exact: true });
+  await source.getByRole('button', { name: '用这段自测' }).click();
+  await expect(page.getByRole('textbox', { name: /自测问题/ })).toHaveValue(question);
+  await expect(page.getByText('00:00:00 · 当前证据')).toBeVisible();
+  expect(await clock(page)).toBe(64000);
+  const answer = '先确认有序，才可以排除整个左半边。';
+  const editor = page.getByRole('textbox', { name: '记录你的理解' });
+  await expect(editor).toBeFocused();
+  if (isMobile) {
+    const prompt = await page.locator('#recall-question').boundingBox();
+    const bar = await nav(page).boundingBox();
+    expect(prompt.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  }
+  await editor.fill(answer);
+  await capture(page, 'compose-' + form);
+  await page.getByRole('button', { name: '保存自测' }).click();
+  await expect(page.getByText('待复习 · 1')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: '待复习 · 1' }).click();
+  const item = page.locator('.note-list li');
+  await expect(item).toHaveCount(1);
+  await expect(item.getByText(question, { exact: true })).toBeVisible();
+  await expect(item.getByText(answer)).toBeHidden();
+  await item.locator('summary').press('Enter');
+  await expect(item.getByText(answer)).toBeVisible();
+  await item.getByRole('button', { name: '定位出处 00:00:00' }).click();
+  await expect.poll(() => clock(page)).toBe(0);
+  await item.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await capture(page, 'recall-' + form);
+  await item.getByRole('button', { name: '想起来了' }).click();
+  await expect(page.getByText('暂无待复习的问题。')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('自评 · 已想起')).toBeVisible();
+  expect(writes).toEqual([]);
 });

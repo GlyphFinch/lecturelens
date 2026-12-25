@@ -1,0 +1,78 @@
+{
+  "b02ca48": {
+    "desktop": [
+      {
+        "pass": "cold",
+        "subtitleMs": 300,
+        "playerMs": 405,
+        "tutorMs": 914,
+        "count": 11,
+        "tutorDetailGets": 2
+      },
+      {
+        "pass": "repeat",
+        "subtitleMs": 149,
+        "playerMs": 263,
+        "tutorMs": 357,
+        "count": 11,
+        "tutorDetailGets": 2
+      }
+    ],
+    "mobile": [
+      {
+        "pass": "cold",
+        "subtitleMs": 142,
+        "playerMs": 235,
+        "tutorMs": null,
+        "count": 11,
+        "tutorDetailGets": 2
+      },
+      {
+        "pass": "repeat",
+        "subtitleMs": 131,
+        "playerMs": 192,
+        "tutorMs": null,
+        "count": 11,
+        "tutorDetailGets": 2
+      }
+    ]
+  },
+  "ll2": {
+    "desktop": [
+      {
+        "pass": "cold",
+        "subtitleMs": 122,
+        "playerMs": 191,
+        "tutorMs": 241,
+        "count": 10,
+        "tutorDetailGets": 1
+      },
+      {
+        "pass": "repeat",
+        "subtitleMs": 127,
+        "playerMs": 200,
+        "tutorMs": 241,
+        "count": 10,
+        "tutorDetailGets": 1
+      }
+    ],
+    "mobile": [
+      {
+        "pass": "cold",
+        "subtitleMs": 137,
+        "playerMs": 221,
+        "tutorMs": null,
+        "count": 10,
+        "tutorDetailGets": 1
+      },
+      {
+        "pass": "repeat",
+        "subtitleMs": 109,
+        "playerMs": 153,
+        "tutorMs": null,
+        "count": 10,
+        "tutorDetailGets": 1
+      }
+    ]
+  }
+}

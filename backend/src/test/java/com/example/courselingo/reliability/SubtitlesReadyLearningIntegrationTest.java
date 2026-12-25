@@ -11,14 +11,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
+import com.example.courselingo.auth.dto.CurrentUserResponse;
 import com.example.courselingo.evidence.CourseEvidence;
 import com.example.courselingo.evidence.CourseEvidenceService;
 import com.example.courselingo.evidence.EvidenceIndexClient;
 import com.example.courselingo.evidence.EvidenceIndexSynchronizer;
 import com.example.courselingo.evidence.LearnableEvidencePublisher;
+import com.example.courselingo.task.mapper.AnalysisTaskMapper;
 import com.example.courselingo.task.service.GenerationFence;
 import com.example.courselingo.task.service.LearnableSourcePublication;
 import com.example.courselingo.task.service.LearningAvailability;
+import com.example.courselingo.task.service.TaskQueryServiceImpl;
+import com.example.courselingo.upload.mapper.UploadSessionMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.UUID;
@@ -85,6 +91,40 @@ class SubtitlesReadyLearningIntegrationTest {
             jdbc.update("INSERT INTO subtitle_segment VALUES (1,'task',42,0,0,1000,'bread recipe','en')");
             jdbc.update("INSERT INTO subtitle_segment VALUES (2,'task',42,1,1000,2000,'knead the dough','en')");
         });
+    }
+
+    @Test void libraryAndDetailExposeTheSameReadinessForOwnedVisibleCourses() throws Exception {
+        jdbc.execute("""
+            ALTER TABLE analysis_task ADD (
+                upload_id VARCHAR(64), target_language VARCHAR(32), source_language VARCHAR(32),
+                progress_percent INT, current_stage VARCHAR(64), retry_count INT, max_retry_count INT,
+                started_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP
+            )
+            """);
+        jdbc.update("""
+            INSERT INTO analysis_task(id,user_id,status,deleted_at) VALUES
+              ('foreign',7,'RUNNING',NULL), ('deleted',42,'RUNNING',CURRENT_TIMESTAMP)
+            """);
+        assertThat(learning.openAfterSubtitles("task", 42L)).isTrue();
+
+        var config = new MybatisConfiguration();
+        config.addMapper(AnalysisTaskMapper.class);
+        var factory = new MybatisSqlSessionFactoryBean();
+        factory.setDataSource(jdbc.getDataSource());
+        factory.setConfiguration(config);
+        var json = new ObjectMapper().findAndRegisterModules();
+        try (var session = factory.getObject().openSession()) {
+            var queries = new TaskQueryServiceImpl(
+                token -> new CurrentUserResponse(42L, "owner@example.com", "ACTIVE"),
+                session.getMapper(AnalysisTaskMapper.class), mock(UploadSessionMapper.class));
+            var page = queries.list(null, "Bearer test");
+            assertThat(page.total()).isOne();
+            assertThat(page.items()).hasSize(1);
+            var row = json.valueToTree(page.items().getFirst());
+            assertThat(row.path("learningReady").isBoolean()).isTrue();
+            assertThat(row.path("learningReady").booleanValue()).isTrue();
+            assertThat(row).isEqualTo(json.valueToTree(queries.detail("task", "Bearer test")));
+        }
     }
 
     @Test void subtitlesAloneMakeTheRunningCourseLearnableAndIndexable() throws Exception {

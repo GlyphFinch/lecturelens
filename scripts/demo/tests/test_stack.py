@@ -15,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import stack  # noqa: E402
+from round3.launch import Round3Stack  # noqa: E402
 
 OWNER = "a" * 32
 SECRETS = (
@@ -281,6 +282,32 @@ class SeedTest(Base):
                 {"mode": "real", "model": "m1", "java_base_url": "https://a.example"},
             )
         self.assertEqual(stack.model_identity(False), {"mode": "mock"})
+
+
+class WebBuildTest(Base):
+    def test_lesson_provisions_visitors_in_its_own_instance(self):
+        lesson = Round3Stack("lesson-test")
+        with mock.patch.object(stack.Stack, "agent_env", return_value={}):
+            env = lesson.agent_env({"WEB_PORT": 5123}, {}, False)
+        self.assertEqual(env["LECTURELENS_ROUND3_INSTANCE"], lesson.instance)
+        self.assertEqual(env["ROUND3_DEMO_ORIGIN"], "http://127.0.0.1:5123")
+
+    def test_lesson_and_regular_demo_do_not_share_a_web_build(self):
+        lesson = Round3Stack("lesson-test")
+        lesson.state = {"ports": {"AGENT_HTTP_PORT": 5454}}
+        for candidate in (self.stack, lesson):
+            with mock.patch.object(candidate, "run") as run:
+                candidate.build_web()
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            env = run.call_args.kwargs["env"]
+            self.assertEqual(command[:3], ["npm", "run", "build"])
+            if candidate is lesson:
+                self.assertEqual(command[command.index("--outDir") + 1], str(lesson.dir / "dist"))
+                self.assertEqual(env["VITE_ROUND3_DEMO"], "true")
+            else:
+                self.assertNotIn("--outDir", command)
+                self.assertNotIn("VITE_ROUND3_DEMO", env)
 
 
 class MiscTest(Base):

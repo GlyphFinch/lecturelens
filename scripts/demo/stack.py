@@ -670,9 +670,7 @@ class Stack:
         if not (ROOT / "frontend/node_modules").exists():
             log("installing frontend dependencies (npm ci)")
             self.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=ROOT / "frontend", name="build-frontend")
-        if not (ROOT / "frontend/dist/index.html").exists():
-            log("building the frontend")
-            self.run(["npm", "run", "build"], cwd=ROOT / "frontend", name="build-frontend")
+        self.build_web()
         cache = ROOT / ".demo/cache/embedding"
         marker = cache / f"{EMBEDDING_REVISION}.ok"
         if not marker.exists():
@@ -781,6 +779,10 @@ class Stack:
 
     def agent_factory(self, real):
         return "lecturelens_agent.app:create_app" if real else "lecturelens_real_eval.tutor.app:create_app"
+
+    def build_web(self):
+        log("building the frontend")
+        self.run(["npm", "run", "build"], cwd=ROOT / "frontend", env=self.web_env(), name="build-frontend")
 
     def web_env(self):
         return self.base_env()

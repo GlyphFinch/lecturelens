@@ -10,17 +10,11 @@ const create = () => mount(Home, {
   },
 });
 
-it("offers the sample course, engineering sections, and source evidence", () => {
+it("offers a working entry in a standard build and separates engineering evidence", () => {
   const wrapper = create();
-  expect(wrapper.find("h1").text()).toContain("Study Agent");
-  expect(wrapper.findAll('a[href="/demo"]')).toHaveLength(3);
-  expect(wrapper.find('a[href="#engineering"]').exists()).toBe(true);
-  expect(wrapper.find("#engineering").exists()).toBe(true);
-  expect(wrapper.find('a[href="https://github.com/a27497/lecturelens"]').attributes("rel")).toBe("noopener noreferrer");
-  expect(wrapper.find('a[href*="HUMAN_ACCEPTANCE_REPORT.md"]').exists()).toBe(true);
-  expect(wrapper.find(".hero__visual img").attributes("src")).toBe("/images/lecturelens-course-reading.webp");
-  expect(wrapper.findAll(".demo-section__visual img").map((image) => image.attributes("src"))).toEqual([
-    "/images/recruiter-agent-evidence.webp",
-    "/images/recruiter-agent-trace.webp",
-  ]);
+  expect(wrapper.get(".hero a").attributes("href")).toBe("/register");
+  expect(wrapper.find('a[href="/demo"]').exists()).toBe(false);
+  expect(wrapper.find('a[href="/login"]').exists()).toBe(true);
+  expect(wrapper.find('#engineering a[href*="l4-benchmark"]').exists()).toBe(true);
+  expect(wrapper.find('#engineering a[href*="HUMAN_ACCEPTANCE_REPORT.md"]').exists()).toBe(true);
 });

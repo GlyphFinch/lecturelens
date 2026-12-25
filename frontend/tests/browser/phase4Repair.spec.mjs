@@ -284,3 +284,34 @@ test('upload receipt names progress and Study waits for the course readiness eve
     publishReady();
   }
 });
+
+test('the standard home leads to a usable account entry without demo credentials', async ({ page }) => {
+  await page.goto(fixture.origin);
+  await expect(page.locator('h1')).toBeVisible();
+  await page.locator('.hero img').evaluate(image => image.decode());
+  if (process.env.LECTURELENS_SCREENSHOT_DIR) {
+    await page.screenshot({ path: process.env.LECTURELENS_SCREENSHOT_DIR + '/home-' + page.viewportSize().width + '.png' });
+  }
+  await expect(page.locator('.hero a').first()).toHaveAttribute('href', '/register', { timeout: 1500 });
+  await expect(page.locator('a[href="/demo"]')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
+  await page.locator('.hero a').first().click();
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(page.locator('form')).toBeVisible();
+});
+
+test('a trip to notes never broadens the next Study scope', async ({ page }) => {
+  await signIn(page, course + '?view=agent');
+  const scope = page.getByRole('region', { name: '学习范围' });
+  const next = scope.locator('.scope-options');
+  await expect(next.locator('summary')).toContainText('整节课程');
+  await next.locator('summary').click();
+  await next.getByLabel('选择课程片段').check();
+  await next.getByRole('checkbox').first().check();
+  const tabs = page.getByRole('navigation', { name: '课程学习导航' });
+  await tabs.getByRole('button', { name: '笔记' }).click();
+  await expect(page.getByRole('textbox', { name: '记录你的理解' })).toBeVisible();
+  await tabs.getByRole('button', { name: '练习' }).click();
+  await expect(next.locator('summary')).toContainText('仅限选中范围', { timeout: 2000 });
+  await expect(next.getByRole('checkbox').first()).toBeChecked();
+});

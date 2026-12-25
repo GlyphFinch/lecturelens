@@ -49,6 +49,7 @@ import { formatMillisToClock } from "../utils/time";
 import { normalizeSubtitleLanguage } from "../utils/subtitleLanguage";
 import { isValidTimeRange } from "../utils/timeIndex";
 
+import PlaybackPosition from "../components/task-detail/PlaybackPosition.vue";
 import CourseLessonNav from "../components/task-detail/CourseLessonNav.vue";
 import CourseLessonReader from "../components/task-detail/CourseLessonReader.vue";
 import { loadRound3Course, round3Course, round3Enabled } from "../api/round3Demo";
@@ -68,7 +69,6 @@ const legacyLayout = ref(false);
 const followLayout = computed(() => !classicLayout.value && !legacyLayout.value);
 const tutorRef = ref<{ compose: (text?: string) => void }>();
 const demo = computed(() => round3Course.value?.taskId === taskId.value && notesAccountId.value !== undefined ? round3Course.value : undefined);
-const lessonProgress = computed(() => demo.value?.learningPercent);
 const lessonName = computed(() => demo.value?.title ?? taskDetail.value?.courseName ?? "课程学习");
 
 const narrowQuery = window.matchMedia("(max-width: 1024px)");
@@ -341,8 +341,10 @@ function updatePosition(milliseconds: number) {
   positionMs.value = milliseconds;
   if (!locationTimer) locationTimer = setTimeout(() => { locationTimer = undefined; writeLocation(); }, 1500);
 }
-function changeWorkspace(workspace: CourseWorkspace) {
-  if (workspace === "notes" && activeCitation.value) noteCitation.value = activeCitation.value;
+function changeWorkspace(workspace: CourseWorkspace, prompt?: string) {
+  if (workspace === "notes" && activeCitation.value && notesRef.value?.prepareCitation(prompt)) {
+    noteCitation.value = activeCitation.value;
+  }
   if (isLearningWorkspace(workspace) && lastLearningWorkspace.value !== workspace) lastLearningFocus = null;
   cancelEvidenceNavigation();
   evidenceNavigationError.value = "";
@@ -471,7 +473,7 @@ async function loadPublicRuntimeConfiguration() {
   }
 }
 
-async function seekTo(startTimeMillis: number, context?: EvidenceSeekContext, action: "source" | "note" | "video" = "source") {
+async function seekTo(startTimeMillis: number, context?: EvidenceSeekContext, action: "source" | "note" | "video" = "source", question?: string) {
   if (!validPosition(startTimeMillis)) return;
   const jumpToVideo = action === "video";
   const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -515,7 +517,7 @@ async function seekTo(startTimeMillis: number, context?: EvidenceSeekContext, ac
       // Wait until the verified reader is visible before measuring or moving it.
       if (applied) {
         if (action === "note") {
-          await openCitationNote();
+          await openCitationNote(question);
           return;
         }
         await nextTick();
@@ -545,11 +547,13 @@ function jumpFromCitation() {
   if (citation && !verifyingEvidence.value) void seekTo(citation.milliseconds, citation, "video");
 }
 
-async function openCitationNote() {
+async function openCitationNote(question?: string) {
   if (!activeCitation.value || notesAccountId.value === undefined) return;
-  changeWorkspace("notes");
+  changeWorkspace("notes", question);
   await nextTick();
-  learningRef.value?.scrollIntoView({ block: "start" });
+  // On a phone the sticky player covers the top of the document when scrolled.
+  if (followLayout.value && narrowScreen.value) window.scrollTo(0, 0);
+  else learningRef.value?.scrollIntoView({ block: "start" });
   notesRef.value?.focusEditor();
 }
 
@@ -803,7 +807,7 @@ async function confirmRetryTask() {
     <div class="course-workspace-page__inner" :class="{ 'follow-lesson': followLayout }">
       <header class="lesson-heading" v-if="followLayout && !courseBlocked">
         <h1>{{ lessonName }}</h1>
-        <div v-if="lessonProgress !== undefined" class="lesson-progress"><span>已学 {{ lessonProgress }}%</span><progress :value="lessonProgress" max="100" aria-label="学习进度" /></div>
+        <PlaybackPosition v-if="demo" :position="positionMs" :duration="demo.durationMs" />
       </header>
       <CourseWorkspaceHeader v-if="!followLayout || canCancelTask || canRetryTask"
         :compact="!classicLayout"
@@ -943,14 +947,23 @@ async function confirmRetryTask() {
                   <div class="evidence-reading__actions">
                     <button type="button" @click="returnToLearning">返回当前学习任务</button>
                     <button v-if="videoCitation" type="button" class="evidence-reading__jump" :aria-disabled="verifyingEvidence || undefined" @click="jumpFromCitation">跳到视频</button>
-                    <button v-if="activeCitation && notesAccountId !== undefined" type="button" @click="openCitationNote">在 {{ formatMillisToClock(activeCitation.milliseconds) }} 写笔记</button>
+                    <button v-if="activeCitation && notesAccountId !== undefined" type="button" @click="openCitationNote()">在 {{ formatMillisToClock(activeCitation.milliseconds) }} 写笔记</button>
                   </div>
                 </div>
               </Teleport>
               <CourseContentPanel :reference-ms="reviewingEvidence ? referenceMs : undefined" :reference-jump-in-header="!!videoCitation" :compact="!classicLayout" ref="readerRef" :key="taskId" :task-id="taskId" :status="status" :result="result" :position-ms="positionMs" :view="readingView ?? (classicLayout ? undefined : 'timeline')" :visible="readerVisible" :locate-sequence="locateSequence" @update:view="changeReadingView" @seek="seekTo" />
             </div>
           </Teleport>
-          <CourseScopePicker v-if="!followLayout || (!demo && (learningWorkspace === 'agent' || learningWorkspace === 'qa'))" :key="taskId" :compact="!classicLayout" v-show="learningWorkspace === 'agent' || learningWorkspace === 'qa'" @access-failure="loadTaskDetail(taskId)" v-model="learningScope" :task-id="taskId" :refresh-key="scopeRefresh" :frozen-scope="learningWorkspace === 'agent' ? agentScope : qaScope" @seek="seekTo" />
+          <!-- Keep an unfinished or restricted selection when switching to notes or Tutor.
+               Mount lazily so watching a lesson alone does not download the evidence list. -->
+          <KeepAlive :key="taskId">
+            <CourseScopePicker
+              v-if="!followLayout || (!demo && (learningWorkspace === 'agent' || learningWorkspace === 'qa'))"
+              v-show="learningWorkspace === 'agent' || learningWorkspace === 'qa'"
+              v-model="learningScope" :compact="!classicLayout" :task-id="taskId" :refresh-key="scopeRefresh"
+              :frozen-scope="learningWorkspace === 'agent' ? agentScope : qaScope"
+              @access-failure="loadTaskDetail(taskId)" @seek="seekTo" />
+          </KeepAlive>
           <CourseNotesPanel
             v-if="notesAccountId !== undefined"
             v-show="learningWorkspace === 'notes'"
@@ -984,7 +997,7 @@ async function confirmRetryTask() {
             <CourseTutorPanel v-else-if="learningWorkspace === 'tutor'" ref="tutorRef" :task-id="taskId"
               :lesson="followLayout" :suggestions-visible="!narrowScreen" :course-title="lessonName"
                :demo-course="demo" :can-note="notesAccountId !== undefined"
-              @note="(milliseconds, context) => seekTo(milliseconds, context, 'note')"
+              @note="(milliseconds, context, question) => seekTo(milliseconds, context, 'note', question)"
               @seek="seekTo" @replay="reviewLessonSource" @practice="switchWorkspace('agent')"
               @lesson-note="lessonNote" @course-qa="switchWorkspace('qa')" @access-failure="loadTaskDetail(taskId)" />
             <CourseFlashcardsPanel v-else-if="learningWorkspace === 'flashcards'" :task-id="taskId" @seek="seekTo" @access-failure="loadTaskDetail(taskId)" />
@@ -1105,10 +1118,6 @@ async function confirmRetryTask() {
 .follow-lesson { width: min(var(--content-width), calc(100% - 96px)); padding-block: 23px 48px; }
 .lesson-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .lesson-heading h1 { font-size: clamp(24px, 2.35vw, 36px); font-weight: 800; letter-spacing: -.03em; line-height: 1.25; margin: 0; }
-.lesson-progress { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 650; white-space: nowrap; color: var(--color-ink-soft); }
-.lesson-progress progress { width: 80px; height: 5px; appearance: none; border: 0; border-radius: 10px; overflow: hidden; background: var(--color-border); accent-color: var(--color-brand); }
-.lesson-progress progress::-webkit-progress-bar { background: var(--color-border); }
-.lesson-progress progress::-webkit-progress-value { background: var(--color-brand); }
 .lesson-skeleton { display: grid; grid-template-columns: 1.57fr 1fr; gap: 26px; margin-top: 12px; }
 .lesson-skeleton > div:first-child { aspect-ratio: 16 / 9; border-radius: 18px; background: var(--color-surface-subtle); }
 .course-layout--follow { grid-template-columns: minmax(0, 1.57fr) minmax(0, 1fr); gap: 26px; margin-top: 0; }
@@ -1131,8 +1140,6 @@ async function confirmRetryTask() {
   .follow-lesson { width: min(720px, calc(100% - 28px)); padding-top: 14px; }
   .lesson-heading { align-items: center; margin-bottom: 12px; }
   .lesson-heading h1 { font-size: clamp(19px, 5vw, 29px); }
-  .lesson-progress { font-size: 12px; }
-  .lesson-progress progress { display: none; }
   .lesson-skeleton, .course-layout--follow { display: block; }
   .lesson-video--sticky { position: sticky; top: var(--lesson-mobile-header-height); z-index: 9; background: var(--color-canvas); }
   .course-layout--follow:not(.is-reading) .course-layout__media,

@@ -126,8 +126,19 @@ class TutorStore(StudyStore):
                     "sessions": [
                         self.public_session(row)
                         for row in conn.execute(
-                            "SELECT * FROM tutor_session WHERE owner_id=%s AND course_id=%s AND engine=%s AND experiment=%s ORDER BY created_at DESC,session_id LIMIT 20",
-                            (command.owner_id, command.course_id, self.engine, self.experiment),
+                            """SELECT s.*, t.learner_text AS first_question
+                               FROM tutor_session s LEFT JOIN tutor_turn t
+                                 ON t.session_id=s.session_id AND t.ordinal=1
+                                 AND s.status='active' AND s.revision=%s
+                               WHERE s.owner_id=%s AND s.course_id=%s AND s.engine=%s AND s.experiment=%s
+                               ORDER BY s.created_at DESC,s.session_id LIMIT 20""",
+                            (
+                                command.revision,
+                                command.owner_id,
+                                command.course_id,
+                                self.engine,
+                                self.experiment,
+                            ),
                         ).fetchall()
                     ]
                 }

@@ -18,7 +18,7 @@ LectureLens is a course-grounded Study Agent project, currently experimental. Th
 - Preserve failed evaluation trials, frozen candidate identity and held-out data boundaries. Do not relabel evaluated incorrect outputs as successes to pass a gate.
 - Frozen evaluation candidates (AU, Phase 1-E/E3) are historical evidence: never edit them. A product behavior change creates a new candidate with independent fresh holdout data. A frozen trial's protocol limits bind only that trial. Current Study Agent status: [FINAL_AU](eval/phase-completion/FINAL_AU.md).
 - Every length, count or deadline limit needs a product, UI, cost or safety reason. Define it once and share it across schema, prompt and tests. Do not fit output to a limit with compression prompts, truncation or repair loops.
-- The maintenance probes on 2026-11-15 used `study-content-2131d025b61561e5`. T2 on the nine reused goals: 23/27, comparable 18/21, within the earlier 15–18/21 range. T3 on the new development goal set stopped early after 16 of 20 Runs, 13 passed (scoring PROVISIONAL). Template closure fired once and then hit the reserved-last-tool-call fence (MODEL_TOOL_CONTRACT); the abstention notice fired once without a search tool on offer; the system_solution template's fixed explanation sentence is rejected as unsupported. The source identity immediately after those maintenance changes was `study-content-c3e05752ba161db0`. Regression tests cover withdrawn-template dispatch after rerouting and direct abstention review when the search tool is unavailable or the remaining calls cannot fit both a fresh search and final review. Those regression results are protocol evidence. The fixed explanation and the last-call template-closure interaction remain open. See eval/study-development-20261115.md.
+- Before assessing quality, check the [maintenance probes](eval/study-development-20261115.md), [L4 benchmark](eval/l4-benchmark/README.md) and [paired Tutor holdout](eval/ll-p16-holdout/RESULTS.md). The [2.0 plan](docs/ll2/README.md) separates open failures from current protocol checks.
 - The baseline at `70fbe1c` uses development source identity `study-content-fce4d4e7cf91a757`. For later commits, verify `DEVELOPMENT_AGENT` in [acceptance_cost.py](agent-service/src/lecturelens_agent/study/acceptance_cost.py) against [the decision agent manifest](agent-service/src/lecturelens_agent/study/study_decision_agent_manifest.json) and attach real-model evidence for that identity when making a quality claim. Phase 0 and the L1 cleanup scope are tracked in [the product stages](docs/PRODUCT_STAGES.md).
 - Prefer changes that improve the Agent learning flow, observations, context, tools or measured task outcomes. Backend-only platform expansion needs a concrete dependency in that flow.
 
@@ -45,11 +45,9 @@ LectureLens is a course-grounded Study Agent project, currently experimental. Th
 - Public docs describe current behavior and link to evidence; experiment chronology belongs in `eval/` or history documents.
 - Prefer concise engineering statements over tutorial-style prose and repeated caveats.
 
-## Cost and budget
+## Paid execution
 
-- Standing authorization from the project owner (2026-11-17): real-model spend is pre-approved up to **USD 10 per single request** and **USD 200 cumulative for this project**. Inside those limits, do not stop to ask for approval; report the spend instead.
-- Per-phase allocations live in the coordination ledger `agent-control/SPEND.md`. Stay inside the phase allocation; spending under the phase allocation needs no new approval.
-- USD 10 per request is a ceiling, not a target. Pick the smallest model, sample and context that answers the question being asked.
-- Stop and report instead of retrying when any of these holds: the same prompt or configuration has already run twice with no change in the measured metric; a batch has no pre-declared sample count or stopping condition; a full evaluation is being re-run only to chase a marginal gain; or the phase allocation is exhausted.
-- Never leave a paid batch running past its declared size. Bound every provider retry count. Unattended loops over model calls are forbidden.
-- A request that would exceed either limit needs the owner's approval before it is sent. Record the estimate and the reason in the stage result.
+- Follow the owner's current execution policy. On the project host read `~/.agents/policies/PAID_EXECUTION_POLICY.md` before running work. Authorization is scoped to the owner and environment. A clone grants no spending permission.
+- Before sending requests, record the batch ID, purpose, destination for evidence, maximum sends, concurrency, deadline and stop conditions. Count across tools and delegated work. Keep one writer per worktree.
+- Deduplicate by intent and input fingerprint. Reconcile uncertain outcomes without resending. Stop after two attempts without new evidence or progress, and on authorization, payment or quota failures.
+- Report sends, retries, unknown outcomes and available usage or cost. Mark unavailable figures UNKNOWN. Preserve historical budgets and frozen experiments.

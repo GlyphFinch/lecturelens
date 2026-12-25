@@ -2,7 +2,9 @@ package com.example.courselingo.media;
 
 import com.example.courselingo.common.error.ErrorCode;
 import com.example.courselingo.common.exception.BusinessException;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "courselingo.media.ffmpeg")
@@ -48,6 +50,16 @@ public record FfmpegProperties(
             return normalized.substring(0, normalized.length() - "ffmpeg".length()) + "ffprobe";
         }
         return "ffprobe";
+    }
+
+    // Full video/audio metadata can exhaust bounded stdout and leave the subtitle JSON incomplete.
+    List<String> subtitleProbeCommand(Path source) {
+        return List.of(
+            ffprobeExecutable(), "-v", "error", "-print_format", "json=compact=1",
+            "-select_streams", "s", "-show_entries",
+            "stream=index,codec_type,codec_name:stream_tags=language,title:stream_disposition=default",
+            source.toString()
+        );
     }
 
     private static boolean isBlank(String value) {

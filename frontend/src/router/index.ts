@@ -1,54 +1,46 @@
 import { createRouter, createWebHistory } from "vue-router";
-import RecruiterDemoView from "../views/RecruiterDemoView.vue";
-import Home from "../pages/Home.vue";
 import { enterRound3, round3Enabled } from "../api/round3Demo";
 import { useAuthStore } from "../stores/auth";
-import LoginView from "../views/LoginView.vue";
-import RegisterView from "../views/RegisterView.vue";
-import TaskDetailView from "../views/TaskDetailView.vue";
-import TaskListView from "../views/TaskListView.vue";
-import UploadView from "../views/UploadView.vue";
-import ModelManagementView from "../views/ModelManagementView.vue";
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: "/admin/settings/models", name: "admin-models", component: () => import("../views/AdminModelManagementView.vue"), meta: { requiresAuth: true, requiresAdmin: true } },
-    { path: "/demo", name: "recruiter-demo", component: RecruiterDemoView },
-    { path: "/settings/models", name: "models", component: ModelManagementView, meta: { requiresAuth: true } },
+    { path: "/demo", name: "recruiter-demo", component: () => import("../views/RecruiterDemoView.vue") },
+    { path: "/settings/models", name: "models", component: () => import("../views/ModelManagementView.vue"), meta: { requiresAuth: true } },
     {
       path: "/",
       name: "home",
-      component: Home,
+      component: () => import("../pages/Home.vue"),
     },
     {
       path: "/login",
       name: "login",
-      component: LoginView,
+      component: () => import("../views/LoginView.vue"),
       meta: { guestOnly: true },
     },
     {
       path: "/register",
       name: "register",
-      component: RegisterView,
+      component: () => import("../views/RegisterView.vue"),
       meta: { guestOnly: true },
     },
     {
       path: "/upload",
       name: "upload",
-      component: UploadView,
+      component: () => import("../views/UploadView.vue"),
       meta: { requiresAuth: true },
     },
     {
       path: "/tasks",
       name: "tasks",
-      component: TaskListView,
+      component: () => import("../views/TaskListView.vue"),
       meta: { requiresAuth: true },
     },
     {
       path: "/tasks/:taskId",
       name: "task-detail",
-      component: TaskDetailView,
+      component: () => import("../views/TaskDetailView.vue"),
       meta: { requiresAuth: true },
     },
   ],

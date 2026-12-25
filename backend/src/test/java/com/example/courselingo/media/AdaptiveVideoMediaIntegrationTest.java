@@ -2,6 +2,7 @@ package com.example.courselingo.media;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +18,39 @@ class AdaptiveVideoMediaIntegrationTest {
 
     @TempDir
     private Path tempDir;
+
+    @Test
+    void extractsMatchingSubtitlesWhenFullStreamMetadataWouldExceedProcessCapture() throws Exception {
+        Assumptions.assumeTrue(commandAvailable("ffmpeg"), "FFmpeg is not installed");
+        Assumptions.assumeTrue(commandAvailable("ffprobe"), "FFprobe is not installed");
+        var captions = Files.writeString(tempDir.resolve("captions.srt"), """
+            1
+            00:00:00,000 --> 00:00:01,000
+            first
+
+            2
+            00:00:01,000 --> 00:00:02,000
+            second
+            """);
+        var video = tempDir.resolve("multilingual.mp4");
+        var executor = new ProcessBuilderFfmpegProcessExecutor();
+        var create = executor.execute(List.of(
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=32x32:r=1:d=2",
+            "-f", "lavfi", "-i", "anullsrc=r=16000:d=2", "-i", captions.toString(),
+            "-map", "0", "-map", "1", "-map", "2", "-map", "2", "-map", "2", "-map", "2",
+            "-metadata:s:s:0", "language=deu", "-metadata:s:s:1", "language=spa",
+            "-metadata:s:s:2", "language=fra", "-metadata:s:s:3", "language=eng",
+            "-c:v", "mpeg4", "-c:a", "aac", "-c:s", "mov_text", video.toString()
+        ), Duration.ofSeconds(30));
+        assertThat(create.exitCode()).as(create.stderr()).isZero();
+
+        var extractor = new EmbeddedSubtitleTranscriptExtractor(
+            new FfmpegProperties(), executor, new EmbeddedSubtitleTranscriptProperties(), new ObjectMapper());
+        var transcript = extractor.extract(video, "en", 2_000L).orElseThrow();
+        assertThat(transcript.streamIndex()).isEqualTo(5);
+        assertThat(transcript.segments()).singleElement()
+            .satisfies(segment -> assertThat(segment.text()).isEqualTo("first second"));
+    }
 
     @Test
     void probesScansAndSamplesSyntheticVideoWithRealFfmpeg() throws Exception {

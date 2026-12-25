@@ -115,11 +115,13 @@ class LightTutorRuntime(TutorRuntime):
             raise StudyError("TUTOR_UNKNOWN_MODEL_OUTCOME") from None
 
     def context(self, conn, session, turn):
-        # Six submitted turns bound the entire dialogue; no lossy summaries or
-        # omitted learner premises. Failed turns are explicitly unpublished.
+        # Cancellation withdraws the premise from both search and generation.
+        # Keep failed attempts as unpublished context and preserve the legacy trial protocol.
         return conn.execute(
-            "SELECT ordinal,learner_text,answer,outcome,status FROM tutor_turn WHERE session_id=%s AND ordinal<%s ORDER BY ordinal",
-            (session["session_id"], turn["ordinal"]),
+            """SELECT ordinal,learner_text,answer,outcome,status FROM tutor_turn
+               WHERE session_id=%s AND ordinal<%s AND (%s OR status <> 'cancelled')
+               ORDER BY ordinal""",
+            (session["session_id"], turn["ordinal"], self.legacy_retrieval),
         ).fetchall()
 
     def legacy_context(self, session, turn, history):
@@ -196,6 +198,12 @@ class LightTutorRuntime(TutorRuntime):
             history = self.context(conn, session, turn)
         if state["phase"] == "reserved":
             raise StudyError("TUTOR_UNKNOWN_MODEL_OUTCOME")
+        if state["phase"] == "prepared" and not self.legacy_retrieval:
+            # An unsent pre-upgrade checkpoint may contain a withdrawn question
+            # in both the dialogue and retrieval hints. Rebuild before reservation.
+            dialogue = json.loads(state["messages"][-1]["content"])["dialogue"]
+            if any(row["status"] == "cancelled" for row in dialogue):
+                state = {"phase": "ready"}
         if state["phase"] == "ready":
             state = self.prepare(session, turn, history)
             with self.store.connect() as conn:

@@ -251,7 +251,7 @@ test('uses an empty account, recovers a library read failure, and shows upload r
   await screenshot(page, 'course-processing');
   await page.getByRole('link', { name: '返回课程库', exact: true }).click();
   const courseCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'binary-search-demo', exact: true }) });
-  await expect(courseCard.getByText('材料已就绪', { exact: true })).toBeVisible({ timeout: 90_000 });
+  await expect(courseCard.getByText('可以学习', { exact: true })).toBeVisible({ timeout: 90_000 });
   await expectFit(page);
   await screenshot(page, 'library-course');
   await record(page, 'upload-network-counts', counts);

@@ -33,7 +33,7 @@ defineEmits<{
         <StatusBadge
           v-if="compact && status"
           :tone="status === 'SUCCEEDED' ? 'success' : status === 'FAILED' ? 'danger' : canCancel ? 'progress' : 'neutral'"
-          :label="status === 'SUCCEEDED' ? '材料已就绪' : courseLearnable(status, learningReady) ? '字幕可学习 · 资料准备中' : getTaskStatusLabel(status)"
+          :label="status === 'SUCCEEDED' ? '可以学习' : courseLearnable(status, learningReady) ? '字幕可学习 · 资料准备中' : getTaskStatusLabel(status)"
         />
       </div>
       <span v-if="compact && demoMode" class="workspace-mode">本地演示 · 无外部 AI</span>
@@ -41,7 +41,7 @@ defineEmits<{
     </div>
     <div class="workspace-header__actions" :class="{ 'is-ready': courseLearnable(props.status, props.learningReady) }" aria-label="课程操作">
       <el-tag v-if="!compact" :type="getTaskStatusTagType(props.status)" effect="plain">
-        {{ props.status === "SUCCEEDED" ? "材料已就绪" : courseLearnable(props.status, props.learningReady) ? "可以开始学习 · 资料后台生成中" : props.status ? getTaskStatusLabel(props.status) : "等待处理" }}
+        {{ props.status === "SUCCEEDED" ? "可以学习" : courseLearnable(props.status, props.learningReady) ? "可以开始学习 · 资料后台生成中" : props.status ? getTaskStatusLabel(props.status) : "等待处理" }}
       </el-tag>
       <component :is="compact ? 'details' : 'div'" class="course-controls" :open="compact && (canCancel || canRetry)">
         <summary v-if="compact">课程操作</summary>

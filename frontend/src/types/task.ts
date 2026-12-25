@@ -68,7 +68,7 @@ export interface TaskSummaryResponse {
   updatedAt: string | null;
   startedAt: string | null;
   finishedAt: string | null;
-  /** Present on task detail: study, Q&A and the Agent are open. */
+  /** List and detail (optional on older servers): study, Q&A and the Agent are open. */
   learningReady?: boolean | null;
   /** Owner-only display name (uploaded file name without extension); render as text only. */
   courseName?: string | null;

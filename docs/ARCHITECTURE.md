@@ -1,5 +1,7 @@
 # LectureLens 当前架构
 
+[2.0 开发候选](ll2/README.md) 延续 Java 的课程权威与 Python 的学习执行边界。浏览器可从核验后的 Tutor 引用创建本地自测，未新增服务端记忆。课程列表新增就绪标志，Tutor 会话列表增加首问，Light 后续上下文排除已取消回合。无数据库迁移。下文维护环境版本为历史部署记录，本次未连接线上环境。
+
 本文描述当前仓库的组件、状态和故障边界。Study Agent 仍属实验能力；有限课程质量结论见 [AU 完成报告](../eval/phase-completion/FINAL_AU.md)。维护环境现固定 Agent `bc2e6cc` 配套既有 Java，并显式开启反馈；本轮仅完成隔离 PostgreSQL 机制检查和部署健康检查，未调用真实模型，线上 Java 协议检查待用户执行，见[部署记录](../eval/live-contract-fix-20261019/RESULTS.txt)。接口字段和表结构分别以 [API](API.md) 与[数据库参考](DB_SCHEMA.md)为准。
 
 ## 组件与数据所有权

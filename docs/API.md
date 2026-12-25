@@ -497,7 +497,7 @@ B14 前端新增独立上传页，页面按以下顺序调用既有 Upload API�
 
 | Method | Path | 说明 |
 | --- | --- | --- |
-| POST | `/api/tasks` | 创建分析任务并发送 RocketMQ 消息 |
+| POST | `/api/tasks` | 创建分析任务并登记投递事件 |
 | GET | `/api/tasks` | 查询当前用户任务列表 |
 | GET | `/api/tasks/{taskId}` | 查询任务详情 |
 | POST | `/api/tasks/{taskId}/retry` | 重试失败任务 |
@@ -505,17 +505,7 @@ B14 前端新增独立上传页，页面按以下顺序调用既有 Upload API�
 | POST | `/api/tasks/batch-delete` | 批量逻辑删除终态课程 |
 | GET | `/api/tasks/{taskId}/events` | SSE 任务进度推送 |
 
-创建任务接口只负责：
-
-- 校验上传记录归属当前 `user_id`。
-- 新完成上传返回 `STORED`；前端不应继续以 `UPLOADED` 作为新上传完成条件。
-- 调用 C10 `AnalysisRateLimitService` 做任务创建限流。
-- 创建 `analysis_task`。
-- 通过 C2 `AnalysisTaskStateService` 将任务从 `CREATED` 合法推进到 `QUEUED`，并间接写入 `task_log`、刷新 C8 进度快照。
-- 发送 RocketMQ 消息到 `courselingo-analysis-task`。
-- 不直接执行 FFmpeg / ASR / LLM / LangChain4j。
-
-C11 已实现 `GET /api/tasks/{taskId}/events` SSE 任务事件流。C13 已实现 `POST /api/tasks/{taskId}/retry` 和 `POST /api/tasks/{taskId}/cancel` 任务控制接口。C14 已实现 `POST /api/tasks` 创建分析任务接口。C15 已实现 `GET /api/tasks` 任务列表和 `GET /api/tasks/{taskId}` 任务详情查询接口。当前没有可调用的结果或制品接口；上述其他 Task API 仍按后续 TODO 分步实现。
+创建、重试和取消通过 [DurableTaskOutbox](../backend/src/main/java/com/example/courselingo/task/service/DurableTaskOutbox.java) 在 MySQL 事务内登记事件。HTTP 成功表示状态和事件已提交。后台负责投递 RocketMQ，客户端通过任务详情或事件流查看最终结果。已产出的资料见下方 Result 接口。
 
 用户可见任务列表、详情和所有 owner-scoped 下游入口都显式要求 `analysis_task.deleted_at IS NULL`。逻辑删除任务统一表现为 `TASK_NOT_FOUND`，不会暴露其他用户或已删除任务的存在性。
 
@@ -545,6 +535,8 @@ Query 参数：
 - 不接受客户端传入任意排序字段，避免 SQL 注入和字段越权。
 - 列表查询不发送 RocketMQ 消息，不调用 Runner，不执行 FFmpeg / ASR / LLM / LangChain4j，不生成字幕、学习包或制品。
 
+列表项与任务详情共用同一组字段，空值省略。`courseName` 来自当前用户的上传文件名，去掉最后一个扩展名。[字幕就绪即可学习](SUBTITLES_READY_LEARNING.md)开启后，`RUNNING` 也可能返回 `learningReady: true`。该字段仅表示课程允许进入学习，索引与学习资料各有独立状态。
+
 成功响应示例：
 
 ```json
@@ -560,14 +552,13 @@ Query 参数：
         "status": "RUNNING",
         "progressPercent": 35,
         "currentStage": "EXTRACT_AUDIO",
-        "errorCode": null,
-        "errorMessage": null,
+        "learningReady": false,
         "retryCount": 0,
         "maxRetryCount": 3,
-        "createdAt": "2026-06-27T10:00:00",
-        "updatedAt": "2026-06-27T10:01:00",
-        "startedAt": "2026-06-27T10:01:00",
-        "finishedAt": null
+        "createdAt": "2026-06-27T10:00:00Z",
+        "updatedAt": "2026-06-27T10:01:00Z",
+        "startedAt": "2026-06-27T10:01:00Z",
+        "courseName": "二分查找"
       }
     ],
     "page": 1,
@@ -581,7 +572,7 @@ Query 参数：
 
 列表响应不包含 Redis key、`objectKey`、本地路径、`userId`、access token、refresh token、API key、secret key、password hash 或 refresh token hash。`errorMessage` 会做脱敏和长度控制。
 
-前端任务列表页基于现有列表响应在浏览器端做状态分组筛选，不新增后端字段。分组为：全部、进行中、已完成、失败、已取消；进行中包含 `CREATED`、`QUEUED`、`RUNNING`、`RETRYING` 等非终态，已完成对应 `SUCCEEDED`，失败对应 `FAILED`，已取消对应 `CANCELED` / `CANCELLED`。列表页展示中文状态、进度、当前阶段、目标语言、创建时间、最近更新时间和脱敏失败原因；失败或取消任务的“重新分析”入口继续调用 `POST /api/tasks/{taskId}/retry`，retry 会创建新任务且不覆盖原失败任务。
+课程列表可直接用 `learningReady` 判断是否允许开始或继续学习。重新分析通过 `POST /api/tasks/{taskId}/retry` 创建新任务，保留原任务。
 
 ### GET /api/tasks/{taskId}
 
@@ -606,11 +597,13 @@ Authorization: Bearer access-token
     "status": "RUNNING",
     "progressPercent": 35,
     "currentStage": "EXTRACT_AUDIO",
+    "learningReady": false,
+    "courseName": "二分查找",
     "retryCount": 0,
     "maxRetryCount": 3,
-    "createdAt": "2026-06-27T10:00:00",
-    "updatedAt": "2026-06-27T10:01:00",
-    "startedAt": "2026-06-27T10:01:00"
+    "createdAt": "2026-06-27T10:00:00Z",
+    "updatedAt": "2026-06-27T10:01:00Z",
+    "startedAt": "2026-06-27T10:01:00Z"
   },
   "timestamp": "2026-06-27T00:00:00Z",
   "traceId": "string"
@@ -665,8 +658,7 @@ Content-Type: application/json
 - 创建前调用 C10 `AnalysisRateLimitService.checkAndConsume(currentUserId)`；限流拒绝时返回 `TASK_RATE_LIMITED`，响应不暴露 Redis key 或 `userId`。
 - 成功创建时先插入 `analysis_task`，初始状态为 `CREATED`，再通过 C2 `AnalysisTaskStateService` 推进到 `QUEUED`，不绕过状态机直接乱改状态。
 - 状态推进会间接写入 `task_log` 并刷新 C8 进度快照。
-- 成功推进到 `QUEUED` 后通过 C3 Producer 发送 Topic `courselingo-analysis-task`、Tag `ANALYSIS_CREATED`、Message Key `taskId` 的 RocketMQ 消息；消息体包含 `taskId`、`uploadId`、`userId`、`targetLanguage`、`requestId` 和 `createdAt`。
-- 当前策略不是生产级分布式事务消息：MySQL 任务创建和状态推进先于 MQ 发送。若 MQ 发送失败，接口返回 `MQ_SEND_FAILED` 并补充 `task_log` WARN 记录，不假装成功；后续可通过补偿任务或事务消息增强。
+- 成功推进到 `QUEUED` 后写入 `ANALYSIS_CREATED` 事件。后续投递失败由后台退避重试，达到上限后可将仍待投递的任务标记为 `FAILED`，错误码为 `MQ_DELIVERY_EXHAUSTED`。
 - 创建接口不直接调用 Runner，不在 HTTP 请求线程中执行真实分析任务，不调用 FFmpeg / ASR / LLM / LangChain4j，不生成字幕、学习包或制品。
 
 创建任务响应不包含 Redis key、`objectKey`、本地路径、`userId`、access token、refresh token、API key 或 secret key。
@@ -683,7 +675,7 @@ Content-Type: application/json
 | `UPLOAD_SESSION_NOT_FOUND` | 404 | 上传会话不存在或不属于当前用户 |
 | `UPLOAD_SESSION_STATUS_INVALID` | 409 | 上传会话状态不是 `STORED` 或 legacy `UPLOADED` |
 | `TASK_RATE_LIMITED` | 429 | 任务创建过于频繁 |
-| `MQ_SEND_FAILED` | 500 | 创建任务状态推进后发送 RocketMQ 消息失败 |
+| `TASK_RUNNER_EXECUTION_FAILED` | 500 | 创建任务需启用处理流水线、RocketMQ 和 Flyway |
 
 ### POST /api/tasks/{taskId}/retry
 
@@ -756,10 +748,9 @@ cancel 规则：
 - 允许 `CREATED`、`QUEUED`、`RUNNING`、`RETRYING` 取消。
 - `SUCCEEDED`、`FAILED`、`CANCELED` 取消会返回 `TASK_INVALID_STATUS`，本阶段不做幂等成功返回。
 - 取消成功后通过 C2 `AnalysisTaskStateService` 推进到 `CANCELED`，间接写入 `task_log` 并刷新 C8 任务进度快照。
-- 取消成功后通过 C3 Producer 发送 Topic `courselingo-analysis-task`、Tag `ANALYSIS_CANCEL`、Message Key `taskId` 的 RocketMQ 消息。
+- 取消状态与 `ANALYSIS_CANCEL` 事件在同一事务内提交，已在执行的工作可能尚未退出。
 - cancel 接口不直接调用 Runner，不在 HTTP 请求线程中执行真实分析任务，不调用 FFmpeg / ASR / LLM / LangChain4j，不生成字幕、学习包或制品。
 - 当前 HTTP cancel 不直接释放 C9 claim；claim 释放依赖 C5 Runner cancel 路径和既有 claim release 语义。
-- 当前策略为“先更新 MySQL 事实状态并写日志，再发送 MQ”。如果 MQ 发送失败，接口返回 `MQ_SEND_FAILED`，并补充 `task_log` WARN 记录；当前不实现生产级分布式事务消息。
 
 cancel 响应不包含 Redis key、`objectKey`、本地路径、`userId`、access token、refresh token、API key 或 secret key。
 
@@ -794,19 +785,14 @@ Accept: text/event-stream
   "status": "RUNNING",
   "progressPercent": 35,
   "currentStage": "ASR",
+  "learningReady": false,
   "errorCode": null,
   "errorMessage": null,
   "updatedAt": "2026-06-27T10:00:00Z"
 }
 ```
 
-当前快照来源优先级：
-
-```text
-Redis cl:t:progress:{taskId} -> MySQL analysis_task
-```
-
-Redis 只作为短状态读取来源；owner scope 校验始终以 MySQL `analysis_task` 的 `taskId + currentUserId` 查询为准。Redis key 不会返回给前端。
+每次轮询都根据 MySQL 校验任务归属、删除状态和 `learningReady`。当 Redis 快照的任务 ID、状态都与 MySQL 一致时，进度等字段取自快照。否则使用 MySQL 数据。心跳不携带可学习状态。
 
 SSE 事件数据不得包含 Redis key、`objectKey`、本地路径、`userId`、access token、refresh token、API key 或 secret key。heartbeat 事件只用于保活，不包含敏感信息。
 
@@ -848,7 +834,7 @@ access token 只从浏览器 localStorage 中读取并写入请求头，不拼�
 | `TASK_INVALID_STATUS` | 409 | 当前任务状态不允许 cancel |
 | `TASK_RETRY_NOT_ALLOWED` | 409 | 当前任务状态不允许重新分析 |
 | `TASK_RATE_LIMITED` | 429 | 创建任务过于频繁 |
-| `MQ_SEND_FAILED` | 500 | 创建 / retry / cancel 状态更新后发送 RocketMQ 消息失败 |
+| `TASK_RUNNER_EXECUTION_FAILED` | 500 | 创建或重新分析需要启用处理流水线、RocketMQ 和 Flyway |
 
 ## Result 接口
 
@@ -1571,7 +1557,7 @@ Available through the opt-in [Tutor service entry point](P8_TUTOR.md). All route
 | Browser endpoint | Body / behavior |
 | --- | --- |
 | `POST /api/tasks/{id}/tutor/sessions` | `{request_key}`; idempotent create; returns `session` |
-| `GET /api/tasks/{id}/tutor/sessions` | Returns up to 20 `sessions`, newest first; stale metadata may appear |
+| `GET /api/tasks/{id}/tutor/sessions` | Returns up to 20 `sessions`, newest first. LIST adds `first_question` (the first learner message) only for active, matching revisions. Empty or stale sessions return null. Older servers may omit the field. Treat it as private course content. |
 | `GET /api/tasks/{id}/tutor/sessions/{sessionId}` | Returns `session, turns` in ordinal order; stale session conflicts |
 | `POST /api/tasks/{id}/tutor/sessions/{sessionId}/turns` | `{client_turn_id,text,socratic}`; nonempty text ≤2,000 characters; returns queued view; same ID/body replays |
 | `POST /api/tasks/{id}/tutor/sessions/{sessionId}/turns/{clientTurnId}/cancel` | Cancels queued/running work; terminal replay does not modify it |

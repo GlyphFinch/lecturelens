@@ -6,8 +6,8 @@ import { fetchScopeEvidence, type ScopeEvidence } from "../../api/learningScope"
 import type { Citation } from "../../api/study";
 import { formatMillisToClock } from "../../utils/time";
 
-const props = defineProps<{ taskId: string; citation: Citation; revision: number }>();
-const emit = defineEmits<{ replay: []; accessFailure: [] }>();
+const props = defineProps<{ taskId: string; citation: Citation; revision: number; canNote?: boolean }>();
+const emit = defineEmits<{ replay: []; note: []; accessFailure: [] }>();
 const original = ref<ScopeEvidence>();
 const translated = ref<ScopeEvidence>();
 const loading = ref(true);
@@ -69,6 +69,7 @@ watch(() => [props.taskId, props.revision, props.citation.evidence_id] as const,
       </details>
       <div class="course-source__actions">
         <button v-if="canReplay" type="button" @click="emit('replay')">回看 {{ clock(original.startMs) }}</button>
+        <button v-if="canNote && canReplay" type="button" @click="emit('note')">用这段自测</button>
       </div>
     </template>
   </section>
@@ -83,5 +84,5 @@ time { color: var(--color-brand); font-weight: 650; font-variant-numeric: tabula
 summary { cursor: pointer; color: var(--color-brand-strong); }
 blockquote { margin: 7px 0 0; padding: 0 0 0 10px; border-inline-start: 2px solid var(--color-border-strong); overflow-wrap: anywhere; }
 .course-source__actions { justify-content: flex-start; }
-button { color: var(--color-brand); border: 1px solid var(--color-border-strong); background: var(--color-surface); padding: 6px 10px; border-radius: 7px; cursor: pointer; font: inherit; font-weight: 650; }
+button { color: var(--color-brand); border: 1px solid var(--color-border-strong); background: var(--color-surface); padding: 6px 10px; border-radius: 7px; min-height: 40px; cursor: pointer; font: inherit; font-weight: 650; }
 </style>
